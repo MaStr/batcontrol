@@ -61,8 +61,12 @@ An error keeps the envelope's shape but carries a code instead of data:
   "detail": "No completed control cycle yet. ..." }
 ```
 
-The codes the dashboard has to handle: `no_data_yet` (503, before the first control cycle),
-`not_found` (404, e.g. an empty decision journal), and a 422 for an invalid query parameter.
+The codes the dashboard has to handle: `no_data_yet` and `forecast_expired` (503, nothing to
+show yet), `not_found` (404, e.g. an empty decision journal) and `unauthorized` (401, ask for the
+token). `api.js` decides on `error`, not on the status alone: an optional resource answering
+`no_data_yet`, `forecast_expired` or `not_found` is drawn as empty, while a 404 or 503 without
+the envelope comes from a proxy in front of batcontrol and is shown as an error. The full code
+list is in the [REST API reference](../integrations/rest-api.md).
 
 ### Forecast slots and paging
 

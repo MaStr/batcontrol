@@ -14,6 +14,7 @@ The MCP endpoint is a raw ASGI route outside FastAPI's dependency system, so
 it gets the ASGI wrapper ``bearer_guard`` instead - same comparison, its own
 token.
 """
+import json
 import logging
 from typing import List, Optional
 
@@ -21,6 +22,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .config import ApiConfig, token_matches
+from .routes import error_envelope
 
 logger = logging.getLogger(__name__)
 
@@ -96,10 +98,13 @@ def bearer_guard(asgi_app, token: str):
                     (b'www-authenticate', b'Bearer'),
                 ],
             })
+            # Same error envelope as the REST API, so a client handles one
+            # 401 shape for both transports.
+            body = error_envelope(
+                'unauthorized', 'Missing or invalid bearer token for /mcp.')
             await send({
                 'type': 'http.response.body',
-                'body': b'{"error":"unauthorized",'
-                        b'"detail":"Missing or invalid bearer token for /mcp."}',
+                'body': json.dumps(body).encode('ascii'),
             })
             return
         await asgi_app(scope, receive, send)
