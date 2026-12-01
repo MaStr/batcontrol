@@ -14,7 +14,9 @@ from fastapi.exception_handlers import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import (
+    HTMLResponse, JSONResponse, PlainTextResponse, Response,
+)
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -156,6 +158,18 @@ def _add_error_handlers(app: FastAPI) -> None:
         if not _is_api_request(request):
             return await request_validation_exception_handler(request, exc)
         return _error(422, 'invalid_query', _validation_detail(exc))
+
+    # A bug in the service layer. Starlette runs this handler for the
+    # response and re-raises afterwards, so the traceback still reaches the
+    # server log. The body never carries the exception text: it could name
+    # internals a remote client has no business seeing.
+    @app.exception_handler(Exception)
+    async def _internal_error(request: Request, _exc: Exception) -> Response:
+        if not _is_api_request(request):
+            return PlainTextResponse('Internal Server Error', status_code=500)
+        return _error(500, 'internal_error',
+                      'Internal error while building the response. The'
+                      ' batcontrol log has the details.')
 
 
 def create_app(batcontrol, config: Optional[ApiConfig] = None) -> FastAPI:

@@ -117,6 +117,22 @@ def test_service_errors_keep_their_codes(client, empty_bc):
         assert_error_envelope(c.get('/api/v1/current'), 503, 'no_data_yet')
 
 
+def test_unhandled_error_is_a_500_envelope(fake_bc, monkeypatch):
+    """A bug in the service layer must not break the error contract."""
+    from batcontrol.web.service import BatcontrolService
+
+    def broken(_self):
+        raise RuntimeError('secret internals')
+    monkeypatch.setattr(BatcontrolService, 'status', broken)
+    # raise_server_exceptions=False: Starlette re-raises after the handler
+    # answered, so the traceback reaches the log; the client gets the body.
+    with TestClient(create_app(fake_bc), base_url='http://127.0.0.1',
+                    raise_server_exceptions=False) as client:
+        response = client.get('/api/v1/status')
+    body = assert_error_envelope(response, 500, 'internal_error')
+    assert 'secret' not in body['detail']
+
+
 def test_paths_outside_the_api_keep_plain_errors(api):
     """The envelope is the REST API's contract, not the dashboard's."""
     response = api.get('/nope.js')

@@ -34,7 +34,7 @@ class ErrorEnvelope(BaseModel):
         ...,
         description='Stable, machine readable error code: no_data_yet,'
                     ' forecast_expired, not_found, unauthorized,'
-                    ' method_not_allowed or invalid_query.')
+                    ' method_not_allowed, invalid_query or internal_error.')
     detail: str = Field(..., description='Human readable explanation.')
 
 

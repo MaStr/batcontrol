@@ -73,6 +73,7 @@ batcontrol, not from batcontrol.
 | `unauthorized` | 401 | `api.auth_token` is set and the bearer token was missing or wrong; the response carries `WWW-Authenticate: Bearer`. `/mcp` answers a missing or wrong MCP token with the same body |
 | `method_not_allowed` | 405 | anything but `GET` - the API is read-only |
 | `invalid_query` | 422 | a path or query parameter is out of range or has the wrong type, e.g. `limit=0`; `detail` names the parameter |
+| `internal_error` | 500 | a bug while building the response; the details are in the batcontrol log, not in the response |
 
 The error codes each endpoint can return are declared in the OpenAPI schema (`ErrorEnvelope`).
 Paths outside `/api/v1/` - the dashboard and `/docs` - keep plain HTTP errors.
