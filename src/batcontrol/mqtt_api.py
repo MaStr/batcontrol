@@ -918,8 +918,8 @@ class MqttApi:
         """ Publish peak shaving price limit to MQTT
             /peak_shaving/price_limit
 
-            The limit in EUR/kWh. Every number is a real threshold,
-            there is no off-value. An unset (``None``) limit is published
+            The limit per kWh in the tariff price unit. Every number is a
+            real threshold, there is no off-value. An unset (``None``) limit is published
             as "None" (retained): the Home Assistant number shows it as
             unknown (its default payload_reset), and writing it back to
             the /set topic unsets the limit again.
