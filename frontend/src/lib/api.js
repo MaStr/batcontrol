@@ -29,13 +29,32 @@ export class UnauthorizedError extends Error {
   }
 }
 
-/** Raised while batcontrol has not completed its first control cycle. */
+/**
+ * Raised while batcontrol has no forecast to show: before the first control
+ * cycle (no_data_yet) or once every slot of the last one has passed
+ * (forecast_expired).
+ */
 export class NoDataError extends Error {
   constructor(detail) {
     super(detail || 'No data yet')
     this.name = 'NoDataError'
   }
 }
+
+/**
+ * Raised when batcontrol answers not_found: a resource that legitimately
+ * does not exist yet, such as the decision of an empty journal after a
+ * restart.
+ */
+export class NotFoundError extends Error {
+  constructor(detail) {
+    super(detail || 'Not found')
+    this.name = 'NotFoundError'
+  }
+}
+
+/** Error codes of the API's error envelope that mean "nothing to show yet". */
+const NO_DATA_CODES = ['no_data_yet', 'forecast_expired']
 
 const TOKEN_KEY = 'batcontrol.token'
 
@@ -69,11 +88,15 @@ async function get(path) {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
   if (res.status === 401) throw new UnauthorizedError()
-  if (res.status === 503 || res.status === 404) {
+  if (!res.ok) {
+    // Decide on the envelope's error code, not the status alone: a 404 or
+    // 503 without it comes from a proxy or an ingress in front of
+    // batcontrol - "batcontrol unreachable", not "no data yet".
     const body = await res.json().catch(() => ({}))
-    throw new NoDataError(body.detail)
+    if (NO_DATA_CODES.includes(body.error)) throw new NoDataError(body.detail)
+    if (body.error === 'not_found') throw new NotFoundError(body.detail)
+    throw new Error(body.detail || `HTTP ${res.status}`)
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const json = await res.json()
   if (!json.ok) throw new Error('batcontrol reported ok=false')
   return json.data
@@ -84,7 +107,7 @@ async function getOptional(path) {
   try {
     return await get(path)
   } catch (e) {
-    if (e instanceof NoDataError) return null
+    if (e instanceof NoDataError || e instanceof NotFoundError) return null
     throw e
   }
 }

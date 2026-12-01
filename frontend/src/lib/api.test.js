@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchAll, getToken, normalize, setToken, UnauthorizedError } from './api.js'
+import {
+  fetchAll,
+  getToken,
+  normalize,
+  NotFoundError,
+  setToken,
+  UnauthorizedError,
+} from './api.js'
 
 import { loadFixture } from '../../fixtures/load.js'
 
@@ -219,6 +226,71 @@ describe('the decision trace', () => {
     })
     expect(v.trace.kind).toBe(base.event.kind)
     expect(v.trace).toHaveProperty('previous_mode')
+  })
+})
+
+/** A fetch() stub answering each API path from a { path: [status, body] } map. */
+function stubApi(answers) {
+  const fetch = vi.fn(async (url) => {
+    const path = url.slice(url.indexOf('api/v1/') + 'api/v1/'.length)
+    const [status, body] = answers[path] ?? [200, defaultFixture[path]]
+    return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+const envelope = (error, detail = error) => ({ ok: false, timestamp: 0, error, detail })
+
+describe('error responses', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('turns not_found on an optional resource into null', async () => {
+    // An empty decision journal after a restart is a normal state.
+    stubApi({ decision: [404, envelope('not_found', 'No decision recorded yet.')] })
+    const v = await fetchAll()
+    expect(v.decision).toBeNull()
+    expect(v.trace).toBeNull()
+  })
+
+  it.each(['no_data_yet', 'forecast_expired'])(
+    'turns %s on an optional resource into null',
+    async (code) => {
+      stubApi({ current: [503, envelope(code)], 'forecast/price': [503, envelope(code)] })
+      const v = await fetchAll()
+      expect(v.price.current).toBeNull()
+      expect(v.price.slots).toEqual([])
+    },
+  )
+
+  it('does not mistake a 404 without the envelope for missing data', async () => {
+    // Regression (R-W08): every 404 used to read as "no data yet", so a
+    // proxy answering for a gone backend looked like an empty journal.
+    stubApi({ decision: [404, '<html>Not Found</html>'] })
+    await expect(fetchAll()).rejects.toThrow('HTTP 404')
+  })
+
+  it('does not mistake a 503 without the envelope for missing data', async () => {
+    stubApi({ current: [503, '<html>Service Unavailable</html>'] })
+    await expect(fetchAll()).rejects.toThrow('HTTP 503')
+  })
+
+  it('reports the detail of an unexpected API error', async () => {
+    stubApi({ status: [422, envelope('invalid_query', 'limit: too small')] })
+    await expect(fetchAll()).rejects.toThrow('limit: too small')
+  })
+
+  it('reports not_found on a required resource as an error', async () => {
+    stubApi({ status: [404, envelope('not_found', 'No endpoint at /api/v1/status.')] })
+    await expect(fetchAll()).rejects.toBeInstanceOf(NotFoundError)
+  })
+
+  it('asks for a token on 401', async () => {
+    stubApi({ status: [401, loadFixture('unauthorized').status] })
+    await expect(fetchAll()).rejects.toBeInstanceOf(UnauthorizedError)
   })
 })
 

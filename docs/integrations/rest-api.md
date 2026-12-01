@@ -53,7 +53,11 @@ Every response is wrapped in the same envelope:
 { "ok": true, "timestamp": 1792065332218, "data": { } }
 ```
 
-An error keeps the shape and carries a code instead of data:
+An error keeps the shape and carries a code instead of data. Every non-2xx answer under
+`/api/v1/` uses it - including a wrong token, an unknown path, a write method and an invalid
+query parameter - so a client only has to handle one error shape. Decide on `error`, not on the
+HTTP status alone: a 404 or 503 **without** this body comes from a proxy or ingress in front of
+batcontrol, not from batcontrol.
 
 ```json
 { "ok": false, "timestamp": 1792065332218,
@@ -65,8 +69,13 @@ An error keeps the shape and carries a code instead of data:
 |---|---|---|
 | `no_data_yet` | 503 | batcontrol has not completed its first control cycle |
 | `forecast_expired` | 503 | every slot of the last forecast has passed - control cycles keep failing (e.g. the tariff provider is down) |
-| `not_found` | 404 | unknown forecast series or inverter id, or an empty decision journal |
-| `unauthorized` | 401 | `api.auth_token` is set and the bearer token was missing or wrong |
+| `not_found` | 404 | unknown endpoint, forecast series or inverter id, or `/decision` with an empty decision journal (`/decision/history` answers 200 with an empty list) |
+| `unauthorized` | 401 | `api.auth_token` is set and the bearer token was missing or wrong; the response carries `WWW-Authenticate: Bearer`. `/mcp` answers a missing or wrong MCP token with the same body |
+| `method_not_allowed` | 405 | anything but `GET` - the API is read-only |
+| `invalid_query` | 422 | a path or query parameter is out of range or has the wrong type, e.g. `limit=0`; `detail` names the parameter |
+
+The error codes each endpoint can return are declared in the OpenAPI schema (`ErrorEnvelope`).
+Paths outside `/api/v1/` - the dashboard and `/docs` - keep plain HTTP errors.
 
 ## Endpoints
 

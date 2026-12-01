@@ -16,7 +16,7 @@ from fastapi import APIRouter, Path, Query, Request
 
 from .models import (
     Battery, Configuration, Current, Decision, DecisionHistory,
-    Envelope, ForecastBundle, ForecastSeries, Health, Inverter, InverterList,
+    Envelope, ErrorEnvelope, ForecastBundle, ForecastSeries, Health, Inverter, InverterList,
     PeakShavingStatus, PriceStatus, SolarMetrics, Status, Version,
 )
 from .service import HISTORY_MAX, WINDOW_MAX, BatcontrolService
@@ -35,8 +35,29 @@ TAG_CONFIG = 'config'
 # journal keeps 200 by default; a full dump is large, so the default is small.
 HISTORY_DEFAULT = 20
 
+
+def _error_response(description: str) -> Dict[str, Any]:
+    """ OpenAPI entry for an error answered with the error envelope. """
+    return {'model': ErrorEnvelope, 'description': description}
+
+
+# Error responses, declared per route so the OpenAPI schema lists exactly the
+# codes a route can produce. app.py turns every one of them into the
+# ErrorEnvelope shape, including FastAPI's own 401/404/405/422.
+UNAUTHORIZED = {401: _error_response(
+    'unauthorized: api.auth_token is set and the bearer token is missing'
+    ' or wrong.')}
+NO_DATA = {503: _error_response(
+    'no_data_yet: no control cycle has completed yet, or forecast_expired:'
+    ' every slot of the last forecast has passed.')}
+NOT_FOUND = {404: _error_response(
+    'not_found: the requested resource does not exist (yet).')}
+INVALID_QUERY = {422: _error_response(
+    'invalid_query: a path or query parameter is out of range or has the'
+    ' wrong type.')}
+
 public_router = APIRouter()
-router = APIRouter()
+router = APIRouter(responses=UNAUTHORIZED)
 
 # REST clients default to the whole horizon - the dashboard wants it - while
 # the MCP tools default to 24 hours and page for more.
@@ -125,6 +146,7 @@ def get_battery(request: Request) -> Dict[str, Any]:
 
 @router.get(
     '/current',
+    responses=NO_DATA,
     response_model=Envelope[Current],
     tags=[TAG_STATUS],
     summary='Current price and SoC in one call',
@@ -139,6 +161,7 @@ def get_current(request: Request) -> Dict[str, Any]:
 
 @router.get(
     '/price/status',
+    responses=NO_DATA,
     response_model=Envelope[PriceStatus],
     tags=[TAG_PRICE],
     summary='Price statistics for the next 24 hours',
@@ -156,6 +179,7 @@ def get_price_status(request: Request) -> Dict[str, Any]:
 
 @router.get(
     '/forecast',
+    responses={**NO_DATA, **INVALID_QUERY},
     response_model=Envelope[ForecastBundle],
     tags=[TAG_FORECAST],
     summary='All forecast series of the last cycle',
@@ -174,6 +198,7 @@ def get_forecast(
 
 @router.get(
     '/forecast/{series}',
+    responses={**NO_DATA, **NOT_FOUND, **INVALID_QUERY},
     response_model=Envelope[ForecastSeries],
     tags=[TAG_FORECAST],
     summary='One forecast series',
@@ -199,6 +224,7 @@ def get_forecast_series(
 
 @router.get(
     '/solar',
+    responses=NO_DATA,
     response_model=Envelope[SolarMetrics],
     tags=[TAG_FORECAST],
     summary='Solar surplus indicators',
@@ -215,6 +241,7 @@ def get_solar(request: Request) -> Dict[str, Any]:
 
 @router.get(
     '/peak-shaving',
+    responses=NO_DATA,
     response_model=Envelope[PeakShavingStatus],
     tags=[TAG_DECISION],
     summary='Peak shaving runtime state',
@@ -244,6 +271,7 @@ def get_inverters(request: Request) -> Dict[str, Any]:
 
 @router.get(
     '/inverter/{inverter_id}',
+    responses={**NO_DATA, **NOT_FOUND, **INVALID_QUERY},
     response_model=Envelope[Inverter],
     tags=[TAG_INVERTER],
     summary='Values of one inverter',
@@ -264,6 +292,7 @@ def get_inverter(
 
 @router.get(
     '/decision',
+    responses=NOT_FOUND,
     response_model=Envelope[Decision],
     tags=[TAG_DECISION],
     summary='Why batcontrol chose the current mode',
@@ -278,6 +307,7 @@ def get_decision(request: Request) -> Dict[str, Any]:
 
 @router.get(
     '/decision/history',
+    responses=INVALID_QUERY,
     response_model=Envelope[DecisionHistory],
     tags=[TAG_DECISION],
     summary='Recent decisions',

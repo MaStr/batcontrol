@@ -6,12 +6,17 @@ added in later steps - the dashboard's static files and the MCP endpoint.
 import contextlib
 import logging
 import pathlib
-from typing import Optional
+from typing import Dict, Optional
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import (
+    http_exception_handler, request_validation_exception_handler,
+)
+from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .. import __pkginfo__
 from .auth import auth_dependencies
@@ -72,9 +77,85 @@ padding:2rem;line-height:1.6}code{color:#ffcc33}a{color:#33ff66}</style></head>
 """
 
 
-def _error(status_code: int, code: str, detail: str) -> JSONResponse:
+def _error(status_code: int, code: str, detail: str,
+           headers: Optional[Dict[str, str]] = None) -> JSONResponse:
     return JSONResponse(status_code=status_code,
-                        content=error_envelope(code, detail))
+                        content=error_envelope(code, detail),
+                        headers=headers)
+
+
+# Error codes of the HTTP errors FastAPI and Starlette raise themselves. The
+# codes are part of the documented contract (docs/integrations/rest-api.md).
+HTTP_ERROR_CODES = {
+    401: 'unauthorized',
+    404: 'not_found',
+    405: 'method_not_allowed',
+}
+
+
+def _is_api_request(request: Request) -> bool:
+    """ True for a path under the REST API prefix.
+
+    The envelope is the REST API's contract. The dashboard, /docs and the
+    other root paths keep Starlette's plain answers.
+    """
+    path = request.scope.get('path', '')
+    return path == API_PREFIX or path.startswith(API_PREFIX + '/')
+
+
+def _http_error_detail(request: Request, exc: StarletteHTTPException) -> str:
+    """ A readable detail; Starlette's defaults are only the status phrase. """
+    if exc.status_code == 404 and exc.detail == 'Not Found':
+        return f'No endpoint at {request.url.path}.'
+    if exc.status_code == 405:
+        return (f'{request.method} is not supported. This API is read-only;'
+                ' every endpoint is a GET.')
+    return str(exc.detail)
+
+
+def _validation_detail(exc: RequestValidationError) -> str:
+    """ One line per invalid parameter, e.g. "limit: Input should be ...". """
+    parts = []
+    for error in exc.errors():
+        # loc is ('query', 'limit') or ('path', 'inverter_id').
+        loc = [str(item) for item in error.get('loc', ())
+               if item not in ('query', 'path')]
+        message = error.get('msg', 'invalid value')
+        parts.append(f"{'.'.join(loc)}: {message}" if loc else message)
+    return '; '.join(parts) or 'Invalid request parameters.'
+
+
+def _add_error_handlers(app: FastAPI) -> None:
+    """ Answer every API error in the documented error envelope. """
+
+    @app.exception_handler(NoDataAvailable)
+    async def _no_data(_request: Request, exc: NoDataAvailable) -> JSONResponse:
+        return _error(503, exc.code, str(exc))
+
+    @app.exception_handler(NotFound)
+    async def _not_found(_request: Request, exc: NotFound) -> JSONResponse:
+        return _error(404, 'not_found', str(exc))
+
+    # Registered for Starlette's class, which FastAPI's HTTPException
+    # subclasses: the router raises the Starlette one for unknown paths and
+    # wrong methods, the auth dependency the FastAPI one.
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request,
+                          exc: StarletteHTTPException) -> Response:
+        if not _is_api_request(request):
+            return await http_exception_handler(request, exc)
+        code = HTTP_ERROR_CODES.get(exc.status_code,
+                                    f'http_{exc.status_code}')
+        # Keeps WWW-Authenticate on a 401 and Allow on a 405.
+        return _error(exc.status_code, code, _http_error_detail(request, exc),
+                      headers=getattr(exc, 'headers', None))
+
+    @app.exception_handler(RequestValidationError)
+    async def _invalid_query(request: Request,
+                             exc: RequestValidationError) -> Response:
+        if not _is_api_request(request):
+            return await request_validation_exception_handler(request, exc)
+        return _error(422, 'invalid_query', _validation_detail(exc))
 
 
 def create_app(batcontrol, config: Optional[ApiConfig] = None) -> FastAPI:
@@ -128,13 +209,7 @@ def create_app(batcontrol, config: Optional[ApiConfig] = None) -> FastAPI:
     # docs describe. api.auth_token is the protection - see the security
     # section of docs/integrations/rest-api.md.
 
-    @app.exception_handler(NoDataAvailable)
-    async def _no_data(_request: Request, exc: NoDataAvailable) -> JSONResponse:
-        return _error(503, exc.code, str(exc))
-
-    @app.exception_handler(NotFound)
-    async def _not_found(_request: Request, exc: NotFound) -> JSONResponse:
-        return _error(404, 'not_found', str(exc))
+    _add_error_handlers(app)
 
     # /health stays reachable without a token; everything else is behind the
     # optional bearer dependency (empty list when no token is configured).

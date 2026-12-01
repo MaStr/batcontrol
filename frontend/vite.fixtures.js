@@ -84,6 +84,7 @@ export function fixtureApi(name = 'default') {
           res.end(
             JSON.stringify({
               ok: false,
+              timestamp: Date.now(),
               error: 'not_found',
               detail: `Fixture "${name}" has no entry for ${path}.`,
             }),

@@ -24,6 +24,20 @@ class Envelope(BaseModel, Generic[DataT]):
     data: DataT = Field(..., description='The payload.')
 
 
+class ErrorEnvelope(BaseModel):
+    """ Envelope of every non-2xx response of the REST API. """
+    ok: bool = Field(False, description='Always false in an error response.')
+    timestamp: int = Field(
+        ...,
+        description='Server time when the response was built, epoch ms.')
+    error: str = Field(
+        ...,
+        description='Stable, machine readable error code: no_data_yet,'
+                    ' forecast_expired, not_found, unauthorized,'
+                    ' method_not_allowed or invalid_query.')
+    detail: str = Field(..., description='Human readable explanation.')
+
+
 class Health(BaseModel):
     """ Liveness of the batcontrol process and its control loop. """
     status: str = Field(..., description='Always "ok" when reachable.')
