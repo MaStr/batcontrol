@@ -5,6 +5,7 @@ import datetime
 import pytz
 
 from batcontrol.forecastsolar.baseclass import ForecastSolarBaseclass
+from batcontrol.interval_utils import upsample_forecast
 
 
 class MockSolarProvider(ForecastSolarBaseclass):
@@ -377,7 +378,7 @@ class TestRealWorldScenario:
 
         # Typical solar pattern
         hourly_data = {
-            0: 0,     # 10:00
+            0: 200,   # 10:00
             1: 500,   # 11:00
             2: 1500,  # 12:00
             3: 2500,  # 13:00
@@ -404,6 +405,9 @@ class TestRealWorldScenario:
         # After upsampling and shifting, [0] should represent this interval
         assert 0 in result
         assert result[0] > 0  # Should have some solar production
+        # [0] is the second quarter of the 10:00 hour
+        upsampled = upsample_forecast(hourly_data, target_resolution=15, method='linear')
+        assert result[0] == pytest.approx(upsampled[1])
 
         # Result should have many intervals (at least 48 for 12 hours)
         assert len(result) >= 48

@@ -521,10 +521,12 @@ class TestNativeResolution30:
         # Bucket 0: 500 Wh (1000 W), bucket 1: 1000 Wh (2000 W)
         result = instance._convert_resolution({0: 500.0, 1: 1000.0})
 
-        assert result[0] == pytest.approx(250, rel=0.01)
-        assert result[1] == pytest.approx(375, rel=0.01)
-        assert result[2] == pytest.approx(500, rel=0.01)
-        assert result[3] == pytest.approx(500, rel=0.01)
+        # Midpoint interpolation, each bucket keeps its energy
+        assert result[0] == pytest.approx(2000 / 9, rel=1e-9)
+        assert result[1] == pytest.approx(2500 / 9, rel=1e-9)
+        assert result[2] == pytest.approx(1400 / 3, rel=1e-9)
+        assert result[3] == pytest.approx(1600 / 3, rel=1e-9)
+        assert result[0] + result[1] == pytest.approx(500, rel=1e-9)
         # Plain doubling of the 30-min bucket would yield identical quarters
         assert result[0] != result[1]
 
@@ -556,11 +558,13 @@ class TestNativeResolution30:
         # 12 hours of data, padded to midnight (14 hours) = 56 intervals minimum
         assert len(forecast) >= 48
 
-        # Bucket 0 = 0 Wh (0 W), bucket 1 = 100 Wh (200 W):
-        # quarters of bucket 0 ramp from 0 W to 200 W -> 0 W and 100 W
-        # -> 0 Wh and 100 W * 0.25h = 25 Wh
-        assert forecast[0] == pytest.approx(0, abs=0.001)
-        assert forecast[1] == pytest.approx(25.0, rel=0.01)
+        # Bucket 0 = 0 Wh stays 0 in both quarters. Bucket 1 = 100 Wh
+        # (200 W) between 0 W and 400 W: power 150 W and 250 W at the quarter
+        # midpoints, scaled to 100 Wh -> 37.5 Wh and 62.5 Wh
+        assert forecast[0] == 0
+        assert forecast[1] == 0
+        assert forecast[2] == pytest.approx(37.5, rel=1e-9)
+        assert forecast[3] == pytest.approx(62.5, rel=1e-9)
         # Interpolated output: adjacent quarters of a bucket differ on a ramp
         assert forecast[2] != forecast[3]
 

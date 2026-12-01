@@ -580,7 +580,7 @@ parameter:
 
 | Conversion | Function call | Rule |
 |------------|---------------|------|
-| 30 → 15 | `upsample_forecast(data, target_resolution=15, method='linear', source_resolution=30)` | Linear **power** interpolation between buckets |
+| 30 → 15 | `upsample_forecast(data, target_resolution=15, method='linear', source_resolution=30)` | Linear **power** interpolation between bucket midpoints, scaled so each bucket keeps its exact energy |
 | 30 → 60 | `downsample_to_hourly(data, source_resolution=30)` | Sum of the two 30-min buckets per hour (exact energy) |
 
 **Index contract** (Full-Hour Alignment unchanged): with
@@ -596,25 +596,33 @@ above. Input buckets in Wh per 30 minutes:
 {0: 500, 1: 1000}   # avg power: 1000 W, 2000 W
 ```
 
-The values are NOT simply halved/duplicated per quarter — power rises (or
-falls) across the interpolation:
+The values are NOT simply halved/duplicated per quarter. The average power
+of each bucket sits at the bucket midpoint, power is interpolated linearly
+between those midpoints and sampled at each quarter midpoint, and the two
+quarters of a bucket are then scaled so they add up to the bucket value:
 
 ```python
-# 15-min intervals (linear power ramp 1000 W -> 2000 W):
-# [0]: Power = 1000 W -> Energy = 1000 * 0.25 = 250 Wh
-# [1]: Power = 1500 W -> Energy = 1500 * 0.25 = 375 Wh
-# [2]: Power = 2000 W -> Energy = 2000 * 0.25 = 500 Wh  (last bucket)
-# [3]: Power = 2000 W -> Energy = 2000 * 0.25 = 500 Wh
-{0: 250, 1: 375, 2: 500, 3: 500}
+# Power at the quarter midpoints (first bucket flat to the left,
+# last bucket flat to the right):
+#   bucket 0: 1000 W, 1250 W   -> scaled to 500 Wh:  222.2, 277.8 Wh
+#   bucket 1: 1750 W, 2000 W   -> scaled to 1000 Wh: 466.7, 533.3 Wh
+{0: 222.2, 1: 277.8, 2: 466.7, 3: 533.3}
 ```
 
 Plain duplication would have produced `{0: 250, 1: 250, 2: 500, 3: 500}`
-with a hard step between the buckets — the interpolation produces a smooth
-ramp instead, which matches the physical behavior of solar power.
+with a hard step between the buckets; the interpolation produces a ramp
+instead, which matches the physical behavior of solar power.
 
-**Last-bucket rule**: the final bucket has no successor to interpolate
-towards, so its power is kept constant across its quarters (same rule as
-the last hour in the 60 → 15 path).
+**Energy rule**: the quarters of every source bucket (or hour) always add up
+to exactly its source value, so `downsample_to_hourly()` restores the
+original values. An earlier version ramped from the *start* of each source
+interval towards the next one; that moved about half an interval of energy
+into later slots (a 1000 Wh hour before a 2000 Wh hour became 1375 Wh) and
+shifted the whole PV curve roughly 30 minutes late.
+
+**Edge rule**: the first and last source interval have no outer neighbour,
+so their power is held flat towards the outer edge. A source interval with
+0 Wh stays 0 in all quarters; missing indices count as 0 Wh.
 
 ##### D. Tibber (Dynamic Resolution)
 ```python
@@ -683,59 +691,29 @@ class Tibber(DynamicTariffBase):
 
 **CRITICAL**: Energy (Wh) vs Power (W) distinction
 
-```python
-# This function now lives in src/batcontrol/interval_utils.py
-# and is used by all baseclass implementations
+The implementation is `interval_utils._upsample_linear()` (called through
+`upsample_forecast(..., method='linear')`). It works on power, but keeps
+energy per source interval exact:
 
-def upsample_hourly_to_15min(hourly_forecast: dict) -> dict:
-    """
-    Convert hourly Wh forecast to 15-minute intervals with linear interpolation.
-    
-    Important: 
-    - Input is Wh per hour (energy values)
-    - Output must be Wh per 15 minutes
-    - Use linear power interpolation, then convert to energy
-    
-    Method:
-    1. Calculate average power per hour (Wh → W)
-    2. Interpolate power linearly between hours
-    3. Convert interpolated power back to energy (W → Wh for 15 min)
-    
-    Example:
-        Hour 0: 1000 Wh → avg power = 1000 W
-        Hour 1: 2000 Wh → avg power = 2000 W
-        
-        15-min intervals (linear power ramp):
-        [0]: Power = 1000 W → Energy = 1000 * 0.25 = 250 Wh
-        [1]: Power = 1250 W → Energy = 1250 * 0.25 = 312.5 Wh  
-        [2]: Power = 1500 W → Energy = 1500 * 0.25 = 375 Wh
-        [3]: Power = 1750 W → Energy = 1750 * 0.25 = 437.5 Wh
-        [4]: Power = 2000 W → Energy = 2000 * 0.25 = 500 Wh (next hour begins)
-    """
-    forecast_15min = {}
-    max_hour = max(hourly_forecast.keys())
-    
-    for hour in range(max_hour):
-        current_wh = hourly_forecast.get(hour, 0)
-        next_wh = hourly_forecast.get(hour + 1, 0)
-        
-        # Convert Wh to average W (power)
-        current_power = current_wh  # 1 Wh over 1 hour = 1 W average
-        next_power = next_wh
-        
-        # Linear power interpolation across 4 quarters
-        for quarter in range(4):
-            interval_idx = hour * 4 + quarter
-            fraction = quarter / 4
-            
-            # Interpolate power linearly
-            interpolated_power = current_power + (next_power - current_power) * fraction
-            
-            # Convert power to energy for 15 minutes: P[W] * 0.25[h] = E[Wh]
-            forecast_15min[interval_idx] = interpolated_power * 0.25
-            
-    return forecast_15min
+1. Average power per hour (Wh -> W), placed at the middle of the hour.
+2. Linear interpolation between these midpoints, sampled at the middle of
+   each quarter. First and last hour are held flat towards the outer edge.
+3. The four quarters of each hour are scaled so they add up to the hour's
+   Wh value. A 0 Wh hour stays 0.
+
+```text
+Hour 0: 1000 Wh -> 1000 W (first hour)
+Hour 1: 2000 Wh -> 2000 W (last hour)
+
+Power at quarter midpoints:  1000, 1000, 1125, 1375 | 1625, 1875, 2000, 2000 W
+After scaling per hour:      222.2, 222.2, 250.0, 305.6 Wh (= 1000 Wh)
+                             433.3, 500.0, 533.3, 533.3 Wh (= 2000 Wh)
 ```
+
+A ramp that starts at the beginning of each hour (the original design)
+does not conserve energy: its four quarters add up to
+`current + 0.375 * (next - current)`, which shifts the solar curve about
+half an hour late. See the energy rule in the 30-minute section above.
 
 ##### B. Provider Implementation (With Baseclass Pattern)
 
