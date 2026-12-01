@@ -6,6 +6,7 @@ Tests cover:
 - Full calculate() integration with peak shaving
 - Logic factory type selection
 """
+import dataclasses
 import logging
 import unittest
 import datetime
@@ -874,6 +875,35 @@ class TestPeakShavingPriceBased(unittest.TestCase):
         prices = [10, 10, 10, 10, 10, 10]
         production = [3000] * 6
         calc_input = self._make_input(production, prices, free_capacity=5000)
+        result = self.logic._calculate_peak_shaving_charge_limit_price_based(calc_input, _TS)
+        self.assertEqual(result, -1)
+
+    def test_minus_one_is_a_real_threshold(self):
+        """price_limit -1 is no off-value (R-K03).
+
+        In SEK/NOK prices below -1 occur. A limit of -1 has to reserve
+        room for those slots like any other threshold; it was documented
+        as "disables the price rule", which only held in EUR.
+        """
+        self.logic.set_calculation_parameters(dataclasses.replace(
+            self.params, peak_shaving=dataclasses.replace(
+                self.params.peak_shaving, price_limit=-1.0)))
+        prices = [0.5, 0.4, 0.2, -0.5, -1.2, -1.5, 0.1, 0.3]
+        production = [500, 500, 500, 500, 3000, 3000, 500, 500]
+        calc_input = self._make_input(production, prices, free_capacity=4000)
+        result = self.logic._calculate_peak_shaving_charge_limit_price_based(calc_input, _TS)
+        # Same as test_surplus_exceeds_free_capacity_blocks_charging: the
+        # slots at -1.2 and -1.5 are cheap and need the free capacity.
+        self.assertEqual(result, 0)
+
+    def test_minus_one_without_slots_below_has_no_effect(self):
+        """The other side: -1 only matches slots priced at or below -1."""
+        self.logic.set_calculation_parameters(dataclasses.replace(
+            self.params, peak_shaving=dataclasses.replace(
+                self.params.peak_shaving, price_limit=-1.0)))
+        prices = [0.5, 0.4, 0.2, -0.5, -0.9, -0.99, 0.1, 0.3]
+        production = [500, 500, 500, 500, 3000, 3000, 500, 500]
+        calc_input = self._make_input(production, prices, free_capacity=4000)
         result = self.logic._calculate_peak_shaving_charge_limit_price_based(calc_input, _TS)
         self.assertEqual(result, -1)
 

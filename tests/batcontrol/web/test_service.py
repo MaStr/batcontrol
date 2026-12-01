@@ -492,6 +492,24 @@ def test_config_has_no_overrides_as_configured(fake_bc):
     assert BatcontrolService(fake_bc).configuration()['overrides'] == {}
 
 
+def test_config_lists_price_rule_switched_off_at_runtime(fake_bc):
+    """price_active is runtime-changeable via MQTT since R-K03."""
+    fake_bc.peak_shaving_config.price_active = False
+    config = BatcontrolService(fake_bc).configuration()
+    assert config['peak_shaving']['price_active'] is False
+    assert config['overrides'] == {
+        'peak_shaving.price_active': {'configured': True, 'effective': False},
+    }
+
+
+def test_config_reports_an_unset_price_limit_as_null(fake_bc):
+    fake_bc.peak_shaving_config.price_limit = None
+    config = BatcontrolService(fake_bc).configuration()
+    assert config['peak_shaving']['price_limit'] is None
+    assert config['overrides']['peak_shaving.price_limit'] == {
+        'configured': 0.05, 'effective': None}
+
+
 def test_config_lists_runtime_overrides(fake_bc):
     """Peak shaving on in the config, switched off via MQTT, for example."""
     fake_bc.configured_parameters = dataclasses.replace(

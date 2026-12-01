@@ -133,6 +133,13 @@ parameter whose effective value differs from the configuration file:
 }
 ```
 
+The runtime-changeable keys are `battery_control.min_price_difference`,
+`battery_control.min_price_difference_rel`, `battery_control.always_allow_discharge_limit`,
+`battery_control.max_charging_from_grid_limit`, `battery_control.production_offset_percent`,
+`peak_shaving.enabled`, `peak_shaving.allow_full_battery_after`, `peak_shaving.price_limit` and
+`peak_shaving.price_active`. `peak_shaving.price_limit` is `null` when no limit is set; every
+number is a real threshold.
+
 It is empty when nothing is overridden. A temporary suspension of peak shaving by evcc is not a
 parameter change and shows in `/peak-shaving` (`suspended_by`) instead.
 

@@ -247,7 +247,8 @@ epoch milliseconds in REST.
 | `forecast_min_battery_wh` | `/solar` `forecast_min_battery_wh` |
 | `peak_shaving/enabled` | `/config` `peak_shaving.enabled`, `/peak-shaving` `enabled` |
 | `peak_shaving/allow_full_battery_after` | `/config` `peak_shaving.allow_full_battery_after` |
-| `peak_shaving/price_limit` | `/config` `peak_shaving.price_limit` (null instead of MQTT's -1) |
+| `peak_shaving/price_limit` | `/config` `peak_shaving.price_limit` (null instead of MQTT's `None`) |
+| `peak_shaving/price_active` | `/config` `peak_shaving.price_active` |
 | `peak_shaving/charge_limit` | `/peak-shaving` `charge_limit_w` |
 | `FCST/prices`, `FCST/production`, `FCST/consumption`, `FCST/net_consumption` | `/forecast`, `/forecast/{series}` |
 | `inverters/<id>/SOC`, `stored_energy`, `stored_usable_energy`, `free_capacity`, `max_capacity` | `/inverter/{id}` |

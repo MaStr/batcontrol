@@ -288,3 +288,13 @@ class TestTimeResolution:
         config['time_resolution_minutes'] = 'quarter'
         with pytest.raises(ValueError, match='time_resolution_minutes'):
             Batcontrol(config)
+
+
+def test_configured_price_active_is_the_override_baseline():
+    """price_active is runtime-changeable via MQTT (R-K03); the API
+    compares against the value from the configuration."""
+    config = base_config()
+    config['peak_shaving'] = {'enabled': True, 'price_active': False,
+                              'price_limit': 0.05}
+    bc = start(config)
+    assert bc.configured_parameters.peak_shaving_price_active is False

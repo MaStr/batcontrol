@@ -66,6 +66,9 @@ Implemented Input-API:
 - /max_charging_from_grid_limit/set: set charge limit in 0-1
 - /min_price_difference/set: set minimum price difference in EUR
 - /production_offset/set: set production offset percentage (0.0-2.0)
+- /peak_shaving/price_limit/set: set the cheap-slot threshold in EUR/kWh;
+  an empty payload, "none" or "null" unsets it
+- /peak_shaving/price_active/set: switch the price rule on/off (true/false, ON/OFF)
 
 Additionally, an arbitrary external topic (not namespaced below the base topic) can be
 registered via register_external_topic_callback(), e.g. to receive a grid-charge-lock
@@ -100,6 +103,11 @@ TOPIC_DECISION = 'decision'
 TOPIC_DECISION_ATTRIBUTES = 'decision/attributes'
 TOPIC_GRID_CHARGE_LOCKED = 'grid_charge_locked'
 TOPIC_SET_SUFFIX = '/set'
+TOPIC_PEAK_SHAVING_PRICE_LIMIT = 'peak_shaving/price_limit'
+TOPIC_PEAK_SHAVING_PRICE_ACTIVE = 'peak_shaving/price_active'
+# Published for an unset optional value. It is the default payload_reset of
+# a Home Assistant MQTT number, which then shows the entity as unknown.
+PAYLOAD_UNSET = 'None'
 
 
 class MqttConnectionError(RuntimeError):
@@ -109,6 +117,10 @@ class MqttConnectionError(RuntimeError):
     error, so a supervisor (Docker, HA add-on, systemd) can restart it.
     """
 
+
+# Bounds of the price limit number entity, price per kWh. Wide on purpose:
+# the entity is a text box, the bounds must admit SEK/NOK prices as well.
+PRICE_LIMIT_BOUND = 1000.0
 
 DEFAULT_RETRY_ATTEMPTS = 5
 DEFAULT_RETRY_DELAY = 10  # seconds
@@ -906,16 +918,29 @@ class MqttApi:
         """ Publish peak shaving price limit to MQTT
             /peak_shaving/price_limit
 
-            Maps an unset (``None``) limit to ``-1`` so the value remains
-            roundtrip-safe with the Home Assistant ``number`` entity, which
-            cannot represent ``None``. Any slot price <= -1 is impossible,
-            so -1 is a natural off-value.
+            The limit in EUR/kWh. Every number is a real threshold,
+            there is no off-value. An unset (``None``) limit is published
+            as "None" (retained): the Home Assistant number shows it as
+            unknown (its default payload_reset), and writing it back to
+            the /set topic unsets the limit again.
         """
         if self.client.is_connected():
-            value = -1.0 if price_limit is None else float(price_limit)
+            value = (PAYLOAD_UNSET if price_limit is None
+                     else str(float(price_limit)))
             self.client.publish(
-                self.base_topic + '/peak_shaving/price_limit',
-                str(value),
+                self._topic(TOPIC_PEAK_SHAVING_PRICE_LIMIT),
+                value,
+                retain=True
+            )
+
+    def publish_peak_shaving_price_active(self, price_active: bool) -> None:
+        """ Publish whether the peak shaving price rule is active
+            /peak_shaving/price_active
+        """
+        if self.client.is_connected():
+            self.client.publish(
+                self._topic(TOPIC_PEAK_SHAVING_PRICE_ACTIVE),
+                str(bool(price_active)).lower(),
                 retain=True
             )
 
@@ -1093,18 +1118,33 @@ class MqttApi:
             "W",
             self.base_topic + "/peak_shaving/charge_limit")
 
+        # A text box with wide bounds: in SEK or NOK normal prices are
+        # above 1, negative ones below -1.
         self.publish_mqtt_discovery_message(
             "Peak Shaving Price Limit",
             "batcontrol_peak_shaving_price_limit",
             "number",
             "monetary",
             None,
-            self.base_topic + "/peak_shaving/price_limit",
-            self.base_topic + "/peak_shaving/price_limit/set",
+            self._topic(TOPIC_PEAK_SHAVING_PRICE_LIMIT),
+            self._set_topic(TOPIC_PEAK_SHAVING_PRICE_LIMIT),
             entity_category="config",
-            min_value=-1.0,
-            max_value=1.0,
-            step_value=0.01)
+            min_value=-PRICE_LIMIT_BOUND,
+            max_value=PRICE_LIMIT_BOUND,
+            step_value=0.001,
+            payload_reset=PAYLOAD_UNSET)
+
+        self.publish_mqtt_discovery_message(
+            "Peak Shaving Price Rule",
+            "batcontrol_peak_shaving_price_active",
+            "switch",
+            None,
+            None,
+            self._topic(TOPIC_PEAK_SHAVING_PRICE_ACTIVE),
+            self._set_topic(TOPIC_PEAK_SHAVING_PRICE_ACTIVE),
+            entity_category="config",
+            value_template="{% if value == 'true' %}ON{% else %}OFF{% endif %}",
+            command_template="{% if value == 'ON' %}true{% else %}false{% endif %}")
 
         # sensors
         self.publish_mqtt_discovery_message(
@@ -1386,7 +1426,8 @@ class MqttApi:
             options: str = None,
             value_template: str = None,
             command_template: str = None,
-            json_attributes_topic: str = None) -> None:
+            json_attributes_topic: str = None,
+            payload_reset: str = None) -> None:
         """ Publish Home Assistant MQTT Auto Discovery message"""
         if self.client.is_connected():
             payload = {}
@@ -1417,6 +1458,8 @@ class MqttApi:
                 payload["initial"] = initial_value
             if options:
                 payload["options"] = options
+            if payload_reset is not None:
+                payload["payload_reset"] = payload_reset
 
             try:
                 sw_version = importlib.metadata.version('batcontrol')

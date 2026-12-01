@@ -284,3 +284,35 @@ def parse_bool_flag(value) -> bool:
     if normalized in ('0', 'false'):
         return False
     raise ValueError(f"Invalid boolean flag payload: {value!r}")
+
+
+def parse_switch_payload(value) -> bool:
+    """Parse an MQTT payload for an on/off switch.
+
+    Accepts true/false, on/off, yes/no and 1/0 (case-insensitive), so
+    both batcontrol's own true/false and a plain Home Assistant ON/OFF
+    work.
+    """
+    return parse_bool_config(value, 'switch payload')
+
+
+# MQTT payloads that unset an optional value. "None" is also what
+# batcontrol publishes for an unset value, matching the default
+# payload_reset of a Home Assistant MQTT number.
+UNSET_PAYLOADS = ('', 'none', 'null')
+
+
+def parse_optional_price(value) -> Optional[float]:
+    """Parse an MQTT payload for an optional price.
+
+    An empty payload, "none" or "null" (case-insensitive) unsets the value
+    and returns None. Anything else has to be a finite number - every
+    number is a real price, there is no off-value.
+    """
+    text = str(value).strip()
+    if text.lower() in UNSET_PAYLOADS:
+        return None
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError(f"Price must be a finite number, got {value!r}")
+    return number

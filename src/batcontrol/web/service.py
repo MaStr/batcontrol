@@ -661,6 +661,8 @@ class BatcontrolService:
                 configured.peak_shaving_allow_full_battery_after),
             'peak_shaving.price_limit': _round(
                 configured.peak_shaving_price_limit, PRICE_DIGITS),
+            'peak_shaving.price_active': bool(
+                configured.peak_shaving_price_active),
         }
         sections = {'battery_control': battery_control,
                     'peak_shaving': peak_shaving}

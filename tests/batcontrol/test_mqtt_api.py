@@ -966,12 +966,21 @@ class TestPeakShavingPriceLimitApi:
         assert bc.peak_shaving_config.price_limit == 0.05
         bc.mqtt_api.publish_peak_shaving_price_limit.assert_called_once_with(0.05)
 
-    def test_negative_one_disables_price_component(self):
-        # -1 is the documented off-value (no slot price <= -1 ever exists).
-        bc = _make_bc_stub()
+    def test_negative_one_is_a_real_threshold(self):
+        # -1 used to be documented as the off-value. In SEK/NOK prices
+        # below -1 occur, so it is an ordinary threshold now: stored and
+        # published as -1.0, not turned into "unset".
+        bc = _make_bc_stub(PeakShavingConfig(price_limit=0.05))
         Batcontrol.api_set_peak_shaving_price_limit(bc, -1)
         assert bc.peak_shaving_config.price_limit == -1.0
+        assert bc.peak_shaving_config.price_active is True
         bc.mqtt_api.publish_peak_shaving_price_limit.assert_called_once_with(-1.0)
+
+    def test_none_unsets_the_limit(self):
+        bc = _make_bc_stub(PeakShavingConfig(price_limit=0.05))
+        Batcontrol.api_set_peak_shaving_price_limit(bc, None)
+        assert bc.peak_shaving_config.price_limit is None
+        bc.mqtt_api.publish_peak_shaving_price_limit.assert_called_once_with(None)
 
     def test_zero_is_accepted(self):
         bc = _make_bc_stub()

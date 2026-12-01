@@ -44,7 +44,8 @@ battery_control_expert:
 #  Peak Shaving - limits PV charging. Works with every battery_control.type.
 #  Three independent rules, all active caps combined, strictest wins. The solar
 #  floor overrides all caps, because clipped energy is physically lost.
-#  Runtime changeable via MQTT: enabled, allow_full_battery_after, price_limit.
+#  Runtime changeable via MQTT: enabled, allow_full_battery_after, price_limit,
+#  price_active.
 #  The removed 'mode' parameter is now rejected: time -> time_active,
 #  price -> price_active, combined -> both.
 #  https://mastr.github.io/batcontrol/features/peak-shaving/
@@ -55,7 +56,7 @@ peak_shaving:
   price_active: true # price rule: reserve capacity for slots at or below price_limit
   solar_cap_active: false # solar rule: absorb PV power above feed_in_limit_w
   allow_full_battery_after: 14 # hour 0-23 the battery should be full (time rule)
-  price_limit: 0.05 # Euro/kWh cheap-slot threshold (price rule); -1 disables it
+  price_limit: 0.05 # Euro/kWh cheap-slot threshold (price rule); every value is real, switch off via price_active
   feed_in_limit_w: 0 # Watt grid feed-in limit (solar rule), 0 = off. Solarspitzengesetz: 0.6 * kWp * 1000
   feed_in_limit_headroom: 1.0 # >=1.0 safety factor on the forecast surplus; 1.1 if curtailment is observed
 
