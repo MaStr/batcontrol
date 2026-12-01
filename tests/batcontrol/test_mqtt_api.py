@@ -121,6 +121,8 @@ def _make_discovery_stub():
     api.publish_mqtt_discovery_message = MagicMock()
     api._topic = MqttApi._topic.__get__(api, MqttApi)
     api._set_topic = MqttApi._set_topic.__get__(api, MqttApi)
+    api.currency = 'EUR'
+    api._price_unit = MqttApi._price_unit.__get__(api, MqttApi)
     api.send_mqtt_discovery_for_mode = (
         MqttApi.send_mqtt_discovery_for_mode.__get__(api, MqttApi)
     )

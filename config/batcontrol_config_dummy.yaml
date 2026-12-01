@@ -17,7 +17,7 @@ logfile_path: logs/batcontrol.log
 #--------------------------
 battery_control:
   type: default # 'default' is the standard logic; 'next' is a historical alias, same behaviour
-  min_price_difference: 0.05 # Euro/kWh, absolute gain needed to charge from grid
+  min_price_difference: 0.05 # currency/kWh, absolute gain needed to charge from grid
   min_price_difference_rel: 0.10 # ... or this share of the current price; the higher one wins
   always_allow_discharge_limit: 0.90 # 0.01-1.00 (0 is rejected), above this SoC discharging is always allowed
   max_charging_from_grid_limit: 0.80 # 0.00-1.00, charge from grid only up to this SoC
@@ -56,7 +56,7 @@ peak_shaving:
   price_active: true # price rule: reserve capacity for slots at or below price_limit
   solar_cap_active: false # solar rule: absorb PV power above feed_in_limit_w
   allow_full_battery_after: 14 # hour 0-23 the battery should be full (time rule)
-  price_limit: 0.05 # Euro/kWh cheap-slot threshold (price rule); every value is real, switch off via price_active
+  price_limit: 0.05 # currency/kWh cheap-slot threshold (price rule); every value is real, switch off via price_active
   feed_in_limit_w: 0 # Watt grid feed-in limit (solar rule), 0 = off. Solarspitzengesetz: 0.6 * kWp * 1000
   feed_in_limit_headroom: 1.0 # >=1.0 safety factor on the forecast surplus; 1.1 if curtailment is observed
 
@@ -116,6 +116,7 @@ inverter:
 #--------------------------
 utility:
   type: awattar_de # tibber, awattar_at, awattar_de, evcc, energyforecast, energyforecast_total_price, tariff_zones
+  currency: EUR # ISO 4217 code of the tariff prices, label only (dashboard, API, HA units). Default: EUR
   vat: 0.19 # awattar and energyforecast only
   fees: 0.015 # awattar and energyforecast only
   markup: 0.03 # awattar and energyforecast only
@@ -126,7 +127,7 @@ utility:
   # fees, VAT and markup - do not set vat/fees/markup and do not enable dynamic_network_fees.
   #
   # tariff_zones: 1-3 zones, also serves as static single-price mode.
-  # tariff_zone_1: 0.2733 # Euro/kWh incl. vat/fees. Alone = flat price for the whole day
+  # tariff_zone_1: 0.2733 # currency/kWh incl. vat/fees. Alone = flat price for the whole day
   # zone_1_hours: 7-22 # ranges (7-22), singles (7) or mixed (0-5,6,7). Default with one zone: all 24h
   # tariff_zone_2: 0.1734 # optional second zone
   # zone_2_hours: 0-6,23 # required if tariff_zone_2 is set

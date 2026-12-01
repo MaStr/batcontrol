@@ -36,7 +36,7 @@ peak_shaving:
   price_active: true              # price rule enabled
   solar_cap_active: false         # solar feed-in limit rule (German Solarspitzengesetz)
   allow_full_battery_after: 14    # Hour (0-23) -- battery should be full by this hour
-  price_limit: 0.05               # Euro/kWh -- slots at or below this price are "cheap"
+  price_limit: 0.05               # currency/kWh -- slots at or below this price are "cheap"
   feed_in_limit_w: 0              # Watt -- feed-in power limit (0 = off); formula: 0.6 * kWp * 1000
   feed_in_limit_headroom: 1.0     # Safety factor >= 1.0 (recommended 1.1 if underestimated)
 ```
@@ -50,7 +50,7 @@ peak_shaving:
 | `price_active` | bool | `true` | Enable price rule (reserve capacity for cheap slots) |
 | `solar_cap_active` | bool | `false` | Enable solar feed-in limit rule (absorb PV above `feed_in_limit_w`) |
 | `allow_full_battery_after` | int | `14` | Target hour (0-23) for the time rule |
-| `price_limit` | float | unset (`None`) | Price threshold in Euro/kWh. The price rule only acts when a value is configured (e.g. `0.05`). Every value is a real threshold, negative ones included - there is no off-value. To switch the price rule off, set `price_active: false`. The shipped config template sets `0.05`, so with `price_active: true` the price rule is active for anyone starting from the template. |
+| `price_limit` | float | unset (`None`) | Price threshold in the tariff currency per kWh ([`utility.currency`](../configuration/dynamic-tariff-provider.md#currency), default EUR). The price rule only acts when a value is configured (e.g. `0.05`). Every value is a real threshold, negative ones included - there is no off-value. To switch the price rule off, set `price_active: false`. The shipped config template sets `0.05`, so with `price_active: true` the price rule is active for anyone starting from the template. |
 | `feed_in_limit_w` | int | `0` | Absolute feed-in power limit in watts (solar rule). Formula: `0.6 * kWp * 1000`. Set to `0` to disable. |
 | `feed_in_limit_headroom` | float | `1.0` | Safety factor (>= 1.0) on the forecast surplus (solar rule). Recommended: `1.1` if clipping is observed. |
 
@@ -59,9 +59,9 @@ peak_shaving:
 !!! warning "Changed: `price_limit: -1` no longer disables the price rule"
     Earlier versions documented `-1` as the way to switch the price rule off. That only held in
     EUR - in SEK or NOK, prices below -1 do occur. `-1` is now an ordinary threshold like any other
-    number: the price rule acts on every slot priced at or below -1. If you used `-1` to switch it
-    off, set `price_active: false` instead (or remove `price_limit`). The MQTT topic no longer
-    reports an unset limit as `-1` either, but as `None`.
+    number: the price rule acts on every slot priced at or below -1 in your tariff currency. If you
+    used `-1` to switch it off, set `price_active: false` instead (or remove `price_limit`). The
+    MQTT topic no longer reports an unset limit as `-1` either, but as `None`.
 
 ### MQTT Runtime Control
 
@@ -71,7 +71,7 @@ The following parameters can be changed at runtime via MQTT without restarting b
 |-------|---------|-------------|
 | `{base}/peak_shaving/enabled/set` | `true` / `false` | Enable or disable peak shaving |
 | `{base}/peak_shaving/allow_full_battery_after/set` | int 0-23 | Change the target hour for the time rule |
-| `{base}/peak_shaving/price_limit/set` | float, or empty / `none` / `null` | Change the price threshold for the price rule. An empty payload, `none` or `null` unsets it. |
+| `{base}/peak_shaving/price_limit/set` | float, or empty / `none` / `null` | Change the price threshold for the price rule (currency/kWh). An empty payload, `none` or `null` unsets it. |
 | `{base}/peak_shaving/price_active/set` | `true` / `false` (also `ON` / `OFF`) | Switch the price rule on or off |
 
 An unset `price_limit` is published as `None` on `{base}/peak_shaving/price_limit`. The Home Assistant

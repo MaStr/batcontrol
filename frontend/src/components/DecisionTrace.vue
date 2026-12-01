@@ -1,9 +1,13 @@
 <script setup>
 import { computed, reactive } from 'vue'
 import { MODES } from '../lib/api.js'
-import { clock, eur } from '../lib/format.js'
+import { clock, money } from '../lib/format.js'
 
-const props = defineProps({ trace: { type: Object, required: true } })
+const props = defineProps({
+  trace: { type: Object, required: true },
+  // utility.currency, the label of every *price* input
+  currency: { type: String, default: 'EUR' },
+})
 
 const isSlotList = (v) => Array.isArray(v) && v.length > 0 && v.every(Number.isInteger)
 
@@ -26,7 +30,7 @@ function fmt(key, v, inputs) {
   if (/mode$/.test(key) && MODES[String(v)]) return `${v} (${MODES[String(v)]})`
   if (/_slot$|window_end$/.test(key) && inputs?.interval_minutes)
     return `${v} (${slotTime(v, inputs.interval_minutes)})`
-  if (/price/.test(key)) return eur(v)
+  if (/price/.test(key)) return money(v, props.currency)
   if (/energy|_wh$|demand/.test(key)) return `${Math.round(v)} Wh`
   if (key === 'charge_rate' || key === 'value') return `${Math.round(v)} W`
   if (key === 'remaining_time') return `${v} h`

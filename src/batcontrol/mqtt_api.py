@@ -27,7 +27,7 @@ The following topics are published:
 - /reserved_energy_capacity_effective: reserved energy in Wh capped to what the
   battery can hold back (between min SOC and always_allow_discharge_limit)
 - /SOC: state of charge in %
-- /min_price_difference : minimum price difference in EUR
+- /min_price_difference : minimum price difference in currency/kWh
 - /discharge_blocked        : bool  # Discharge is blocked by other sources
 - /production_offset: production offset percentage (1.0 = 100%, 0.8 = 80%, etc.)
 - /api_override_active: bool indicating whether a temporary external/API override is active
@@ -50,7 +50,7 @@ The following topics are published:
 The following statistical arrays are published as JSON arrays:
 - /FCST/production: forecasted production, Wh per interval (plus power_w: average W)
 - /FCST/consumption: forecasted consumption, Wh per interval (plus power_w: average W)
-- /FCST/prices: forecasted price in EUR
+- /FCST/prices: forecasted price in currency/kWh
 - /FCST/net_consumption: forecasted net consumption, Wh per interval (plus power_w: average W)
 
 Note: "interval" is 15 or 60 minutes depending on time_resolution_minutes.
@@ -64,11 +64,13 @@ Implemented Input-API:
 - /limit_battery_charge_rate/set: set dynamic battery charge rate limit in W
 - /always_allow_discharge_limit/set: set always discharge limit in 0.1-1
 - /max_charging_from_grid_limit/set: set charge limit in 0-1
-- /min_price_difference/set: set minimum price difference in EUR
+- /min_price_difference/set: set minimum price difference in currency/kWh
 - /production_offset/set: set production offset percentage (0.0-2.0)
-- /peak_shaving/price_limit/set: set the cheap-slot threshold in EUR/kWh;
+- /peak_shaving/price_limit/set: set the cheap-slot threshold in currency/kWh;
   an empty payload, "none" or "null" unsets it
 - /peak_shaving/price_active/set: switch the price rule on/off (true/false, ON/OFF)
+
+"currency" is utility.currency (default EUR), see the currency argument.
 
 Additionally, an arbitrary external topic (not namespaced below the base topic) can be
 registered via register_external_topic_callback(), e.g. to receive a grid-charge-lock
@@ -118,8 +120,8 @@ class MqttConnectionError(RuntimeError):
     """
 
 
-# Bounds of the price limit number entity, price per kWh. Wide on purpose:
-# the entity is a text box, the bounds must admit SEK/NOK prices as well.
+# Bounds of the price limit number entity in currency/kWh. Wide on purpose:
+# the entity is a text box, the bounds only have to admit every currency.
 PRICE_LIMIT_BOUND = 1000.0
 
 DEFAULT_RETRY_ATTEMPTS = 5
@@ -228,9 +230,13 @@ def configure_tls(client, config: dict, section: str) -> None:
 class MqttApi:
     """ MQTT API to publish data from batcontrol to MQTT for further processing+visualization"""
 
-    def __init__(self, config: dict, interval_minutes: int = 60):
+    def __init__(self, config: dict, interval_minutes: int = 60,
+                 currency: str = 'EUR'):
         self.config = config
         self.interval_minutes = interval_minutes
+        # Label of all prices (utility.currency); the HA discovery messages
+        # use it as unit, sent from on_connect - so set before connecting.
+        self.currency = currency
         self.base_topic = config['topic']
         if config.get('auto_discover_enable'):
             self.auto_discover_enable = config['auto_discover_enable']
@@ -336,6 +342,10 @@ class MqttApi:
     def _topic(self, topic: str) -> str:
         """Build a state topic below the configured base topic."""
         return f"{self.base_topic}/{topic}"
+
+    def _price_unit(self) -> str:
+        """Unit of a price entity: the configured currency per kWh."""
+        return f"{self.currency}/kWh"
 
     def _set_topic(self, topic: str) -> str:
         """Build a command topic below the configured base topic."""
@@ -918,8 +928,8 @@ class MqttApi:
         """ Publish peak shaving price limit to MQTT
             /peak_shaving/price_limit
 
-            The limit per kWh in the tariff price unit. Every number is a
-            real threshold, there is no off-value. An unset (``None``) limit is published
+            The limit in currency/kWh. Every number is a real threshold,
+            there is no off-value. An unset (``None``) limit is published
             as "None" (retained): the Home Assistant number shows it as
             unknown (its default payload_reset), and writing it back to
             the /set topic unsets the limit again.
@@ -1055,8 +1065,8 @@ class MqttApi:
             "Min Price Difference",
             "batcontrol_min_price_difference",
             "number",
-            "monetary",
             None,
+            self._price_unit(),
             self.base_topic +
             "/min_price_difference",
             self.base_topic +
@@ -1118,14 +1128,15 @@ class MqttApi:
             "W",
             self.base_topic + "/peak_shaving/charge_limit")
 
-        # A text box with wide bounds: in SEK or NOK normal prices are
-        # above 1, negative ones below -1.
+        # A price, so no device_class "monetary": HA only accepts a plain
+        # currency as its unit, not a currency per kWh. Wide bounds: in
+        # SEK or NOK normal prices are above 1, negative ones below -1.
         self.publish_mqtt_discovery_message(
             "Peak Shaving Price Limit",
             "batcontrol_peak_shaving_price_limit",
             "number",
-            "monetary",
             None,
+            self._price_unit(),
             self._topic(TOPIC_PEAK_SHAVING_PRICE_LIMIT),
             self._set_topic(TOPIC_PEAK_SHAVING_PRICE_LIMIT),
             entity_category="config",
@@ -1248,8 +1259,8 @@ class MqttApi:
             "Min Dynamic Price Difference",
             "batcontrol_min_dynamic_price_difference",
             "sensor",
-            "monetary",
             None,
+            self._price_unit(),
             self.base_topic +
             "/min_dynamic_price_difference")
 

@@ -50,6 +50,7 @@
         "current": 0.3383,
         "current_ts": 1792083600000,
         "unit": "EUR/kWh",
+        "currency": "EUR",
         "interval_minutes": 60,
         "min_dynamic_price_difference": 0.05
       },

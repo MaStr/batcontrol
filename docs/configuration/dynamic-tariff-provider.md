@@ -22,6 +22,32 @@ for data paths and `--clear-cache`.
     `url` and `api_token` from version 0.10.0 on - rename them there in the same step as the
     update.
 
+## Currency
+
+`utility.currency` names the currency your tariff provider delivers its prices in, as an
+ISO 4217 code. Default: `EUR`.
+
+```yaml
+utility:
+  type: tibber
+  api_token: YOUR-PASSWORD
+  currency: SEK
+```
+
+It is a label only: batcontrol never converts prices. Every price-related value - the tariff
+prices, `min_price_difference`, `peak_shaving.price_limit`, `vat`/`fees`/`markup` and the tariff
+zone prices - is taken in this currency per kWh. The currency is shown
+
+* on the dashboard next to every price,
+* in the REST API and MCP server: `currency` in `/api/v1/config` and `/api/v1/current`, and as
+  `unit` (e.g. `SEK/kWh`) in every price response,
+* in Home Assistant as the unit of the price entities (`Peak Shaving Price Limit`,
+  `Min Price Difference`, `Min Dynamic Price Difference`).
+
+Lower case and surrounding blanks are accepted (`sek` becomes `SEK`). A value that is not a
+three-letter code is logged as a warning and `EUR` is used instead - a wrong label must not stop
+battery control.
+
 ## tibber
 You need to get an API Key from https://developer.tibber.com/ , which looks like `Zz-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXx`. After obtaining this key, use the following configuration:
 
@@ -86,7 +112,7 @@ hours.
 ```yaml
 utility:
   type: tariff_zones
-  tariff_zone_1: 0.30   # EUR/kWh incl. VAT/fees, applied to every hour
+  tariff_zone_1: 0.30   # currency/kWh incl. VAT/fees, applied to every hour
 ```
 
 ### Two zones (peak / off-peak)
@@ -118,7 +144,7 @@ utility:
 | Key              | Required                         | Description                                     |
 |------------------|----------------------------------|-------------------------------------------------|
 | `type`           | yes                              | Must be `tariff_zones`                          |
-| `tariff_zone_1`  | **yes**                          | Price for zone 1 in EUR/kWh (incl. VAT & fees)  |
+| `tariff_zone_1`  | **yes**                          | Price for zone 1 in currency/kWh (incl. VAT & fees) |
 | `zone_1_hours`   | optional in single-zone mode; required otherwise | Hours assigned to zone 1 |
 | `tariff_zone_2`  | optional since v0.8.0 (paired with `zone_2_hours`) | Price for zone 2          |
 | `zone_2_hours`   | optional since v0.8.0 (paired with `tariff_zone_2`) | Hours assigned to zone 2 |
@@ -200,7 +226,7 @@ utility:
   type: energyforecast
   api_token: xxxxxxxxx
   vat: 0.19     # 19% VAT
-  fees: 0.15    # Your network fees (Netzentgelt), EUR/kWh excl. VAT
+  fees: 0.15    # Your network fees (Netzentgelt), currency/kWh excl. VAT
   markup: 0.00  # Optional markup, e.g. supplier margin
   # market_zone: DE  # optional: DE/LU (default, both map to DE-LU market zone), AT, FR, NL, BE, PL, DK1, DK2
 ```

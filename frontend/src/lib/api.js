@@ -162,6 +162,8 @@ export function normalize({ status, battery, current, price, priceStatus, decisi
   const reservedCapped = battery.reserved_energy_capacity_effective ?? 0
 
   const mode = String(status.mode ?? '')
+  // utility.currency - a label for every price, never a conversion.
+  const currency = current?.price?.currency ?? 'EUR'
 
   return {
     online: status.online,
@@ -171,6 +173,7 @@ export function normalize({ status, battery, current, price, priceStatus, decisi
     controlSource: status.control_source,
     chargeRate: status.charge_rate,
     intervalMinutes: version?.interval_minutes ?? current?.price?.interval_minutes ?? 60,
+    currency,
 
     decision: decision?.status_text || decision?.explanation || null,
     decisionTs: decision?.decided_at ?? null,
@@ -199,6 +202,7 @@ export function normalize({ status, battery, current, price, priceStatus, decisi
 
     price: {
       current: current?.price?.current ?? null,
+      currency,
       intervalMinutes: current?.price?.interval_minutes ?? 60,
       minDynamicDiff: current?.price?.min_dynamic_price_difference ?? null,
       slots: priceSlots(price),

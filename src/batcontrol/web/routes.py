@@ -202,7 +202,7 @@ def get_forecast(
     response_model=Envelope[ForecastSeries],
     tags=[TAG_FORECAST],
     summary='One forecast series',
-    description='`price` is EUR/kWh per slot. `consumption`, `production` and'
+    description='`price` is in the configured currency per kWh per slot. `consumption`, `production` and'
                 ' `net_consumption` are Wh per slot and additionally carry'
                 ' `power_w`, the average power over the slot. Negative'
                 ' net_consumption means surplus solar energy.',

@@ -45,7 +45,8 @@ Conventions:
 * Energy is **Wh per forecast slot**; energy series also carry `power_w`, the
   average power over the slot. At 15-minute resolution those differ by a
   factor of four.
-* Prices are EUR/kWh with 4 decimals.
+* Prices are in the configured currency per kWh (`utility.currency`,
+  default EUR, reported by `/config` and in every price `unit`) with 4 decimals.
 * Forecast slot 0 is the interval containing the current time. Slots that
   have passed since the last control cycle are not returned.
 """

@@ -44,7 +44,7 @@ These four hold everywhere in the API. Most integration mistakes come from one o
 |---|---|
 | **Timestamps** | epoch **milliseconds**. The MQTT API uses seconds - do not mix them up. |
 | **Energy** | **Wh per forecast slot**. Energy series additionally carry `power_w`, the average power over the slot. At 15-minute resolution those differ by a factor of **four**. |
-| **Prices** | EUR/kWh, 4 decimals. |
+| **Prices** | in the tariff currency per kWh, 4 decimals. The currency is [`utility.currency`](../configuration/dynamic-tariff-provider.md#currency) (default EUR); `/config` and `/current` report it as `currency`, every price response names its `unit` (e.g. `EUR/kWh`). Prices are never converted. |
 | **Slot 0** | is the interval containing the **current time**. Slots that have passed since the last control cycle are not returned, so `total_count` shrinks until the next cycle publishes a new forecast. |
 
 Every response is wrapped in the same envelope:
@@ -175,7 +175,7 @@ curl -s localhost:8080/api/v1/price/status | jq '.data.min'
 
 # The next six price slots
 curl -s 'localhost:8080/api/v1/forecast/price?limit=6' \
-  | jq -r '.data.slots[] | "\(.time_start|tonumber/1000|strftime("%H:%M"))  \(.value) EUR/kWh"'
+  | jq -r '.data | .unit as $u | .slots[] | "\(.time_start|tonumber/1000|strftime("%H:%M"))  \(.value) \($u)"'
 
 # With a token
 curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/battery

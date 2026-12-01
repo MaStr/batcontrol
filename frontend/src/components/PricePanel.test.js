@@ -77,6 +77,19 @@ describe('PricePanel sparkline', () => {
     expect(wrapper.text()).toContain('0.333')
   })
 
+  it('shows EUR prices with the euro sign', () => {
+    const wrapper = mount(PricePanel, { props: props({}, { currency: 'EUR' }) })
+    expect(wrapper.find('.cur').text()).toContain('0.300 €')
+  })
+
+  it('labels prices with the configured currency instead of a fixed euro sign', () => {
+    const wrapper = mount(PricePanel, { props: props({}, { currency: 'SEK' }) })
+    const text = wrapper.text()
+    expect(wrapper.find('.cur').text()).toContain('0.300 SEK')
+    expect(text).toContain('0.050 SEK')
+    expect(text).not.toContain('€')
+  })
+
   it('says so instead of drawing nothing when there is no forecast', () => {
     const wrapper = mount(PricePanel, {
       props: { p: { current: null, intervalMinutes: 60, minDynamicDiff: null, slots: [],

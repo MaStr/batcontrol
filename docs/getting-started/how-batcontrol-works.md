@@ -93,7 +93,7 @@ Based on the forecasts and current battery state, batcontrol puts your inverter 
 
 ### Key Parameters
 
-**`min_price_difference`** (absolute): Minimum price difference in Euro to justify grid charging
+**`min_price_difference`** (absolute): Minimum price difference in your tariff currency per kWh ([`utility.currency`](../configuration/dynamic-tariff-provider.md#currency), default EUR) to justify grid charging
 - Example: 0.05 means current price must be ≥5 cents lower than future price
 - It also ends the look-ahead window used for the discharge reserve, see [Price Difference Calculation](../features/price-difference-calculation.md#discharge-reserve-and-grid-recharge-use-different-comparisons)
 

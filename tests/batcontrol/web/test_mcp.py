@@ -81,7 +81,7 @@ def test_paged_tools_document_their_parameters(server):
 
 
 def test_instructions_state_the_conventions(server):
-    for needle in ('epoch millisecond', 'EUR/kWh', 'read-only', 'has_more'):
+    for needle in ('epoch millisecond', 'currency per kWh', 'read-only', 'has_more'):
         assert needle.lower() in server.instructions.lower()
 
 

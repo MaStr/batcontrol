@@ -64,7 +64,7 @@ All read-only, all reporting values from the last completed control cycle.
 | `batcontrol_get_battery` | SoC, capacities, reserved energy, SoC limits |
 | `batcontrol_get_current` | Current price together with the SoC |
 | `batcontrol_get_price_status` | Cheapest and most expensive slot, rank of the current price, average and spread over the next 24 hours |
-| `batcontrol_get_price_forecast` | Price per slot in EUR/kWh |
+| `batcontrol_get_price_forecast` | Price per slot in currency/kWh (`unit`, e.g. `EUR/kWh`) |
 | `batcontrol_get_solar_forecast` | Expected PV production in Wh per slot |
 | `batcontrol_get_consumption_forecast` | Expected household consumption in Wh per slot |
 | `batcontrol_get_net_consumption_forecast` | Consumption minus production; negative is surplus |

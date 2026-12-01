@@ -76,7 +76,8 @@ Conventions that apply to every tool:
 - Energy is Wh per forecast slot; energy series also carry power_w, the
   average power over the slot. At 15-minute resolution those differ by a
   factor of four - do not mix them up.
-- Prices are EUR/kWh.
+- Prices are in the configured currency per kWh (`currency` in
+  batcontrol_get_config, default EUR). Every price response names its unit.
 - Forecast slot 0 is the interval containing the current time.
 - Series are paged: check has_more and request next_offset for the rest.
 - A tool answers available=false with a reason when batcontrol has not
@@ -215,14 +216,14 @@ def build_server(service: BatcontrolService):  # pylint: disable=too-many-locals
         """Get the current electricity price together with the state of charge.
 
         The one call to make for "what is the price right now and how full is
-        the battery". The price is the current forecast slot in EUR/kWh and is
+        the battery". The price is the current forecast slot in currency/kWh and is
         always populated, independent of which decision path ran.
         """
         return _call(Current, service.current)
 
     @tool
     def batcontrol_get_price_status() -> ToolResult[PriceStatus]:
-        """Get price statistics for the next 24 hours in EUR/kWh.
+        """Get price statistics for the next 24 hours in currency/kWh.
 
         The current price with its rank (1 = cheapest slot of the window),
         the cheapest and the most expensive slot with their start times,
@@ -240,7 +241,7 @@ def build_server(service: BatcontrolService):  # pylint: disable=too-many-locals
     def batcontrol_get_price_forecast(
             limit: SlotLimit = None,
             offset: SlotOffset = 0) -> ToolResult[ForecastSeries]:
-        """Get the electricity price forecast in EUR/kWh per slot.
+        """Get the electricity price forecast in currency/kWh per slot.
 
         Slot 0 is the current price. For "is it cheap right now", "when is
         the cheapest time" or "what is the spread" call

@@ -94,7 +94,7 @@ class CalculationResult:
     """ What the logic computed in the last cycle that ran it. """
     reserved_energy: float                 # Wh, raw demand, can exceed battery
     reserved_energy_effective: float       # Wh, capped to the battery window
-    min_dynamic_price_difference: float    # EUR/kWh
+    min_dynamic_price_difference: float    # currency/kWh
     # Ratio 0-1, None when the minimum grid charge target is not configured
     effective_min_grid_charge_soc: Optional[float] = None
 

@@ -27,7 +27,7 @@ const showTrace = ref(false)
         @click="showTrace = !showTrace"
       >&gt;TRACE&lt;</button>
     </div>
-    <DecisionTrace v-if="showTrace" :trace="s.trace" />
+    <DecisionTrace v-if="showTrace" :trace="s.trace" :currency="s.currency" />
 
     <div class="state">
       <div>

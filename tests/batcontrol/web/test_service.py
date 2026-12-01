@@ -510,6 +510,31 @@ def test_config_reports_an_unset_price_limit_as_null(fake_bc):
         'configured': 0.05, 'effective': None}
 
 
+def test_config_reports_the_currency(fake_bc):
+    assert BatcontrolService(fake_bc).configuration()['currency'] == 'EUR'
+    fake_bc.currency = 'SEK'
+    assert BatcontrolService(fake_bc).configuration()['currency'] == 'SEK'
+
+
+def test_every_price_unit_follows_the_currency(fake_bc):
+    fake_bc.currency = 'NOK'
+    service = BatcontrolService(fake_bc)
+    current = service.current()['price']
+    assert current['unit'] == 'NOK/kWh'
+    assert current['currency'] == 'NOK'
+    assert service.price_status()['unit'] == 'NOK/kWh'
+    assert service.forecast('price')['unit'] == 'NOK/kWh'
+    # energy series keep their unit
+    assert service.forecast('consumption')['unit'] == 'Wh'
+
+
+def test_price_unit_defaults_to_eur(fake_bc):
+    service = BatcontrolService(fake_bc)
+    assert service.current()['price']['unit'] == 'EUR/kWh'
+    assert service.current()['price']['currency'] == 'EUR'
+    assert service.forecast('price')['unit'] == 'EUR/kWh'
+
+
 def test_config_lists_runtime_overrides(fake_bc):
     """Peak shaving on in the config, switched off via MQTT, for example."""
     fake_bc.configured_parameters = dataclasses.replace(
