@@ -36,7 +36,20 @@ class FroniusModbusInverter(InverterBaseclass):
         self.storage_reader = FroniusModbusStorageReader(transport)
         self.extra_transports = extra_transports or []
 
+    def _ensure_inverter_max_charge_rate(self):
+        """Read WChaMax once if no storage read has cached it yet."""
+        if self.control.inverter_max_charge_rate is not None:
+            return
+        try:
+            self.read_storage_status()
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.warning(
+                "Could not read WChaMax from the inverter: %s",
+                exc,
+            )
+
     def set_mode_force_charge(self, chargerate: float):
+        self._ensure_inverter_max_charge_rate()
         self.control.set_mode_force_charge(chargerate)
 
     def set_mode_avoid_discharge(self):
@@ -46,13 +59,16 @@ class FroniusModbusInverter(InverterBaseclass):
         self.control.set_mode_allow_discharge()
 
     def set_mode_limit_battery_charge(self, limit_charge_rate: int):
+        self._ensure_inverter_max_charge_rate()
         self.control.set_mode_limit_battery_charge(limit_charge_rate)
 
     def get_capacity(self) -> float:
         return self.capacity
 
     def read_storage_status(self):
-        return self.storage_reader.read_storage_status()
+        status = self.storage_reader.read_storage_status()
+        self.control.update_inverter_max_charge_rate(status.max_charge_rate_w)
+        return status
 
     def get_SOC(self) -> float:
         return self.read_storage_status().soc_pct

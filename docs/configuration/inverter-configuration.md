@@ -150,6 +150,14 @@ inverter:
   revert_seconds: 0           # Optional, default: 0
 ```
 
+### Charge rate and `WChaMax`
+
+The inverter takes charge and discharge limits as a percentage (`InWRte`/`OutWRte`, SunSpec model 124). 100 % is the maximum charge rate the inverter reports itself (`WChaMax`, register 40345), not `max_grid_charge_rate`. batcontrol reads `WChaMax` with every storage status read and converts the requested rate in watts against it.
+
+`max_grid_charge_rate` is only batcontrol's own upper limit: a requested rate above it is capped before the conversion. You can set it lower than `WChaMax` to charge more slowly than the hardware allows. If it is set higher than `WChaMax`, batcontrol logs a warning and the inverter limit applies.
+
+If `WChaMax` cannot be read or is 0, batcontrol falls back to converting against `max_grid_charge_rate` and logs a warning.
+
 ### Connection recovery
 
 A Modbus operation makes at most one reconnect attempt and one retry after a socket timeout, connection error or remote connection close. The socket timeout is five seconds. If reconnecting or retrying fails, the connection is closed and the error reaches the resilient wrapper; the next scheduled control cycle can open a new connection. There is no additional retry loop or sleep in the driver. Modbus exception responses and malformed protocol responses are not retried by this reconnect handler.

@@ -1,4 +1,5 @@
 import logging
+from typing import Optional
 
 from .commands import (
     build_allow_discharge_register_writes,
@@ -26,16 +27,66 @@ class FroniusModbusControl:
         grid_status_reader=None,
     ):
         self.transport = transport
+        # Configured max_grid_charge_rate: batcontrol-side upper limit only.
         self.max_charge_rate = max_charge_rate
+        # WChaMax reported by the inverter. InWRte/OutWRte are percentages
+        # of this value (SunSpec model 124), see issue #496.
+        self.inverter_max_charge_rate: Optional[float] = None
         self.revert_seconds = revert_seconds
         self.grid_status_reader = grid_status_reader
+        self._fallback_warned = False
+
+    def update_inverter_max_charge_rate(self, watts: Optional[float]):
+        """Store WChaMax as read from the inverter.
+
+        Warns when the value changes and the configured
+        max_grid_charge_rate is above it.
+        """
+        if watts is None or watts <= 0:
+            self.inverter_max_charge_rate = None
+            return
+        if watts == self.inverter_max_charge_rate:
+            return
+        self.inverter_max_charge_rate = watts
+        self._fallback_warned = False
+        if self.max_charge_rate > watts:
+            logger.warning(
+                "Configured max_grid_charge_rate %.0f W exceeds the inverter "
+                "maximum charge rate WChaMax %.0f W; the inverter limit applies",
+                self.max_charge_rate,
+                watts,
+            )
+        else:
+            logger.info(
+                "Fronius Modbus WChaMax is %.0f W; charge rates are converted "
+                "against it, limited to max_grid_charge_rate %.0f W",
+                watts,
+                self.max_charge_rate,
+            )
+
+    def _rate_reference(self) -> float:
+        """Return the watt value that 100 percent in InWRte/OutWRte means."""
+        if self.inverter_max_charge_rate is not None:
+            return self.inverter_max_charge_rate
+        if not self._fallback_warned:
+            logger.warning(
+                "Fronius Modbus WChaMax unknown or 0; converting charge rates "
+                "against the configured max_grid_charge_rate %.0f W instead",
+                self.max_charge_rate,
+            )
+            self._fallback_warned = True
+        return self.max_charge_rate
+
+    def _limit_rate(self, rate_watts: float) -> float:
+        """Cap a requested rate at the configured max_grid_charge_rate."""
+        return min(rate_watts, self.max_charge_rate)
 
     def set_mode_force_charge(self, rate_watts: float):
         self._write_restrictive_mode(
             "force_charge",
             build_force_charge_register_writes(
-                rate_watts,
-                self.max_charge_rate,
+                self._limit_rate(rate_watts),
+                self._rate_reference(),
                 revert_seconds=self.revert_seconds,
             )
         )
@@ -55,8 +106,8 @@ class FroniusModbusControl:
         self._write_restrictive_mode(
             "limit_battery_charge",
             build_limit_battery_charge_register_writes(
-                rate_watts,
-                self.max_charge_rate,
+                self._limit_rate(rate_watts),
+                self._rate_reference(),
                 revert_seconds=self.revert_seconds,
             )
         )

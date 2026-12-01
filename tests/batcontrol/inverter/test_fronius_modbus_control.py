@@ -177,3 +177,101 @@ def test_allow_discharge_does_not_require_grid_status():
 
     assert transport.writes == [build_allow_discharge_register_writes()]
     assert grid_status_reader.read_count == 0
+
+
+# Issue #496: InWRte/OutWRte are percentages of WChaMax, the configured
+# max_grid_charge_rate only caps the requested rate.
+
+@pytest.mark.parametrize(
+    "requested, expected_pct_value",
+    [
+        (2500, 2441),   # 2500 / 10240 = 24.41 %, not 50 %
+        (6000, 4882),   # capped at 5000 W config: 5000 / 10240 = 48.83 %
+    ],
+)
+def test_force_charge_converts_against_wchamax(requested, expected_pct_value):
+    transport = RecordingModbusTransport()
+    control = FroniusModbusControl(transport, max_charge_rate=5000)
+    control.update_inverter_max_charge_rate(10240)
+
+    control.set_mode_force_charge(requested)
+
+    assert transport.writes == [
+        build_force_charge_register_writes(
+            min(requested, 5000), 10240, revert_seconds=0
+        )
+    ]
+    outwrte = {w.register: w.value for w in transport.writes[0]}[40355]
+    assert outwrte == (-expected_pct_value) & 0xFFFF
+
+
+def test_limit_battery_charge_converts_against_wchamax():
+    transport = RecordingModbusTransport()
+    control = FroniusModbusControl(transport, max_charge_rate=5000)
+    control.update_inverter_max_charge_rate(10240)
+
+    control.set_mode_limit_battery_charge(2500)
+
+    inwrte = {w.register: w.value for w in transport.writes[0]}[40356]
+    assert inwrte == 2441
+
+
+def test_hardware_verified_values_from_issue_496():
+    # GEN24 8.0 Plus, BYD HVM 19.3: WChaMax 17920 W, measured 3000/6500 W.
+    transport = RecordingModbusTransport()
+    control = FroniusModbusControl(transport, max_charge_rate=6500)
+    control.update_inverter_max_charge_rate(17920)
+
+    control.set_mode_force_charge(3000)
+    control.set_mode_force_charge(6500)
+
+    outwrte = [{w.register: w.value for w in ws}[40355] for ws in transport.writes]
+    assert outwrte == [(-1674) & 0xFFFF, (-3627) & 0xFFFF]
+
+
+def test_configured_limit_caps_rate_when_above_wchamax():
+    transport = RecordingModbusTransport()
+    control = FroniusModbusControl(transport, max_charge_rate=12000)
+    control.update_inverter_max_charge_rate(10240)
+
+    control.set_mode_force_charge(11000)
+
+    outwrte = {w.register: w.value for w in transport.writes[0]}[40355]
+    assert outwrte == (-10000) & 0xFFFF
+
+
+@pytest.mark.parametrize("wchamax", [None, 0])
+def test_falls_back_to_configured_rate_without_wchamax(wchamax, caplog):
+    transport = RecordingModbusTransport()
+    control = FroniusModbusControl(transport, max_charge_rate=5000)
+    control.update_inverter_max_charge_rate(wchamax)
+
+    with caplog.at_level("WARNING"):
+        control.set_mode_force_charge(2500)
+        control.set_mode_force_charge(2500)
+
+    assert transport.writes == [
+        build_force_charge_register_writes(2500, 5000, revert_seconds=0)
+    ] * 2
+    fallback_warnings = [r for r in caplog.records if "WChaMax unknown" in r.message]
+    assert len(fallback_warnings) == 1
+
+
+def test_warns_when_configured_rate_exceeds_wchamax(caplog):
+    control = FroniusModbusControl(RecordingModbusTransport(), max_charge_rate=12000)
+
+    with caplog.at_level("WARNING"):
+        control.update_inverter_max_charge_rate(10240)
+        control.update_inverter_max_charge_rate(10240)
+
+    warnings = [r for r in caplog.records if "exceeds the inverter" in r.message]
+    assert len(warnings) == 1
+
+
+def test_no_warning_when_configured_rate_below_wchamax(caplog):
+    control = FroniusModbusControl(RecordingModbusTransport(), max_charge_rate=5000)
+
+    with caplog.at_level("WARNING"):
+        control.update_inverter_max_charge_rate(10240)
+
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
