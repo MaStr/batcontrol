@@ -33,6 +33,7 @@ def test_decode_storage_status_decodes_known_storage_register_block():
         40356: 10000,
         40358: 0,
         40360: 1,
+        40361: 0,
         40365: 65534,
         40368: 65534,
     }
@@ -65,6 +66,7 @@ def test_decode_storage_status_decodes_negative_discharge_rate():
         40356: 10000,
         40358: 900,
         40360: 1,
+        40361: 0,
         40365: 65534,
         40368: 65534,
     }
@@ -89,3 +91,34 @@ def test_decode_storage_status_raises_for_missing_required_register():
         assert str(exc) == "'Missing required register 40350'"
     else:
         raise AssertionError('Expected decode_storage_status to raise for missing register')
+
+
+def _storage_registers(overrides):
+    registers = {
+        40345: 10240,
+        40348: 0,
+        40350: 0,
+        40351: 5000,
+        40354: 3,
+        40355: 10000,
+        40356: 10000,
+        40358: 0,
+        40360: 1,
+        40361: 0,
+        40365: 65534,
+        40368: 65534,
+    }
+    registers.update(overrides)
+    return registers
+
+
+def test_decode_storage_status_applies_wchamax_scale_factor():
+    status = decode_storage_status(_storage_registers({40345: 1792, 40361: 1}))
+
+    assert status.max_charge_rate_w == 17920
+
+
+def test_decode_storage_status_treats_unimplemented_wchamax_scale_factor_as_zero():
+    status = decode_storage_status(_storage_registers({40361: 0x8000}))
+
+    assert status.max_charge_rate_w == 10240

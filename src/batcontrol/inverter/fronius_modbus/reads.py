@@ -12,15 +12,17 @@ REG_OUTWRTE = 40355
 REG_INWRTE = 40356
 REG_RVRT_TMS = 40358
 REG_CHAGRISET = 40360
+REG_WCHAMAX_SF = 40361
 REG_CHASTATE_SF = 40365
 REG_INOUTWRTE_SF = 40368
 
 CHAGRISET_ENABLED = 1
+SUNSPEC_SF_NOT_IMPLEMENTED = -32768
 
 
 @dataclass(frozen=True)
 class FroniusStorageStatus:
-    max_charge_rate_w: int
+    max_charge_rate_w: float
     storage_control_mode: int
     minimum_reserve_pct: float
     soc_pct: float
@@ -43,6 +45,14 @@ def unsigned_to_signed_16(value: int) -> int:
 def decode_scaled_percent(raw_value: int, scale_factor: int) -> float:
     """Decode a SunSpec-style scaled percent value."""
     return raw_value * (10 ** scale_factor)
+
+
+def decode_scale_factor(raw_value: int) -> int:
+    """Decode a SunSpec scale factor; 0x8000 (not implemented) means 0."""
+    scale_factor = unsigned_to_signed_16(raw_value)
+    if scale_factor == SUNSPEC_SF_NOT_IMPLEMENTED:
+        return 0
+    return scale_factor
 
 
 def decode_storage_status(registers: dict[int, int]) -> FroniusStorageStatus:
@@ -68,6 +78,7 @@ def decode_storage_status(registers: dict[int, int]) -> FroniusStorageStatus:
         REG_INWRTE,
         REG_RVRT_TMS,
         REG_CHAGRISET,
+        REG_WCHAMAX_SF,
         REG_CHASTATE_SF,
         REG_INOUTWRTE_SF,
     ]
@@ -78,9 +89,10 @@ def decode_storage_status(registers: dict[int, int]) -> FroniusStorageStatus:
 
     soc_scale_factor = unsigned_to_signed_16(registers[REG_CHASTATE_SF])
     rate_scale_factor = unsigned_to_signed_16(registers[REG_INOUTWRTE_SF])
+    wchamax_scale_factor = decode_scale_factor(registers[REG_WCHAMAX_SF])
 
     return FroniusStorageStatus(
-        max_charge_rate_w=registers[REG_WCHAMAX],
+        max_charge_rate_w=registers[REG_WCHAMAX] * (10 ** wchamax_scale_factor),
         storage_control_mode=registers[REG_STORCTL_MOD],
         minimum_reserve_pct=decode_scaled_percent(
             registers[REG_MIN_RSV_PCT],

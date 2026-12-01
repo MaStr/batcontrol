@@ -26,6 +26,10 @@ def watts_to_pct_register_value(
 ) -> int:
     """Convert watts to a scaled percentage register value.
 
+    ``max_charge_rate`` is the watt value that 100 percent stands for. For
+    InWRte/OutWRte this is the inverter's WChaMax, not the configured
+    max_grid_charge_rate (issue #496).
+
     Raises:
         ValueError: If ``max_charge_rate`` is zero or negative.
     """
