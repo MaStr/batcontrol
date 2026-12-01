@@ -35,11 +35,19 @@ class FroniusModbusInverter(InverterBaseclass):
         )
         self.storage_reader = FroniusModbusStorageReader(transport)
         self.extra_transports = extra_transports or []
+        # Set once a storage read happened or was tried, so a write never
+        # triggers more than one extra read for WChaMax.
+        self._storage_read_attempted = False
 
     def _ensure_inverter_max_charge_rate(self):
-        """Read WChaMax once if no storage read has cached it yet."""
-        if self.control.inverter_max_charge_rate is not None:
+        """Read WChaMax once if no storage read has happened yet.
+
+        Later storage reads (every control cycle) refresh the cached value;
+        a WChaMax of 0 or a failed read is not retried on each write.
+        """
+        if self._storage_read_attempted:
             return
+        self._storage_read_attempted = True
         try:
             self.read_storage_status()
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -66,6 +74,7 @@ class FroniusModbusInverter(InverterBaseclass):
         return self.capacity
 
     def read_storage_status(self):
+        self._storage_read_attempted = True
         status = self.storage_reader.read_storage_status()
         self.control.update_inverter_max_charge_rate(status.max_charge_rate_w)
         return status

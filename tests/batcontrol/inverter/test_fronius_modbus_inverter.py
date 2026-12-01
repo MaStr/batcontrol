@@ -472,3 +472,25 @@ def test_force_charge_falls_back_to_config_when_wchamax_unreadable():
     inverter.set_mode_force_charge(2500)
 
     assert {w.register: w.value for w in transport.writes[0]}[40355] == (-5000) & 0xFFFF
+
+
+def test_writes_do_not_reread_storage_when_wchamax_is_zero():
+    transport = RecordingModbusTransport(reads={(40345, 24): _storage_read(wchamax=0)})
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+
+    inverter.set_mode_force_charge(2500)
+    inverter.set_mode_force_charge(2500)
+    inverter.set_mode_limit_battery_charge(2500)
+
+    assert transport.read_requests == [(40345, 24)]
+    assert {w.register: w.value for w in transport.writes[0]}[40355] == (-5000) & 0xFFFF
+
+
+def test_writes_do_not_retry_failed_wchamax_read():
+    transport = RecordingModbusTransport()  # every read raises KeyError
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+
+    inverter.set_mode_force_charge(2500)
+    inverter.set_mode_force_charge(2500)
+
+    assert transport.read_requests == [(40345, 24)]
