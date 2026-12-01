@@ -69,7 +69,8 @@ def upsample_forecast(
         hourly_forecast: Dictionary mapping source interval index to energy value (Wh)
         target_resolution: Target resolution in minutes (currently only 15 supported)
         method: Upsampling method:
-            - 'linear': Linear interpolation of power (recommended for solar)
+            - 'linear': Linear power interpolation between interval midpoints,
+              energy preserved per source interval (recommended for solar)
             - 'constant': Equal distribution (recommended for prices/consumption)
         source_resolution: Source resolution in minutes (60 or 30)
 
@@ -79,7 +80,8 @@ def upsample_forecast(
     Note:
         - Input values are Wh per source interval (energy)
         - Output values are Wh per target interval (energy)
-        - Linear method interpolates power, then converts back to energy
+        - Linear method interpolates power, then scales each source interval
+          back to its exact energy
         - Constant method divides energy equally across intervals
     """
     if target_resolution != 15:
@@ -106,37 +108,52 @@ def _upsample_linear(
     source_resolution: int = 60
 ) -> Dict[int, float]:
     """
-    Convert Wh forecast to 15-minute intervals with linear interpolation.
+    Convert Wh forecast to 15-minute intervals with energy-preserving
+    linear interpolation.
 
     Important:
     - Input is Wh per source interval (energy values, 60 or 30 minutes)
     - Output is Wh per 15 minutes
-    - Uses linear power interpolation, then converts to energy
+    - The quarters of each source interval always add up to exactly the
+      source value, so no energy moves between source intervals
 
     Method:
-    1. Calculate average power per source interval (Wh -> W)
-    2. Interpolate power linearly between source intervals
-    3. Convert interpolated power back to energy (W -> Wh for 15 min)
+    1. Calculate average power per source interval (Wh -> W) and place it
+       at the middle of that interval
+    2. Interpolate power linearly between these midpoints and sample it at
+       the middle of each 15-minute interval. The first and last source
+       interval have no outer neighbour; their power is held flat towards
+       the outer edge. Missing indices count as 0 Wh.
+    3. Scale the quarters of each source interval so that they add up to
+       the source value (the linear shape alone does not conserve energy
+       at a peak or valley)
+
+    A ramp that starts at a source interval boundary would shift energy by
+    half a source interval towards later slots; interpolating between
+    midpoints keeps the curve in place.
 
     Example (60-minute source):
-        Hour 0: 1000 Wh -> avg power = 1000 W
-        Hour 1: 2000 Wh -> avg power = 2000 W
+        Hour 0: 1000 Wh -> avg power 1000 W (first hour, flat to the left)
+        Hour 1: 2000 Wh -> avg power 2000 W (last hour, flat to the right)
 
-        15-min intervals (linear power ramp):
-        [0]: Power = 1000 W -> Energy = 1000 * 0.25 = 250 Wh
-        [1]: Power = 1250 W -> Energy = 1250 * 0.25 = 312.5 Wh
-        [2]: Power = 1500 W -> Energy = 1500 * 0.25 = 375 Wh
-        [3]: Power = 1750 W -> Energy = 1750 * 0.25 = 437.5 Wh
-        [4]: Power = 2000 W -> Energy = 2000 * 0.25 = 500 Wh (next hour begins)
+        Power at the quarter midpoints before scaling:
+        hour 0: 1000, 1000, 1125, 1375 W
+        hour 1: 1625, 1875, 2000, 2000 W
+
+        After scaling to 1000 / 2000 Wh per hour:
+        [0..3]: 222.2, 222.2, 250.0, 305.6 Wh   (sum 1000 Wh)
+        [4..7]: 433.3, 500.0, 533.3, 533.3 Wh   (sum 2000 Wh)
 
     Example (30-minute source):
-        Bucket 0: 500 Wh -> avg power = 1000 W
-        Bucket 1: 1000 Wh -> avg power = 2000 W
+        Bucket 0: 500 Wh -> avg power 1000 W
+        Bucket 1: 1000 Wh -> avg power 2000 W
 
-        15-min intervals (linear power ramp, no plain doubling):
-        [0]: Power = 1000 W -> Energy = 1000 * 0.25 = 250 Wh
-        [1]: Power = 1500 W -> Energy = 1500 * 0.25 = 375 Wh
-        [2]: Power = 2000 W -> Energy = 2000 * 0.25 = 500 Wh (next bucket begins)
+        Power at the quarter midpoints before scaling:
+        bucket 0: 1000, 1250 W  -> scaled: 222.2, 277.8 Wh (sum 500 Wh)
+        bucket 1: 1750, 2000 W  -> scaled: 466.7, 533.3 Wh (sum 1000 Wh)
+
+    A source interval whose value is zero or negative, or whose
+    interpolated shape sums to zero, is distributed evenly instead.
     """
     forecast_15min = {}
     max_idx = max(hourly_forecast.keys())
@@ -146,33 +163,43 @@ def _upsample_linear(
     # Wh per source interval -> average power in W (60 -> x1, 30 -> x2)
     power_factor = 60 / source_resolution
 
-    for idx in range(max_idx):
-        current_wh = hourly_forecast.get(idx, 0)
-        next_wh = hourly_forecast.get(idx + 1, 0)
+    def power(idx: int) -> float:
+        return hourly_forecast.get(idx, 0) * power_factor
 
-        # Convert Wh to average W (power)
-        current_power = current_wh * power_factor
-        next_power = next_wh * power_factor
-
-        # Linear power interpolation across the sub-intervals
+    for idx in range(max_idx + 1):
+        source_wh = hourly_forecast.get(idx, 0)
+        current_power = power(idx)
+        # Outer edges have no neighbour: hold the power flat there.
+        shape = _midpoint_shape(
+            power(idx - 1) if idx > 0 else current_power,
+            current_power,
+            power(idx + 1) if idx < max_idx else current_power,
+            steps)
+        shape_sum = sum(shape)
         for step in range(steps):
             interval_idx = idx * steps + step
-            fraction = step / steps
-
-            # Interpolate power linearly
-            interpolated_power = current_power + (next_power - current_power) * fraction
-
-            # Convert power to energy for 15 minutes: P[W] * 0.25[h] = E[Wh]
-            forecast_15min[interval_idx] = interpolated_power * 0.25
-
-    # Handle the last source interval (no interpolation, constant power)
-    if max_idx in hourly_forecast:
-        last_power = hourly_forecast[max_idx] * power_factor
-        for step in range(steps):
-            interval_idx = max_idx * steps + step
-            forecast_15min[interval_idx] = last_power * 0.25
+            if source_wh > 0 and shape_sum > 0:
+                forecast_15min[interval_idx] = source_wh * shape[step] / shape_sum
+            else:
+                forecast_15min[interval_idx] = source_wh / steps
 
     return forecast_15min
+
+
+def _midpoint_shape(previous_power: float, current_power: float,
+                    next_power: float, steps: int) -> list:
+    """Interpolated power at the quarter midpoints of one source interval.
+
+    Power is linear between the midpoint of the source interval and the
+    midpoints of its neighbours. The offset of each quarter midpoint from
+    the source midpoint is in source intervals (-0.375 .. 0.375 for 60 min).
+    """
+    shape = []
+    for step in range(steps):
+        offset = (step + 0.5) / steps - 0.5
+        neighbour = previous_power if offset < 0 else next_power
+        shape.append(current_power + (neighbour - current_power) * abs(offset))
+    return shape
 
 
 def _upsample_constant(

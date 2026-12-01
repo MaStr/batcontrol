@@ -13,11 +13,25 @@ from batcontrol.interval_utils import (
 )
 
 
+def _source_sums(result, steps):
+    """Sum 15-min values back to their source interval index."""
+    sums = {}
+    for idx, value in result.items():
+        sums[idx // steps] = sums.get(idx // steps, 0) + value
+    return sums
+
+
+def _centroid(values, width):
+    """Energy-weighted centre of a profile, in hours from its start."""
+    total = sum(values.values())
+    return sum((idx + 0.5) * width * v for idx, v in values.items()) / total
+
+
 class TestUpsampleLinear:
     """Tests for linear upsampling of forecast data."""
 
     def test_simple_linear_interpolation(self):
-        """Test basic linear interpolation from hourly to 15-min."""
+        """Test interpolation between hour midpoints, scaled per hour."""
         hourly = {
             0: 1000,  # Hour 0: 1000 Wh
             1: 2000,  # Hour 1: 2000 Wh
@@ -25,17 +39,15 @@ class TestUpsampleLinear:
 
         result = _upsample_linear(hourly)
 
-        # Expected: linear power ramp from 1000W to 2000W
-        # [0]: 1000W * 0.25h = 250 Wh
-        # [1]: 1250W * 0.25h = 312.5 Wh
-        # [2]: 1500W * 0.25h = 375 Wh
-        # [3]: 1750W * 0.25h = 437.5 Wh
-        # [4]: 2000W * 0.25h = 500 Wh
-        assert result[0] == pytest.approx(250, rel=0.01)
-        assert result[1] == pytest.approx(312.5, rel=0.01)
-        assert result[2] == pytest.approx(375, rel=0.01)
-        assert result[3] == pytest.approx(437.5, rel=0.01)
-        assert result[4] == pytest.approx(500, rel=0.01)
+        # Power at quarter midpoints: 1000, 1000, 1125, 1375 | 1625, 1875,
+        # 2000, 2000 W, then each hour scaled to its own energy.
+        expected = [2000 / 9, 2000 / 9, 250, 2750 / 9,
+                    1300 / 3, 500, 1600 / 3, 1600 / 3]
+        assert len(result) == 8
+        for idx, value in enumerate(expected):
+            assert result[idx] == pytest.approx(value, rel=1e-9)
+        # Rising ramp: quarters increase monotonically
+        assert all(result[i] <= result[i + 1] for i in range(7))
 
     def test_constant_power(self):
         """Test upsampling when power is constant."""
@@ -52,7 +64,7 @@ class TestUpsampleLinear:
             assert result[i] == pytest.approx(250, rel=0.01)
 
     def test_zero_values(self):
-        """Test handling of zero values."""
+        """A zero hour stays zero, the following hour keeps its energy."""
         hourly = {
             0: 0,
             1: 1000,
@@ -60,14 +72,14 @@ class TestUpsampleLinear:
 
         result = _upsample_linear(hourly)
 
-        # Linear ramp from 0 to 1000W
-        assert result[0] == pytest.approx(0, abs=1)
-        assert result[1] == pytest.approx(62.5, rel=0.01)
-        assert result[2] == pytest.approx(125, rel=0.01)
-        assert result[3] == pytest.approx(187.5, rel=0.01)
+        for i in range(4):
+            assert result[i] == 0
+        assert sum(result[i] for i in range(4, 8)) == pytest.approx(1000)
+        # Ramp up from the dark hour
+        assert result[4] < result[5] < result[6]
 
     def test_energy_conservation(self):
-        """Test that total energy is conserved during upsampling."""
+        """Regression R-A23: each hour keeps exactly its source energy."""
         hourly = {
             0: 1000,
             1: 1500,
@@ -76,21 +88,55 @@ class TestUpsampleLinear:
 
         result = _upsample_linear(hourly)
 
-        # Sum quarters for each hour
-        hour0_total = sum(result[i] for i in range(0, 4))
-        hour1_total = sum(result[i] for i in range(4, 8))
-        hour2_total = sum(result[i] for i in range(8, 12))
+        sums = _source_sums(result, 4)
+        assert sums[0] == pytest.approx(1000, rel=1e-9)
+        assert sums[1] == pytest.approx(1500, rel=1e-9)
+        assert sums[2] == pytest.approx(2000, rel=1e-9)
 
-        # Linear interpolation distributes energy differently than simple averaging
-        # For linear: power ramps from 1000W to 1500W across hour 0
-        # Quarters: 1000W, 1125W, 1250W, 1375W
-        # Energy: 250, 281.25, 312.5, 343.75 = 1187.5 Wh total
-        # For hour 1: power ramps from 1500W to 2000W
-        # Quarters: 1500W, 1625W, 1750W, 1875W
-        # Energy: 375, 406.25, 437.5, 468.75 = 1687.5 Wh total
-        assert hour0_total == pytest.approx(1187.5, rel=0.01)
-        assert hour1_total == pytest.approx(1687.5, rel=0.01)
-        assert hour2_total == pytest.approx(2000, rel=0.01)  # Last hour
+    @pytest.mark.parametrize('hourly', [
+        {0: 1000, 1: 2000},
+        {0: 0, 1: 0, 2: 300, 3: 1800, 4: 4200, 5: 5100, 6: 3900, 7: 1500,
+         8: 200, 9: 0, 10: 0},
+        {0: 5000, 1: 0, 2: 5000},
+        {0: 0, 1: 2500, 2: 0},
+        {0: 750},
+        {0: 100, 2: 900},  # gap at index 1 counts as 0 Wh
+        {0: 0, 1: 0, 2: 0},
+    ])
+    @pytest.mark.parametrize('source_resolution', [60, 30])
+    def test_energy_preserved_per_source_slot(self, hourly, source_resolution):
+        """Regression R-A23: no energy moves between source intervals."""
+        steps = source_resolution // 15
+
+        result = _upsample_linear(hourly, source_resolution)
+
+        assert len(result) == (max(hourly) + 1) * steps
+        assert all(v >= 0 for v in result.values())
+        sums = _source_sums(result, steps)
+        for idx in range(max(hourly) + 1):
+            assert sums[idx] == pytest.approx(hourly.get(idx, 0), abs=1e-9)
+
+    def test_single_slot_is_flat(self):
+        """A single source interval has no neighbours: equal quarters."""
+        result = _upsample_linear({0: 1000})
+        assert result == {0: 250, 1: 250, 2: 250, 3: 250}
+
+    def test_centroid_not_shifted(self):
+        """Regression R-A23: the solar curve must not move half an hour late.
+
+        The old ramp from the start of each hour put the energy-weighted
+        centre of a symmetric day curve about 0.4 h too late.
+        """
+        hourly = {0: 0, 1: 200, 2: 1500, 3: 3500, 4: 5000, 5: 3500,
+                  6: 1500, 7: 200, 8: 0}
+
+        result = _upsample_linear(hourly)
+
+        assert _centroid(result, 0.25) == pytest.approx(
+            _centroid(hourly, 1.0), abs=1e-9)
+        # Symmetric input -> symmetric output around the peak hour
+        for i in range(18):
+            assert result[i] == pytest.approx(result[35 - i], rel=1e-9)
 
 
 class TestUpsampleConstant:
@@ -148,8 +194,9 @@ class TestUpsampleForecast:
         result = upsample_forecast(hourly, target_resolution=15, method='linear')
 
         # Should use linear interpolation
-        assert len(result) > 4  # At least 5 intervals for 2 hours
-        assert result[0] == pytest.approx(250, rel=0.01)
+        assert len(result) == 8
+        assert result[0] == pytest.approx(2000 / 9, rel=1e-9)
+        assert result[0] != result[3]
 
     def test_constant_method(self):
         """Test that constant method is called correctly."""
@@ -317,7 +364,7 @@ class TestRealWorldScenario:
         assert result[24] == result[25] == result[26] == result[27] == pytest.approx(0.095, rel=0.01)  # 0.38/4
 
     def test_roundtrip_conversion(self):
-        """Test that downsampling after upsampling gives similar results."""
+        """Test that downsampling after upsampling restores the hourly values."""
         original_hourly = {
             0: 1000,
             1: 1500,
@@ -331,13 +378,8 @@ class TestRealWorldScenario:
         # Downsample back to hourly
         downsampled = downsample_to_hourly(upsampled)
 
-        # Values should be similar (not exact due to interpolation at boundaries)
-        # But total energy should be close
-        original_total = sum(original_hourly.values())
-        final_total = sum(downsampled.values())
-
-        # Allow some difference due to interpolation
-        assert final_total == pytest.approx(original_total, rel=0.15)
+        # Energy is preserved per hour, so the roundtrip is exact
+        assert downsampled == pytest.approx(original_hourly, rel=1e-9)
 
 
 class TestUpsampleLinear30:
@@ -353,15 +395,14 @@ class TestUpsampleLinear30:
         result = upsample_forecast(buckets_30min, target_resolution=15,
                                    method='linear', source_resolution=30)
 
-        # Linear power ramp 1000 W -> 2000 W:
-        # [0]: 1000 W * 0.25h = 250 Wh
-        # [1]: 1500 W * 0.25h = 375 Wh
-        # [2]: 2000 W * 0.25h = 500 Wh (last bucket, constant)
-        # [3]: 2000 W * 0.25h = 500 Wh
-        assert result[0] == pytest.approx(250, rel=0.01)
-        assert result[1] == pytest.approx(375, rel=0.01)
-        assert result[2] == pytest.approx(500, rel=0.01)
-        assert result[3] == pytest.approx(500, rel=0.01)
+        # Power at quarter midpoints: 1000, 1250 | 1750, 2000 W,
+        # each bucket scaled to its own energy.
+        assert result[0] == pytest.approx(2000 / 9, rel=1e-9)
+        assert result[1] == pytest.approx(2500 / 9, rel=1e-9)
+        assert result[2] == pytest.approx(1400 / 3, rel=1e-9)
+        assert result[3] == pytest.approx(1600 / 3, rel=1e-9)
+        assert result[0] + result[1] == pytest.approx(500, rel=1e-9)
+        assert result[2] + result[3] == pytest.approx(1000, rel=1e-9)
 
         # The two quarters of the first bucket must NOT be identical:
         # plain halving/doubling of the 30-min value would yield 250/250.
@@ -377,13 +418,11 @@ class TestUpsampleLinear30:
         result = upsample_forecast(buckets_30min, target_resolution=15,
                                    method='linear', source_resolution=30)
 
-        # Linear power ramp 2000 W -> 1000 W:
-        # [0]: 2000 W -> 500 Wh, [1]: 1500 W -> 375 Wh
-        # [2]/[3]: last bucket constant at 1000 W -> 250 Wh
-        assert result[0] == pytest.approx(500, rel=0.01)
-        assert result[1] == pytest.approx(375, rel=0.01)
-        assert result[2] == pytest.approx(250, rel=0.01)
-        assert result[3] == pytest.approx(250, rel=0.01)
+        # Mirror image of the rising ramp
+        assert result[0] == pytest.approx(1600 / 3, rel=1e-9)
+        assert result[1] == pytest.approx(1400 / 3, rel=1e-9)
+        assert result[2] == pytest.approx(2500 / 9, rel=1e-9)
+        assert result[3] == pytest.approx(2000 / 9, rel=1e-9)
         assert result[0] != result[1]
 
     def test_constant_power(self):
@@ -411,24 +450,26 @@ class TestUpsampleLinear30:
         result = upsample_forecast(buckets_30min, target_resolution=15,
                                    method='linear', source_resolution=30)
 
-        # Ramp 0 W -> 1000 W: [0]: 0 W -> 0 Wh, [1]: 500 W -> 125 Wh
-        assert result[0] == pytest.approx(0, abs=0.001)
-        assert result[1] == pytest.approx(125, rel=0.01)
+        # The dark bucket stays dark; the sunrise bucket ramps up and keeps
+        # its 500 Wh: power 750, 1000 W -> 500 * 3/7, 500 * 4/7
+        assert result[0] == 0
+        assert result[1] == 0
+        assert result[2] == pytest.approx(1500 / 7, rel=1e-9)
+        assert result[3] == pytest.approx(2000 / 7, rel=1e-9)
         assert all(v >= 0 for v in result.values())
 
-    def test_last_bucket_constant(self):
-        """Test that the last bucket without successor is distributed constantly."""
+    def test_last_bucket_flat_to_the_right(self):
+        """The last bucket has no successor: its power stays flat to the right."""
         buckets_30min = {
-            0: 500,
-            1: 800,  # last bucket: 1600 W constant
+            0: 800,
+            1: 800,  # last bucket, same power as its predecessor
         }
 
         result = upsample_forecast(buckets_30min, target_resolution=15,
                                    method='linear', source_resolution=30)
 
-        assert result[2] == pytest.approx(400, rel=0.01)  # 1600 W * 0.25h
-        assert result[3] == pytest.approx(400, rel=0.01)
-        assert result[2] == result[3]
+        for i in range(4):
+            assert result[i] == pytest.approx(400, rel=1e-9)
 
     def test_realistic_solar_curve(self):
         """Test upsampling a realistic 30-minute solar day curve."""
@@ -568,7 +609,7 @@ class TestSourceResolutionValidation:
         assert downsample_to_hourly({}, source_resolution=30) == {}
 
     def test_roundtrip_30_to_15_to_60(self):
-        """Test that 30->15->60 roughly matches the direct 30->60 sum."""
+        """Test that 30->15->60 matches the direct 30->60 sum per hour."""
         data_30min = {
             0: 500,
             1: 700,
@@ -581,7 +622,7 @@ class TestSourceResolutionValidation:
         via_15min = downsample_to_hourly(upsampled)
         direct = downsample_to_hourly(data_30min, source_resolution=30)
 
-        assert sum(via_15min.values()) == pytest.approx(sum(direct.values()), rel=0.15)
+        assert via_15min == pytest.approx(direct, rel=1e-9)
 
     def test_default_source_resolution_unchanged(self):
         """Test that omitting source_resolution keeps the previous 60/15 behavior."""
@@ -591,7 +632,7 @@ class TestSourceResolutionValidation:
                                      method='linear', source_resolution=60)
         implicit = upsample_forecast(hourly, target_resolution=15, method='linear')
         assert explicit == implicit
-        assert implicit[0] == pytest.approx(250, rel=0.01)
+        assert implicit[0] == pytest.approx(2000 / 9, rel=1e-9)
 
         data_15min = {0: 250, 1: 300, 2: 350, 3: 400}
         assert downsample_to_hourly(data_15min) == \
