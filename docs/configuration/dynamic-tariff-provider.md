@@ -35,8 +35,9 @@ utility:
 ```
 
 It is a label only: batcontrol never converts prices. Every price-related value - the tariff
-prices, `min_price_difference`, `peak_shaving.price_limit`, `vat`/`fees`/`markup` and the tariff
-zone prices - is taken in this currency per kWh. The currency is shown
+prices, `min_price_difference`, `peak_shaving.price_limit`, `fees` and the tariff zone prices -
+is taken in this currency per kWh. `vat` and `markup` are factors without a unit (`0.19` = 19 %)
+and stay the same in any currency. The currency is shown
 
 * on the dashboard next to every price,
 * in the REST API and MCP server: `currency` in `/api/v1/config` and `/api/v1/current`, and as

@@ -195,7 +195,7 @@ class CurrentPrice(BaseModel):
     current_ts: int = Field(
         ..., description='Start of the current price slot, epoch ms.')
     unit: str = Field(
-        ..., description='Price unit, "<currency>/kWh" (e.g. EUR/kWh), the'
+        ..., description='Price unit, currency/kWh (e.g. EUR/kWh), the'
                          ' currency being utility.currency.')
     currency: str = Field(
         ..., description='ISO 4217 code of the prices (utility.currency),'
@@ -238,7 +238,7 @@ class PriceStatus(BaseModel):
     interval_minutes: int = Field(
         ..., description='Slot width in minutes: 15 or 60.')
     unit: str = Field(
-        ..., description='Price unit, "<currency>/kWh" (e.g. EUR/kWh), the'
+        ..., description='Price unit, currency/kWh (e.g. EUR/kWh), the'
                          ' currency being utility.currency.')
     window_hours: int = Field(
         ..., description='Nominal window length in hours.')
@@ -439,7 +439,7 @@ class ForecastWindow(BaseModel):
 class ForecastSeries(ForecastWindow):
     """ One forecast series, windowed by limit/offset. """
     unit: str = Field(
-        ..., description='"<currency>/kWh" for prices (e.g. EUR/kWh), Wh for'
+        ..., description='currency/kWh for prices (e.g. EUR/kWh), Wh for'
                          ' energy series.')
     slots: list[ForecastSlot] = Field(..., description='The slots, in order.')
 
