@@ -1072,9 +1072,11 @@ class MqttApi:
             self.base_topic +
             "/min_price_difference/set",
             entity_category="config",
+            # Upper bound wide like the price limit: the value is in the
+            # tariff currency, in SEK/NOK sensible values exceed 0.5.
             min_value=0,
-            max_value=0.5,
-            step_value=0.01,
+            max_value=PRICE_LIMIT_BOUND,
+            step_value=0.001,
             initial_value=0.05)
 
         self.publish_mqtt_discovery_message(

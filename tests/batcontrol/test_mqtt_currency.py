@@ -44,6 +44,15 @@ def test_price_entities_carry_the_currency(unique_id, currency):
     assert call.args[3] is None
 
 
+def test_min_price_difference_admits_values_of_any_currency():
+    # In SEK/NOK prices are roughly ten times the EUR value, so a cap of
+    # 0.5 made sensible values impossible to enter in Home Assistant.
+    call = _discovery_call(_discovery_stub('SEK'),
+                           'batcontrol_min_price_difference')
+    assert call.kwargs['min_value'] == 0
+    assert call.kwargs['max_value'] >= 100
+
+
 def test_discovery_payload_has_the_unit_and_no_monetary_class():
     api = MagicMock(spec=MqttApi)
     api.client = MagicMock()
