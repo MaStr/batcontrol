@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { eur, clock } from '../lib/format.js'
+import { money, clock } from '../lib/format.js'
 
 const props = defineProps({ p: { type: Object, required: true } })
 
@@ -44,7 +44,7 @@ const stats = computed(() => {
     <span class="panel-title">PRICE</span>
     <div class="now">
       <div class="label dim">CURRENT</div>
-      <div class="big cur">{{ eur(p.current) }}<span class="unit dim">/kWh</span></div>
+      <div class="big cur">{{ money(p.current, p.currency) }}<span class="unit dim">/kWh</span></div>
     </div>
 
     <p v-if="!stats" class="dim waiting">no price forecast yet</p>
@@ -57,13 +57,13 @@ const stats = computed(() => {
 
       <dl class="kv">
         <dt>MIN 24h</dt>
-        <dd>{{ eur(stats.min.price) }} <span class="dim">@ {{ clock(stats.min.start) }}</span></dd>
+        <dd>{{ money(stats.min.price, p.currency) }} <span class="dim">@ {{ clock(stats.min.start) }}</span></dd>
         <dt>MAX 24h</dt>
-        <dd>{{ eur(stats.max.price) }} <span class="dim">@ {{ clock(stats.max.start) }}</span></dd>
+        <dd>{{ money(stats.max.price, p.currency) }} <span class="dim">@ {{ clock(stats.max.start) }}</span></dd>
         <dt>SPREAD 24h</dt>
-        <dd>{{ eur(stats.spread) }}</dd>
+        <dd>{{ money(stats.spread, p.currency) }}</dd>
         <dt>GRID_CHARGE Δ</dt>
-        <dd>{{ eur(p.minDynamicDiff) }}</dd>
+        <dd>{{ money(p.minDynamicDiff, p.currency) }}</dd>
       </dl>
     </template>
   </section>

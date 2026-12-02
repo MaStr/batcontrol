@@ -40,6 +40,22 @@ describe('normalize', () => {
     expect(v.version).toMatch(/\d+\.\d+/)
   })
 
+  it('takes the currency of the prices from /current', () => {
+    expect(view(defaultFixture).currency).toBe('EUR')
+    expect(view(defaultFixture).price.currency).toBe('EUR')
+    const sek = structuredClone(defaultFixture)
+    sek.current.data.price.currency = 'SEK'
+    sek.current.data.price.unit = 'SEK/kWh'
+    expect(view(sek).currency).toBe('SEK')
+    expect(view(sek).price.currency).toBe('SEK')
+  })
+
+  it('falls back to EUR when /current is not there yet', () => {
+    // Before the first cycle there is no price, but whatever renders still
+    // needs a label.
+    expect(view(noDataFixture).currency).toBe('EUR')
+  })
+
   it('keeps numbers as numbers', () => {
     const v = view(defaultFixture)
     for (const key of ['soc', 'capacity', 'stored', 'storedUsable', 'reserved']) {

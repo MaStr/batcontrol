@@ -115,6 +115,7 @@ class FakeBatcontrol:  # pylint: disable=too-many-instance-attributes
         run_time = recent_run_time() if run_time is None else run_time
         self.time_resolution = 60
         self.timezone = 'Europe/Berlin'
+        self.currency = 'EUR'
         self.evaluation_interval_seconds = 180
         self.last_run_time = run_time if with_data else 0
 

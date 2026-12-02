@@ -68,6 +68,7 @@ from .runtime_state import (
     SolarMetrics, as_number, cap_reserved_energy,
 )
 from .config import (
+    parse_currency,
     parse_time_resolution,
     validate_battery_control,
     warn_unreachable_always_allow,
@@ -301,6 +302,11 @@ class Batcontrol:
         # exclusively using pytz this is fine
         if platform.system() != 'Windows':
             time.tzset()
+
+        # Only a label for prices (dashboard, API units, Home Assistant):
+        # batcontrol does not convert, prices stay as the provider sends them.
+        self.currency = parse_currency(
+            (config.get('utility') or {}).get('currency'))
 
         self.dynamic_tariff = tariff_factory.create_tarif_provider(
             config['utility'],
@@ -703,7 +709,8 @@ class Batcontrol:
         """
         try:
             self.mqtt_api = MqttApi(
-                mqtt_config, interval_minutes=self.time_resolution)
+                mqtt_config, interval_minutes=self.time_resolution,
+                currency=self.currency)
             if not self.mqtt_api.wait_ready():
                 raise MqttConnectionError(
                     'MQTT broker '

@@ -189,17 +189,22 @@ class CurrentPrice(BaseModel):
     """ The price situation right now. """
     current: Optional[float] = Field(
         None,
-        description='Price of the current slot in EUR/kWh. Taken from the'
+        description='Price of the current slot in currency/kWh. Taken from the'
                     ' price forecast, so it is always populated regardless of'
                     ' which decision path ran.')
     current_ts: int = Field(
         ..., description='Start of the current price slot, epoch ms.')
-    unit: str = Field(..., description='Always EUR/kWh.')
+    unit: str = Field(
+        ..., description='Price unit, currency/kWh (e.g. EUR/kWh), the'
+                         ' currency being utility.currency.')
+    currency: str = Field(
+        ..., description='ISO 4217 code of the prices (utility.currency),'
+                         ' e.g. EUR. A label only, prices are not converted.')
     interval_minutes: int = Field(
         ..., description='Slot width in minutes: 15 or 60.')
     min_dynamic_price_difference: Optional[float] = Field(
         None,
-        description='Price delta in EUR/kWh that a future slot has to beat'
+        description='Price delta in currency/kWh that a future slot has to beat'
                     ' before batcontrol charges from the grid for it.')
 
 
@@ -218,7 +223,7 @@ class PricePoint(BaseModel):
                          ' time.')
     time_start: int = Field(..., description='Slot start, epoch ms.')
     time_end: int = Field(..., description='Slot end, epoch ms.')
-    value: float = Field(..., description='Price in EUR/kWh.')
+    value: float = Field(..., description='Price in currency/kWh.')
 
 
 class PriceStatus(BaseModel):
@@ -232,7 +237,9 @@ class PriceStatus(BaseModel):
         None, description='Control cycle the prices belong to, epoch ms.')
     interval_minutes: int = Field(
         ..., description='Slot width in minutes: 15 or 60.')
-    unit: str = Field(..., description='Always EUR/kWh.')
+    unit: str = Field(
+        ..., description='Price unit, currency/kWh (e.g. EUR/kWh), the'
+                         ' currency being utility.currency.')
     window_hours: int = Field(
         ..., description='Nominal window length in hours.')
     window_start: int = Field(
@@ -251,18 +258,18 @@ class PriceStatus(BaseModel):
         description='Rank of the current price in the window, 1 being the'
                     ' cheapest slot. Equal prices share a rank.')
     min: PricePoint = Field(
-        ..., description='Cheapest slot in the window, EUR/kWh. The earliest'
+        ..., description='Cheapest slot in the window, currency/kWh. The earliest'
                          ' one on a tie.')
     max: PricePoint = Field(
-        ..., description='Most expensive slot in the window, EUR/kWh. The'
+        ..., description='Most expensive slot in the window, currency/kWh. The'
                          ' earliest one on a tie.')
     average: float = Field(
-        ..., description='Mean slot price over the window in EUR/kWh.')
+        ..., description='Mean slot price over the window in currency/kWh.')
     spread: float = Field(
-        ..., description='max minus min in EUR/kWh.')
+        ..., description='max minus min in currency/kWh.')
     min_dynamic_price_difference: Optional[float] = Field(
         None,
-        description='Price delta in EUR/kWh that a future slot has to beat'
+        description='Price delta in currency/kWh that a future slot has to beat'
                     ' before batcontrol charges from the grid for it. Null'
                     ' before the logic has run.')
 
@@ -395,7 +402,7 @@ class ForecastSlot(BaseModel):
     time_end: int = Field(..., description='Slot end, epoch ms.')
     value: float = Field(
         ...,
-        description='The series value: EUR/kWh for prices, Wh per slot for'
+        description='The series value: currency/kWh for prices, Wh per slot for'
                     ' energy series.')
     power_w: Optional[float] = Field(
         None,
@@ -431,14 +438,16 @@ class ForecastWindow(BaseModel):
 
 class ForecastSeries(ForecastWindow):
     """ One forecast series, windowed by limit/offset. """
-    unit: str = Field(..., description='EUR/kWh or Wh.')
+    unit: str = Field(
+        ..., description='currency/kWh for prices (e.g. EUR/kWh), Wh for'
+                         ' energy series.')
     slots: list[ForecastSlot] = Field(..., description='The slots, in order.')
 
 
 class ForecastBundle(ForecastWindow):
     """ All four series of one control cycle, for a single poll. """
     price: list[ForecastSlot] = Field(
-        ..., description='Electricity price per slot in EUR/kWh.')
+        ..., description='Electricity price per slot in currency/kWh.')
     consumption: list[ForecastSlot] = Field(
         ..., description='Forecast household consumption in Wh per slot.')
     production: list[ForecastSlot] = Field(
@@ -496,7 +505,7 @@ class BatteryControlConfig(BaseModel):
     """ The parameters that drive the price decision. """
     type: str = Field(..., description='Logic type: default (or its alias next).')
     min_price_difference: Optional[float] = Field(
-        None, description='Absolute price delta in EUR/kWh to justify charging.')
+        None, description='Absolute price delta in currency/kWh to justify charging.')
     min_price_difference_rel: Optional[float] = Field(
         None, description='Relative price delta as a factor (0.10 = 10 %).')
     always_allow_discharge_limit: Optional[float] = Field(
@@ -524,8 +533,8 @@ class PeakShavingConfigModel(BaseModel):
     allow_full_battery_after: int = Field(
         ..., description='Hour (0-23) the battery should be full by.')
     price_limit: Optional[float] = Field(
-        None, description='Cheap-slot threshold in EUR/kWh. Null when not set,'
-                          ' the price rule is then inactive. Every number,'
+        None, description='Cheap-slot threshold in currency/kWh. Null when not'
+                          ' set, the price rule is then inactive. Every number,'
                           ' negative ones included, is a real threshold.')
     feed_in_limit_w: Optional[float] = Field(
         None, description='Grid feed-in power limit in W, 0 = off.')
@@ -548,6 +557,10 @@ class Configuration(BaseModel):
     """
     interval_minutes: int = Field(..., description='Forecast slot width, 15 or 60.')
     timezone: str = Field(..., description='Configured local timezone.')
+    currency: str = Field(
+        ..., description='ISO 4217 code of all prices (utility.currency),'
+                         ' default EUR. A label only, prices are not'
+                         ' converted.')
     evaluation_interval_seconds: int = Field(
         ..., description='Nominal seconds between two control cycles.')
     battery_control: BatteryControlConfig = Field(

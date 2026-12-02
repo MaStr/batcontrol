@@ -146,6 +146,8 @@ def _discovery_stub() -> MagicMock:
     api.publish_mqtt_discovery_message = MagicMock()
     api._topic = MqttApi._topic.__get__(api, MqttApi)
     api._set_topic = MqttApi._set_topic.__get__(api, MqttApi)
+    api.currency = 'EUR'
+    api._price_unit = MqttApi._price_unit.__get__(api, MqttApi)
     api.send_mqtt_discovery_for_mode = MagicMock()
     api.client = MagicMock()
     api.auto_discover_topic = 'homeassistant'
@@ -199,7 +201,7 @@ def test_number_payload_is_a_box_with_payload_reset():
     payload = _real_discovery_payload(
         name='Peak Shaving Price Limit',
         unique_id='batcontrol_peak_shaving_price_limit',
-        item_type='number', device_class='monetary',
+        item_type='number', device_class=None,
         unit_of_measurement=None,
         state_topic='batcontrol/peak_shaving/price_limit',
         command_topic='batcontrol/peak_shaving/price_limit/set',

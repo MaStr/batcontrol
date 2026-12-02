@@ -5,6 +5,8 @@ mode. See docs/development/pydantic-config-migration.md.
 """
 from .general import (
     ALLOWED_TIME_RESOLUTIONS,
+    DEFAULT_CURRENCY,
+    parse_currency,
     parse_time_resolution,
 )
 from .validation import (
@@ -22,11 +24,13 @@ from .validation import (
 __all__ = [
     'ALLOWED_TIME_RESOLUTIONS',
     'ConfigValidationError',
+    'DEFAULT_CURRENCY',
     'MODE_STRICT',
     'MODE_WARN',
     'VALIDATION_ENV',
     'ValidationReport',
     'check_battery_control',
+    'parse_currency',
     'parse_time_resolution',
     'validate_battery_control',
     'validation_mode',

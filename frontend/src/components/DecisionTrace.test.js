@@ -44,6 +44,19 @@ describe('DecisionTrace', () => {
     if (inputs.some((k) => /energy|_wh$|demand/.test(k))) expect(text).toMatch(/\d+ Wh/)
   })
 
+  it('labels prices with the configured currency', () => {
+    const withPrice = {
+      ...trace,
+      records: [{ decision: 'discharge', outcome: 'allowed', reason: 'X', decisive: true,
+                  inputs: { current_price: 1.234 } }],
+    }
+    const sek = mount(DecisionTrace, { props: { trace: withPrice, currency: 'SEK' } }).text()
+    expect(sek).toContain('1.234 SEK')
+    expect(sek).not.toContain('€')
+    const eur = mount(DecisionTrace, { props: { trace: withPrice } }).text()
+    expect(eur).toContain('1.234 €')
+  })
+
   it('collapses a long slot list behind a toggle instead of printing it', async () => {
     const withSlots = {
       ...trace,

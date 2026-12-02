@@ -348,16 +348,20 @@ class TestCoreDecisionJournal:
         assert bc._command_executor is None  # pylint: disable=protected-access
         assert not executor.submit(lambda: None)
 
-    def test_price_rule_topics_reach_mqtt(self, mock_config, mocker):
-        """price_limit accepts "unset" and price_active is a runtime
-        switch (R-K03)."""
+    def test_price_rule_topics_and_currency_reach_mqtt(
+            self, mock_config, mocker):
+        """price_limit accepts "unset", price_active is a runtime switch
+        (R-K03), and the MQTT API gets utility.currency for its units."""
         mqtt_api = mocker.MagicMock()
-        mocker.patch('batcontrol.core.MqttApi', return_value=mqtt_api)
+        mqtt_class = mocker.patch('batcontrol.core.MqttApi',
+                                  return_value=mqtt_api)
         mock_config['mqtt'] = {'enabled': True, 'broker': 'localhost',
                                'port': 1883, 'topic': 'house/batcontrol'}
+        mock_config['utility']['currency'] = 'SEK'
         bc, _inverter, _tariff, _consumption = self._build(
             mock_config, mocker)
         try:
+            assert mqtt_class.call_args.kwargs['currency'] == 'SEK'
             registered = {c.args[0]: c.args[1:]
                           for c in mqtt_api.register_set_callback.call_args_list}
             callback, convert = registered['peak_shaving/price_active']

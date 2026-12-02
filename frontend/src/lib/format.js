@@ -1,6 +1,17 @@
 export const kwh = (wh) => (wh == null ? '—' : `${(wh / 1000).toFixed(2)} kWh`)
 
-export const eur = (v, digits = 3) => (v == null ? '—' : `${v.toFixed(digits)} €`)
+/** Symbols for currencies whose ISO code reads worse than the sign. */
+const CURRENCY_SYMBOLS = { EUR: '€' }
+
+/** The label of a currency: its symbol where one is defined, else its ISO code. */
+export const currencyLabel = (currency = 'EUR') => CURRENCY_SYMBOLS[currency] ?? currency
+
+/**
+ * A price in the configured currency (utility.currency). batcontrol never
+ * converts prices, the code is only a label: 0.300 € or 0.950 SEK.
+ */
+export const money = (v, currency = 'EUR', digits = 3) =>
+  v == null ? '—' : `${v.toFixed(digits)} ${currencyLabel(currency)}`
 
 export const pct = (v, digits = 1) => (v == null ? '—' : `${v.toFixed(digits)} %`)
 

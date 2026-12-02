@@ -25,6 +25,7 @@ import time
 from typing import Any, Dict, Optional
 
 from .. import __pkginfo__
+from ..config import DEFAULT_CURRENCY
 from ..inverter import inverter_members
 from ..modes import mode_code, mode_label
 from .snapshot import ENERGY_DIGITS, PRICE_DIGITS, ForecastSnapshot
@@ -301,7 +302,8 @@ class BatcontrolService:
             'price': {
                 'current': _round(snapshot.prices[origin], PRICE_DIGITS),
                 'current_ts': snapshot.slot_start_ms(origin),
-                'unit': 'EUR/kWh',
+                'unit': self._price_unit(),
+                'currency': self._currency(),
                 'interval_minutes': snapshot.interval_minutes,
                 # A single scalar the logic computes after the snapshot is
                 # published; it does not need the snapshot's cycle guarantee.
@@ -345,7 +347,7 @@ class BatcontrolService:
         return {
             'run_time': _ms(snapshot.run_time),
             'interval_minutes': snapshot.interval_minutes,
-            'unit': 'EUR/kWh',
+            'unit': self._price_unit(),
             'window_hours': DEFAULT_WINDOW_HOURS,
             'window_start': snapshot.slot_start_ms(origin),
             'window_end': snapshot.slot_start_ms(origin + count),
@@ -457,9 +459,11 @@ class BatcontrolService:
 
     # -- forecasts --------------------------------------------------------
 
-    # Series name -> (snapshot attribute, unit, digits, include_power)
+    # Series name -> (snapshot attribute, unit, digits, include_power).
+    # PRICE_UNIT is replaced by the configured currency per kWh.
+    PRICE_UNIT = '<currency>/kWh'
     SERIES = {
-        'price': ('prices', 'EUR/kWh', PRICE_DIGITS, False),
+        'price': ('prices', PRICE_UNIT, PRICE_DIGITS, False),
         'consumption': ('consumption', 'Wh', ENERGY_DIGITS, True),
         'production': ('production', 'Wh', ENERGY_DIGITS, True),
         'net_consumption': ('net_consumption', 'Wh', ENERGY_DIGITS, True),
@@ -478,7 +482,8 @@ class BatcontrolService:
                 f' {", ".join(sorted(self.SERIES))}.'
             )
         snapshot = self.require_snapshot()
-        return self._series(snapshot, self._origin(snapshot), spec,
+        return self._series(snapshot, self._origin(snapshot),
+                            self._with_price_unit(spec),
                             limit=limit, offset=offset)
 
     def forecast_all(self, *, limit: Optional[int] = None,
@@ -489,7 +494,8 @@ class BatcontrolService:
         snapshot = self.require_snapshot()
         origin = self._origin(snapshot)
         series = {
-            name: self._series(snapshot, origin, spec, limit=limit,
+            name: self._series(snapshot, origin,
+                               self._with_price_unit(spec), limit=limit,
                                offset=offset)
             for name, spec in self.SERIES.items()
         }
@@ -504,6 +510,21 @@ class BatcontrolService:
             'next_offset': price['next_offset'],
             **{name: payload['slots'] for name, payload in series.items()},
         }
+
+    def _currency(self) -> str:
+        """ ISO 4217 code of the prices, utility.currency (default EUR). """
+        return getattr(self._bc, 'currency', None) or DEFAULT_CURRENCY
+
+    def _price_unit(self) -> str:
+        """ Unit of every price: the configured currency per kWh. """
+        return f'{self._currency()}/kWh'
+
+    def _with_price_unit(self, spec):
+        """ spec with the PRICE_UNIT placeholder replaced. """
+        attribute, unit, digits, include_power = spec
+        if unit == self.PRICE_UNIT:
+            unit = self._price_unit()
+        return attribute, unit, digits, include_power
 
     @staticmethod
     def _series(snapshot: ForecastSnapshot, origin: int, spec, *,
@@ -625,6 +646,7 @@ class BatcontrolService:
         return {
             'interval_minutes': self._bc.time_resolution,
             'timezone': str(self._bc.timezone),
+            'currency': self._currency(),
             'evaluation_interval_seconds': self._evaluation_interval(),
             'battery_control': battery_control,
             'peak_shaving': peak_shaving_payload,

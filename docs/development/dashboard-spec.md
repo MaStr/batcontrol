@@ -75,7 +75,7 @@ and `next_offset`. The dashboard omits `limit` and takes the whole horizon - it 
 sparkline and needs the data anyway. The paging exists for the MCP tools, which default to 24 h
 to keep an assistant's context small; see the [MCP specification](mcp-spec.md).
 
-Each slot is `{slot, time_start, time_end, value, power_w?}`. `value` is EUR/kWh for prices and
+Each slot is `{slot, time_start, time_end, value, power_w?}`. `value` is currency/kWh for prices (`unit`, e.g. `EUR/kWh`) and
 **Wh per slot** for energy series; `power_w` is the average power over the slot and only
 appears on energy series. At 15-minute resolution those two numbers differ by a factor of four,
 so the dashboard must pick deliberately: Wh for energy totals, `power_w` for anything labelled W.
@@ -127,7 +127,8 @@ Labels come from the API, not from a table in the frontend.
       (`  2 Thu 15:00-15:15`). Slot 0 is the interval containing the decision timestamp, each
       slot is `interval_minutes` long.
     - Single slot values (`*_slot`, `recharge_window_end`) get their time in brackets.
-    - `*price*` as EUR, `*energy*` and `demand` as rounded Wh, `charge_rate` and `value` as W,
+    - `*price*` in the configured currency (`current.price.currency`, `€` for EUR, the ISO code
+      otherwise), `*energy*` and `demand` as rounded Wh, `charge_rate` and `value` as W,
       modes with their label.
   - All `>...<` buttons share the global `.toggle` class.
 - Bottom row: the **mode** label large on the left (with its own `since ...`), the **SoC** in
@@ -171,7 +172,9 @@ Below that, as text: RESERVED (raw value, plus
 
 ### PRICE
 
-- Current price large, in EUR/kWh, from `/api/v1/current`.
+- Current price large, in currency/kWh, from `/api/v1/current`. The currency comes from
+  `current.price.currency` (`utility.currency`); EUR is shown as `€`, any other currency by its
+  ISO code (`0.950 SEK/kWh`).
 - Sparkline over the next 24 h from hourly means, drawn with the block characters
   `_,.-~=#` equivalents (`U+2581` to `U+2588`), axis labels now / +12h / +24h.
 - MIN 24h and MAX 24h each with their time and **SPREAD 24h = max - min**, all from

@@ -4,12 +4,20 @@ Not a Pydantic model yet (the general section is stage 2 of issue #144,
 see docs/development/pydantic-config-migration.md); these checks run
 first in Batcontrol.__init__, before any provider or inverter exists.
 """
+import logging
 import math
+import re
 
 from .battery_control import parse_numeric_string
 
+logger = logging.getLogger(__name__)
+
 TIME_RESOLUTION_KEY = 'time_resolution_minutes'
 ALLOWED_TIME_RESOLUTIONS = (15, 60)
+
+CURRENCY_KEY = 'utility.currency'
+DEFAULT_CURRENCY = 'EUR'
+_CURRENCY_PATTERN = re.compile(r'^[A-Z]{3}$')
 
 
 def parse_time_resolution(value) -> int:
@@ -37,3 +45,25 @@ def parse_time_resolution(value) -> int:
         f"or 60 (hourly), got {value!r}. "
         "Please update your configuration file."
     )
+
+
+def parse_currency(value) -> str:
+    """utility.currency as an ISO 4217 code, e.g. EUR, SEK, NOK.
+
+    The currency only labels prices (dashboard, REST/MCP units, Home
+    Assistant entities); batcontrol never converts between currencies,
+    every price is taken as the tariff provider delivers it. So a bad
+    value must not stop batcontrol: it is logged and the default is used.
+    Missing (None) means the default. Surrounding blanks and lower case
+    are accepted ("sek" -> "SEK").
+    """
+    if value is None:
+        return DEFAULT_CURRENCY
+    if isinstance(value, str):
+        code = value.strip().upper()
+        if _CURRENCY_PATTERN.match(code):
+            return code
+    logger.warning(
+        '%s must be a three-letter ISO 4217 code such as EUR, SEK or NOK, '
+        'got %r. Using %s.', CURRENCY_KEY, value, DEFAULT_CURRENCY)
+    return DEFAULT_CURRENCY

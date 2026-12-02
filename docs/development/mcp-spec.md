@@ -82,7 +82,7 @@ list, and `get_status` from an unknown server is a worse prompt than `batcontrol
 | `batcontrol_get_battery` | SoC, capacities, reserved energy (raw and capped), SoC limits | - |
 | `batcontrol_get_current` | Current price together with SoC, in one call | - |
 | `batcontrol_get_price_status` | Cheapest/most expensive slot, rank, average and spread over the next 24 h | - |
-| `batcontrol_get_price_forecast` | Price per slot in EUR/kWh | yes |
+| `batcontrol_get_price_forecast` | Price per slot in currency/kWh (`unit`) | yes |
 | `batcontrol_get_solar_forecast` | Expected PV production in Wh per slot | yes |
 | `batcontrol_get_consumption_forecast` | Expected consumption in Wh per slot | yes |
 | `batcontrol_get_net_consumption_forecast` | Consumption minus production; negative = surplus | yes |
