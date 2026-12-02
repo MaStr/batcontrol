@@ -743,7 +743,7 @@ class TestCoreRunDispatch:
             bc.shutdown()
 
     @pytest.mark.parametrize("hours, expected_slots", [
-        (0, 10),      # default: no limit
+        (0, 10),      # 0: no limit
         (4, 4),
         (2.5, 3),     # a started slot is kept
         (0.01, 1),    # the current slot always stays
@@ -774,6 +774,24 @@ class TestCoreRunDispatch:
             assert len(calc_input.prices) == expected_slots
             assert len(calc_input.production) == expected_slots
             assert len(calc_input.consumption) == expected_slots
+        finally:
+            bc.shutdown()
+
+    def test_max_forecast_hours_defaults_to_24(self, mock_config, mocker):
+        """Without the key the horizon is cut at 24 hours."""
+        mock_config['battery_control_expert'] = {}
+        bc, _ = self._make_batcontrol_for_grid_charge_target(
+            mock_config,
+            mocker,
+            prices={0: 0.3},
+            production={0: 0},
+            consumption={0: 500},
+        )
+        try:
+            assert bc.max_forecast_hours == 24
+            assert bc._max_forecast_slots() == 24
+            bc.time_resolution = 15
+            assert bc._max_forecast_slots() == 96
         finally:
             bc.shutdown()
 
@@ -1847,7 +1865,7 @@ class TestExpertConfigValidation:
             'round_price_digits': 4,
             'production_offset_percent': 1.0,
             'preserve_min_grid_charge_soc': False,
-            'max_forecast_hours': 0,
+            'max_forecast_hours': 24,
         }
         bc = Batcontrol(config)
         bc.shutdown()
