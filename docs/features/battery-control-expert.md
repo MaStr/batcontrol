@@ -285,7 +285,7 @@ battery_control_expert:
 
 # Limit the forecast horizon
 * Config option: `max_forecast_hours`
-* Default: `0` (no limit)
+* Default: `24` (until 0.11.0: `0`, no limit)
 
 ## max_forecast_hours (since 0.10.2)
 
@@ -304,7 +304,9 @@ battery_control_expert:
 ```
 
 - The value is a number of hours counted from the start of the current slot, at any `time_resolution_minutes`. `48` means 48 slots at 60 minutes and 192 slots at 15 minutes.
-- `0` (default) does not limit the horizon.
+- The default is `24` hours. Before 0.11.1 the default was `0`; set `0` to get the unlimited
+  horizon back.
+- `0` does not limit the horizon.
 - A limit longer than the available forecasts has no effect.
 - The cut applies to everything batcontrol calculates and publishes: the forecasts on MQTT, in the REST API and in the dashboard end at the same slot.
 - A very short horizon hides the next expensive hours from batcontrol. Below about 8 hours the

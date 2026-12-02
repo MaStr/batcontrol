@@ -92,6 +92,10 @@ TIME_BETWEEN_UTILITY_API_CALLS = 900  # 15 Minutes
 # Minimum number of forecast slots (at time_resolution_minutes) a control
 # cycle needs. A shorter forecast is treated as a forecast error.
 MIN_FORECAST_SLOTS = 1
+# Default upper bound of the forecast horizon in hours. A longer horizon
+# holds the battery longer in winter, which costs standby power the logic
+# does not account for (see docs/features/battery-control-expert.md).
+DEFAULT_MAX_FORECAST_HOURS = 24.0
 
 CONTROL_SOURCE_API = 'api'
 CONTROL_SOURCE_OPTIMIZER = 'optimizer'
@@ -436,7 +440,7 @@ class Batcontrol:
         self.production_offset_percent = 1.0  # Default: no offset
         self.market_price_refresh_time = "12:30"
         # Upper bound of the forecast horizon in hours, 0: unlimited
-        self.max_forecast_hours = 0.0
+        self.max_forecast_hours = DEFAULT_MAX_FORECAST_HOURS
 
         # Validate the expert values at startup: an invalid one (e.g. a
         # soften factor of 0) must stop batcontrol here with a message that
