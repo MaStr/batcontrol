@@ -32,5 +32,11 @@
     "swagger-ui-dist": "5.36.0",
     "vite": "8.4.0",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "js-beautify": {
+      "editorconfig": "^4.0.2",
+      "glob": "^14.0.6"
+    }
   }
 }
