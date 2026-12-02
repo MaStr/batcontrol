@@ -76,8 +76,10 @@ from .value_utils import (
     parse_bool_config,
     parse_bool_flag,
     parse_non_negative_number,
+    parse_optional_price,
     parse_optional_ratio,
     parse_positive_number,
+    parse_switch_payload,
     parse_time_of_day,
 )
 
@@ -575,7 +577,12 @@ class Batcontrol:
                 self.mqtt_api.register_set_callback(
                     'peak_shaving/price_limit',
                     self.api_set_peak_shaving_price_limit,
-                    float
+                    parse_optional_price
+                )
+                self.mqtt_api.register_set_callback(
+                    'peak_shaving/price_active',
+                    self.api_set_peak_shaving_price_active,
+                    parse_switch_payload
                 )
                 grid_charge_lock_topic = config.get(
                     'mqtt').get('grid_charge_lock_topic')
@@ -922,6 +929,7 @@ class Batcontrol:
             peak_shaving_allow_full_battery_after=(
                 self.peak_shaving_config.allow_full_battery_after),
             peak_shaving_price_limit=self.peak_shaving_config.price_limit,
+            peak_shaving_price_active=self.peak_shaving_config.price_active,
         )
 
     def reset_forecast_error(self):
@@ -1834,6 +1842,8 @@ class Batcontrol:
                 self.peak_shaving_config.allow_full_battery_after)
             self.mqtt_api.publish_peak_shaving_price_limit(
                 self.peak_shaving_config.price_limit)
+            self.mqtt_api.publish_peak_shaving_price_active(
+                self.peak_shaving_config.price_active)
 
     @_serialized
     @_tolerate_inverter_outage
@@ -2068,16 +2078,24 @@ class Batcontrol:
             self.mqtt_api.publish_peak_shaving_allow_full_after(hour)
 
     @_serialized
-    def api_set_peak_shaving_price_limit(self, price_limit: float):
+    def api_set_peak_shaving_price_limit(
+            self, price_limit: Optional[float]):
         """ Set peak shaving price limit via external API request.
             The change is temporary and will not be written to the config file.
 
-            Any numeric value is accepted. To disable the price-based
-            component, pass -1 (or any value <= -1): no slot price <= -1
-            ever exists, so the price filter never matches. Values above -1
-            (including small negatives like -0.1) may still match negative
-            tariff slots and are NOT a disable-switch.
+            Any numeric value is a real threshold per kWh in the tariff
+            price unit, negative ones included - there is no off-value.
+            None unsets the limit, which disables the price rule like a
+            configuration without price_limit. To switch the price rule off
+            while keeping the limit, use api_set_peak_shaving_price_active.
         """
+        if price_limit is None:
+            logger.info('API: Unsetting peak shaving price_limit')
+            self.peak_shaving_config = dataclasses.replace(
+                self.peak_shaving_config, price_limit=None)
+            if self.mqtt_api is not None:
+                self.mqtt_api.publish_peak_shaving_price_limit(None)
+            return
         if isinstance(price_limit, bool):
             # bool would silently coerce to 1.0/0.0 via float(); reject it
             # so PeakShavingConfig's bool rejection still applies on this path.
@@ -2100,3 +2118,21 @@ class Batcontrol:
         if self.mqtt_api is not None:
             self.mqtt_api.publish_peak_shaving_price_limit(
                 new_config.price_limit)
+
+    @_serialized
+    def api_set_peak_shaving_price_active(self, price_active: bool):
+        """ Switch the peak shaving price rule on or off via external API
+            request. The change is temporary and will not be written to the
+            config file.
+        """
+        if not isinstance(price_active, bool):
+            logger.warning(
+                'API: Invalid peak_shaving price_active %r: must be a bool',
+                price_active)
+            return
+        logger.info(
+            'API: Setting peak shaving price_active to %s', price_active)
+        self.peak_shaving_config = dataclasses.replace(
+            self.peak_shaving_config, price_active=price_active)
+        if self.mqtt_api is not None:
+            self.mqtt_api.publish_peak_shaving_price_active(price_active)

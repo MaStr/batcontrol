@@ -348,6 +348,29 @@ class TestCoreDecisionJournal:
         assert bc._command_executor is None  # pylint: disable=protected-access
         assert not executor.submit(lambda: None)
 
+    def test_price_rule_topics_reach_mqtt(self, mock_config, mocker):
+        """price_limit accepts "unset" and price_active is a runtime
+        switch (R-K03)."""
+        mqtt_api = mocker.MagicMock()
+        mocker.patch('batcontrol.core.MqttApi', return_value=mqtt_api)
+        mock_config['mqtt'] = {'enabled': True, 'broker': 'localhost',
+                               'port': 1883, 'topic': 'house/batcontrol'}
+        bc, _inverter, _tariff, _consumption = self._build(
+            mock_config, mocker)
+        try:
+            registered = {c.args[0]: c.args[1:]
+                          for c in mqtt_api.register_set_callback.call_args_list}
+            callback, convert = registered['peak_shaving/price_active']
+            assert callback == bc.api_set_peak_shaving_price_active
+            assert convert('ON') is True and convert('false') is False
+            callback, convert = registered['peak_shaving/price_limit']
+            assert callback == bc.api_set_peak_shaving_price_limit
+            assert convert('None') is None
+            assert convert('-1') == -1.0
+        finally:
+            bc.shutdown()
+            CommonLogic._instance = None  # pylint: disable=protected-access
+
     def test_decision_sensor_follows_the_status_changes(
             self, mock_config, mocker):
         """With MQTT enabled the Decision sensor is fed by the journal."""

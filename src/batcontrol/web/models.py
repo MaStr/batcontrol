@@ -524,7 +524,9 @@ class PeakShavingConfigModel(BaseModel):
     allow_full_battery_after: int = Field(
         ..., description='Hour (0-23) the battery should be full by.')
     price_limit: Optional[float] = Field(
-        None, description='Cheap-slot threshold in EUR/kWh, -1 disables the rule.')
+        None, description='Cheap-slot threshold in EUR/kWh. Null when not set,'
+                          ' the price rule is then inactive. Every number,'
+                          ' negative ones included, is a real threshold.')
     feed_in_limit_w: Optional[float] = Field(
         None, description='Grid feed-in power limit in W, 0 = off.')
 

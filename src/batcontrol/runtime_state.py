@@ -144,3 +144,4 @@ class ConfiguredParameters:  # pylint: disable=too-many-instance-attributes
     peak_shaving_enabled: bool
     peak_shaving_allow_full_battery_after: int
     peak_shaving_price_limit: Optional[float]
+    peak_shaving_price_active: bool = True

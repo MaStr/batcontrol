@@ -191,7 +191,8 @@ See [Peak Shaving](../features/peak-shaving.md) for details:
 - `house/batcontrol/peak_shaving/enabled` - Whether peak shaving is enabled (`true`/`false`)
 - `house/batcontrol/peak_shaving/allow_full_battery_after` - Target hour (0-23)
 - `house/batcontrol/peak_shaving/charge_limit` - Current charge limit in W (`-1` = inactive / no limit)
-- `house/batcontrol/peak_shaving/price_limit` - Price threshold in EUR/kWh
+- `house/batcontrol/peak_shaving/price_limit` - Price threshold in EUR/kWh, `None` when not set (retained)
+- `house/batcontrol/peak_shaving/price_active` - Whether the price rule is active (`true`/`false`, retained)
 
 ### Price Information
 - `house/batcontrol/min_price_difference` - Minimum price difference in EUR (e.g., `0.050`)
@@ -240,7 +241,8 @@ Batcontrol listens to the following `/set` topics for remote control:
 ### Peak Shaving
 - `house/batcontrol/peak_shaving/enabled/set` - Enable or disable peak shaving (`true`/`false`)
 - `house/batcontrol/peak_shaving/allow_full_battery_after/set` - Set target hour (0-23)
-- `house/batcontrol/peak_shaving/price_limit/set` - Set price threshold in EUR/kWh (`-1` disables the price component)
+- `house/batcontrol/peak_shaving/price_limit/set` - Set price threshold in EUR/kWh. Every number is a real threshold, negative ones included; an empty payload, `none` or `null` unsets it. `-1` is no longer an off-value - use `price_active` to switch the price rule off.
+- `house/batcontrol/peak_shaving/price_active/set` - Switch the price rule on or off (`true`/`false`, `ON`/`OFF`)
 
 All `/set` changes are temporary runtime overrides and are not written back to the configuration file.
 

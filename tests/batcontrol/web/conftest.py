@@ -160,6 +160,7 @@ class FakeBatcontrol:  # pylint: disable=too-many-instance-attributes
             peak_shaving_enabled=False,
             peak_shaving_allow_full_battery_after=14,
             peak_shaving_price_limit=0.05,
+            peak_shaving_price_active=True,
         )
         self.calculation_result = None
         self.solar_metrics = None
