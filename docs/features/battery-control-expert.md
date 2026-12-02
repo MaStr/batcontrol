@@ -307,7 +307,86 @@ battery_control_expert:
 - `0` (default) does not limit the horizon.
 - A limit longer than the available forecasts has no effect.
 - The cut applies to everything batcontrol calculates and publishes: the forecasts on MQTT, in the REST API and in the dashboard end at the same slot.
-- A very short horizon hides the next expensive hours from batcontrol. Values below 24 are rarely useful.
+- A very short horizon hides the next expensive hours from batcontrol. Below about 8 hours the
+  battery is often already empty before the evening peak.
+
+### What limits the horizon
+
+The horizon of a control cycle is the shortest of these limits (`core.py`, `__fetch_forecasts`):
+
+| Limit | Typical length |
+|-------|----------------|
+| Price forecast | Day-ahead tariffs (Awattar, Tibber): until midnight, after the auction (~13:00) until midnight of the next day - so the horizon swings daily between about 11 and 35 hours. energyforecast.de: whole calendar days, depending on the plan. Tariff zones: 48 hours. |
+| Solar forecast | forecast.solar about 48 hours, Solcast 72 hours. A forecast that stops at sunset is padded with zeros up to midnight, so it does not shorten the horizon. |
+| `max_forecast_hours` | This parameter. |
+| Consumption forecast | Normally as long as requested; a shorter one reduces the horizon with a warning. |
+
+Inside the horizon the discharge reserve has its own, often shorter, window: it ends at the first
+slot that is cheaper than the current price by at least the minimum price difference
+(`min_price_difference` / `min_price_difference_rel`), because the battery can be recharged there.
+Only when no such slot exists does the reserve cover the whole horizon. That happens mostly in
+winter: little PV surplus, a small daily price spread, and a relative price difference that, on
+gross prices around 0.45-0.60 EUR/kWh, means 9-12 ct. The reserve then adds up every more
+expensive slot of the next one or two days and can exceed the battery capacity several times.
+
+With a day-ahead tariff a value of about 11-12 hours also smooths the daily swing: the day-ahead
+prices always cover at least that long, so the horizon is almost the same at every hour of the day.
+
+### Standby costs of holding the battery
+
+While batcontrol holds the battery (mode *avoid discharge*), the battery system still draws its
+standby power, typically 50-100 W. This is not part of the consumption forecast and the logic
+does not account for it. A long horizon holds the battery more often and longer - for example
+overnight for an expensive morning slot 30 hours ahead that is only a few cents more expensive.
+If the standby power is high, the standby costs eat up the price advantage.
+
+### Example: one year of real data
+
+A year simulation (Dec 2025 - Nov 2026) with the real `DefaultLogic`, 15-minute resolution and
+measured prices, consumption and PV as a perfect forecast. Setup: 10.24 kWh battery, about
+4.3 MWh consumption and 4.2 MWh PV per year, gross dynamic prices, `min_price_difference_rel: 0.2`,
+`always_allow_discharge_limit: 0.84`, `max_charging_from_grid_limit: 0.8`, peak shaving on, feed-in
+paid with 8 ct/kWh. Standby counted only while the battery is held with energy in it.
+
+Grid costs per year in EUR:
+
+| Standby | 8 h | 12 h | 16 h | 24 h | 48 h |
+|---------|-----|------|------|------|------|
+| 0 W | 393 | 389 | 384 | 381 | **379** |
+| 25 W | 401 | 399 | **396** | **396** | **396** |
+| 50 W | **408** | 409 | **408** | 410 | 413 |
+| 75 W | **416** | 420 | 420 | 425 | 430 |
+| 100 W | **423** | 430 | 432 | 439 | 447 |
+
+Hours per month in which the battery was held:
+
+| Month | 8 h | 12 h | 16 h | 24 h | 48 h |
+|-------|-----|------|------|------|------|
+| Jan | 160 | 214 | 252 | 409 | 545 |
+| Mar | 62 | 89 | 92 | 102 | 105 |
+| May-Aug | 0-2 | 0-2 | 0-2 | 0-8 | 0-8 |
+| Oct | 211 | 278 | 301 | 308 | 313 |
+| Nov | 215 | 292 | 307 | 357 | 361 |
+
+What the simulation shows:
+
+- **Summer (May-Aug):** the horizon makes no difference. The battery is filled by PV every day
+  and is hardly ever held. This includes cloudy days: the market prices around noon are low in
+  summer even when your own roof gets no sun, so the reserve window ends there, usually within
+  12-18 hours, and a longer horizon does not change the decision.
+- **Spring and autumn (Mar, Sep, Oct):** a long horizon is better, even with standby costs - the
+  price spread is large enough and the battery is not held much longer.
+- **Winter (Nov-Feb):** a long horizon holds the battery two to three times as long. Without
+  standby it gains 1-2 EUR per month, with 75 W standby it loses 3-8 EUR per month.
+- **Break-even is at about 50 W standby.** Below it the longest horizon wins, above it a short one
+  (8 hours). 16 hours is never far from the best value.
+- Peak shaving made no difference in this setup, because the PV surplus never exceeded the
+  feed-in limit.
+- The differences are small: 10-30 EUR per year.
+
+The simulation uses the measured values as forecast. Real forecasts get worse with distance, which
+favours a shorter horizon more than shown here. The result depends mostly on the standby power of
+your battery system; measure it before tuning this parameter.
 
 # Valid values
 
