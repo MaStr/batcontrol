@@ -48,11 +48,17 @@ export const MODE_SHORT = {
 /** The more important of two modes: the lower value. */
 const moreImportant = (a, b) => (Number(a) <= Number(b) ? a : b)
 
-/** Start of the local hour containing ts. */
+/**
+ * Start of the local hour containing ts.
+ *
+ * Computed from the instant, not with setMinutes(0): in the repeated hour at
+ * the end of DST, setMinutes re-resolves the ambiguous local time to its
+ * first occurrence, one hour too early. Subtracting the local minutes also
+ * works for zones with 30- or 45-minute offsets.
+ */
 export function hourStart(ts) {
   const d = new Date(ts)
-  d.setMinutes(0, 0, 0)
-  return d.getTime()
+  return ts - (d.getMinutes() * 60_000 + d.getSeconds() * 1000 + d.getMilliseconds())
 }
 
 /**
@@ -91,12 +97,21 @@ export function aggregate(modes, variant) {
  * UNCERTAIN_LOOKAHEAD_H.
  */
 export function hourBoxes(schedule, now, variant = 'marker') {
-  const bySlot = new Map((schedule?.slots ?? []).map((s) => [s.start, s]))
   const first = hourStart(now)
+  // Every quarter a slot covers gets the slot: a 15-minute slot fills one,
+  // a 60-minute slot all four. Bucketing by position, not by exact start,
+  // also tolerates slot starts that are not on the millisecond.
+  const grid = Array.from({ length: HOURS * 4 }, () => null)
+  for (const s of schedule?.slots ?? []) {
+    const startQ = Math.round((s.start - first) / QUARTER_MS)
+    const from = Math.max(0, startQ)
+    const to = Math.min(grid.length, Math.max(startQ + 1, Math.round((s.end - first) / QUARTER_MS)))
+    for (let i = from; i < to; i++) grid[i] = s
+  }
   const boxes = []
   for (let h = 0; h < HOURS; h++) {
     const start = first + h * HOUR_MS
-    const quarters = [0, 1, 2, 3].map((q) => bySlot.get(start + q * QUARTER_MS) ?? null)
+    const quarters = grid.slice(h * 4, h * 4 + 4)
     const planned = quarters.filter(Boolean)
     const last = planned[planned.length - 1]
     boxes.push({
@@ -116,8 +131,22 @@ export function hourBoxes(schedule, now, variant = 'marker') {
 }
 
 /**
- * SoC polyline over the boxes: one point at the start of the first planned
- * slot (its SoC before the slot) and one at the end of every slot.
+ * SoC before a slot. For the first slot of the plan the backend reports it
+ * (socStart); after a gap it is derived from the slot's energy, and without
+ * a capacity there is nothing to derive it from - the segment then starts
+ * at the slot's end.
+ */
+function socBefore(schedule, s, isFirst) {
+  if (isFirst && schedule.socStart != null) return schedule.socStart
+  if (schedule.capacity > 0 && s.batteryWh != null) {
+    return s.soc - (s.batteryWh * 100) / schedule.capacity
+  }
+  return null
+}
+
+/**
+ * SoC polyline over the boxes: one point at the start of each segment (the
+ * SoC before its first slot) and one at the end of every slot.
  * x in hours from the first box, y in percent. Breaks into segments at gaps.
  */
 export function socLine(schedule, now) {
@@ -127,16 +156,62 @@ export function socLine(schedule, now) {
   const segments = []
   let current = null
   let prevEnd = null
-  for (const s of slots) {
-    if (x(s.end) <= 0 || x(s.start) >= HOURS) continue
+  slots.forEach((s, i) => {
+    if (x(s.end) <= 0 || x(s.start) >= HOURS) return
     if (!current || s.start !== prevEnd) {
-      current = [{ x: x(s.start), y: s.soc - s.batteryWh * (100 / (schedule.capacity || 1)) }]
+      const y = socBefore(schedule, s, i === 0)
+      current = y == null ? [] : [{ x: x(s.start), y }]
       segments.push(current)
     }
     current.push({ x: x(s.end), y: s.soc })
     prevEnd = s.end
-  }
+  })
   return segments
+}
+
+/** Box index of a horizontal position, clamped to the 25 boxes. */
+export function boxAt(x, width) {
+  if (!(width > 0)) return 0
+  return Math.max(0, Math.min(HOURS - 1, Math.floor((x / width) * HOURS)))
+}
+
+/**
+ * Popover position: centred under box i, clamped to the chart. On a phone
+ * it is as wide as the chart, on a desktop at most maxWidth.
+ */
+export function popoverBox(i, chartWidth, maxWidth = 340) {
+  const width = Math.min(maxWidth, chartWidth)
+  const centre = ((i + 0.5) / HOURS) * chartWidth
+  return { left: Math.max(0, Math.min(centre - width / 2, chartWidth - width)), width }
+}
+
+const MODE_WORDS = {
+  '-1': 'grid charge',
+  '0': 'discharge blocked',
+  '8': 'charge limited',
+  '10': 'discharge',
+}
+
+/**
+ * Screen-reader label of a box: the hour, every mode with its number of
+ * quarters, and the states the colours carry (no plan, near the forecast
+ * end). Independent of the view, so it never names a mode that is not
+ * planned.
+ */
+export function boxLabel(box) {
+  const d = new Date(box.start)
+  const day = d.toLocaleDateString('en-GB', { weekday: 'short' })
+  const hour = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (box.empty) return `${day} ${hour}, no plan`
+  const counts = {}
+  for (const q of box.quarters) if (q) counts[q.mode] = (counts[q.mode] ?? 0) + 1
+  const parts = Object.keys(counts)
+    .sort((a, b) => Number(a) - Number(b))
+    .map((m) => `${MODE_WORDS[m] ?? `mode ${m}`} ${counts[m]}/4`)
+  const missing = box.quarters.filter((q) => !q).length
+  if (missing) parts.push(`no plan ${missing}/4`)
+  if (box.uncertain) parts.push('near the forecast end')
+  return `${day} ${hour}, ${parts.join(', ')}`
 }
 
 /** One line of detail for a quarter, by mode. Energies in Wh, powers in W. */

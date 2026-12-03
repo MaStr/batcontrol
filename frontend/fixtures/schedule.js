@@ -54,7 +54,7 @@ const LABELS = {
 }
 
 const DEFAULTS = {
-  // SoC in percent at the start of the current hour
+  // SoC in percent at the start of the current hour (the simulation start)
   soc: 45,
   capacity: 10000, // Wh at 100 % SoC
   minSoc: 10,
@@ -93,9 +93,11 @@ const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d
 
 export function generateSchedule(options = {}, now = Date.now()) {
   const o = { ...DEFAULTS, ...options }
-  const hourStart = new Date(now)
-  hourStart.setMinutes(0, 0, 0)
-  const start = hourStart.getTime()
+  // Start of the local hour, from the instant: setMinutes(0) would resolve
+  // the repeated hour at the end of DST to its first occurrence.
+  const local = new Date(now)
+  const start = now - (local.getMinutes() * 60_000 + local.getSeconds() * 1000
+    + local.getMilliseconds())
   const horizonEnd = start + o.horizonHours * HOUR_MS
   const planEnd = Math.min(horizonEnd, start + 25 * HOUR_MS)
   const currentSlotStart = Math.floor(now / QUARTER_MS) * QUARTER_MS
@@ -103,6 +105,7 @@ export function generateSchedule(options = {}, now = Date.now()) {
   const maxWh = (o.capacity * o.maxSoc) / 100
 
   let stored = (o.capacity * o.soc) / 100
+  let socStart = null
   const slots = []
   for (let t = start; t < planEnd; t += QUARTER_MS) {
     const date = new Date(t)
@@ -126,6 +129,7 @@ export function generateSchedule(options = {}, now = Date.now()) {
 
     // Startup mid-hour: quarters before the current one were never planned.
     if (o.startup && t < currentSlotStart) continue
+    if (socStart == null) socStart = round((before / o.capacity) * 100)
 
     slots.push({
       slot: Math.round((t - currentSlotStart) / QUARTER_MS),
@@ -152,7 +156,8 @@ export function generateSchedule(options = {}, now = Date.now()) {
       computed_at: o.startup ? now : currentSlotStart,
       interval_minutes: 15,
       horizon_end: horizonEnd,
-      soc_start_percent: o.soc,
+      // SoC at the start of slots[0], the first point of the SoC line
+      soc_start_percent: socStart,
       gross_capacity: o.capacity,
       min_soc: o.minSoc,
       max_soc: o.maxSoc,

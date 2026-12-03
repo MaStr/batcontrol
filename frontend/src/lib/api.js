@@ -139,14 +139,17 @@ function priceStats(status) {
 
 /**
  * The 24 h schedule preview (F-01, prototype). Null until the endpoint
- * exists or the first simulation has run.
+ * exists, before the first simulation, or when the payload has no slots.
  */
 function scheduleView(schedule) {
-  if (!schedule) return null
+  // A payload without slots is "no plan", not an error: a throw here would
+  // reject normalize() and mark every tile stale, not just this one.
+  if (!schedule || !Array.isArray(schedule.slots)) return null
   return {
-    computedAt: schedule.computed_at,
+    computedAt: schedule.computed_at ?? null,
     intervalMinutes: schedule.interval_minutes,
-    horizonEnd: schedule.horizon_end,
+    horizonEnd: schedule.horizon_end ?? null,
+    socStart: schedule.soc_start_percent ?? null,
     capacity: schedule.gross_capacity,
     minSoc: schedule.min_soc,
     maxSoc: schedule.max_soc,

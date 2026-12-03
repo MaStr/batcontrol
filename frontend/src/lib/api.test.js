@@ -264,6 +264,40 @@ function stubApi(answers) {
 
 const envelope = (error, detail = error) => ({ ok: false, timestamp: 0, error, detail })
 
+describe('schedule', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['no slots', {}],
+    ['slots null', { slots: null }],
+    ['slots not a list', { slots: 'pending' }],
+  ])('a payload with %s is "no plan" and leaves the other tiles alone', (_, schedule) => {
+    const v = normalize({
+      status: defaultFixture.status.data,
+      battery: defaultFixture.battery.data,
+      current: defaultFixture.current.data,
+      schedule,
+    })
+    expect(v.schedule).toBeNull()
+    expect(v.soc).toBe(65)
+  })
+
+  it('today\'s backend answers not_found: no schedule, the rest renders', async () => {
+    stubApi({ 'forecast/schedule': [404, envelope('not_found', 'No such route.')] })
+    const v = await fetchAll()
+    expect(v.schedule).toBeNull()
+    expect(v.soc).toBe(65)
+  })
+
+  it('maps the start SoC and the horizon', async () => {
+    stubApi({})
+    const v = await fetchAll()
+    expect(v.schedule.slots.length).toBeGreaterThan(0)
+    expect(v.schedule.socStart).toBeTypeOf('number')
+    expect(v.schedule.horizonEnd).toBeTypeOf('number')
+  })
+})
+
 describe('error responses', () => {
   afterEach(() => vi.unstubAllGlobals())
 

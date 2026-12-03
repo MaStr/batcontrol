@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { clock, pct } from '../lib/format.js'
 import { MODES } from '../lib/api.js'
 import {
@@ -8,16 +8,26 @@ import {
   MODE_SHORT,
   UNCERTAIN_LOOKAHEAD_H,
   VARIANTS,
+  boxAt,
+  boxLabel,
   defaultVariant,
   hourBoxes,
+  hourStart,
+  popoverBox,
   quarterDetail,
   socLine,
 } from '../lib/schedule.js'
 
+// Mounted only with a schedule (App.vue hides the tile without one).
 const props = defineProps({
-  sch: { type: Object, default: null },
+  sch: { type: Object, required: true },
   now: { type: Number, required: true },
 })
+
+const HOUR_MS = 3_600_000
+// Dev server only: ?variant= and ?open=<n> preselect a view and pin box n,
+// so screenshots of every state can be taken without clicking.
+const devParams = import.meta.env.DEV ? new URLSearchParams(location.search) : null
 
 // marker on phones, quarters on desktops (same breakpoint as the layout in
 // App.vue). The view follows the window: crossing the breakpoint switches
@@ -38,7 +48,7 @@ function variantFor(wide) {
   return defaultVariant(wide)
 }
 function initialVariant() {
-  const fromUrl = new URLSearchParams(location.search).get('variant')
+  const fromUrl = devParams?.get('variant')
   return VARIANTS.includes(fromUrl) ? fromUrl : variantFor(isWide())
 }
 const variant = ref(initialVariant())
@@ -56,74 +66,104 @@ function onWidthChange(e) {
 
 const boxes = computed(() => hourBoxes(props.sch, props.now, variant.value))
 const segments = computed(() => socLine(props.sch, props.now))
-const nowX = computed(() => {
-  const first = boxes.value[0]?.start ?? props.now
-  return ((props.now - first) / 3_600_000 / HOURS) * 100
-})
-/** Forecast end inside the 25 hours, in percent of the chart; null beyond. */
+const first = computed(() => boxes.value[0].start)
+const nowX = computed(() => ((props.now - first.value) / HOUR_MS / HOURS) * 100)
+/** Forecast end inside the 25 hours, in percent of the chart; null outside. */
 const horizonX = computed(() => {
-  const first = boxes.value[0]?.start
-  if (!props.sch?.horizonEnd || first == null) return null
-  const x = ((props.sch.horizonEnd - first) / 3_600_000 / HOURS) * 100
-  return x < 100 ? x : null
+  if (props.sch.horizonEnd == null) return null
+  const x = ((props.sch.horizonEnd - first.value) / HOUR_MS / HOURS) * 100
+  return x > 0 && x < 100 ? x : null
 })
-const lastSlot = computed(() => props.sch?.slots?.at(-1) ?? null)
+const lastSlot = computed(() => props.sch.slots.at(-1) ?? null)
 const horizonH = computed(() =>
-  props.sch ? Math.max(0, (props.sch.horizonEnd - props.now) / 3_600_000) : 0,
+  props.sch.horizonEnd == null ? null : Math.max(0, (props.sch.horizonEnd - props.now) / HOUR_MS),
 )
 
-// Popover: a tap/click pins it, hovering previews it on devices with a mouse.
-// ?open=<n> pins box n on load (prototype, for screenshots).
-const openParam = Number.parseInt(new URLSearchParams(location.search).get('open'), 10)
-const pinned = ref(Number.isInteger(openParam) ? openParam : null)
+// Popover. Keyed by the start of the hour, not by the box position: the
+// boxes shift by one every full hour, a position would then show the next
+// hour. A tap/click pins it, a mouse hovering previews it.
+const devOpen = Number.parseInt(devParams?.get('open') ?? '', 10)
+const pinned = ref(Number.isInteger(devOpen) ? hourStart(props.now) + devOpen * HOUR_MS : null)
 const hovered = ref(null)
-const openIndex = computed(() => pinned.value ?? hovered.value)
-const openBox = computed(() => (openIndex.value == null ? null : boxes.value[openIndex.value]))
-const canHover = typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches
-
-function toggle(i) {
-  pinned.value = pinned.value === i ? null : i
-}
-function onHover(i) {
-  if (canHover) hovered.value = i
-}
-
-/**
- * Centre the popover under its box, clamped to the chart: on a phone it is
- * as wide as the chart, on a desktop it follows the box.
- */
-const POP_MAX_W = 340
-const popStyle = computed(() => {
-  const i = openIndex.value
-  const width = chartWidth.value
-  if (i == null || !width) return {}
-  const w = Math.min(POP_MAX_W, width)
-  const centre = ((i + 0.5) / HOURS) * width
-  const left = Math.max(0, Math.min(centre - w / 2, width - w))
-  return { left: `${left}px`, width: `${w}px` }
+const openKey = computed(() => pinned.value ?? hovered.value)
+const openIndex = computed(() => boxes.value.findIndex((b) => b.start === openKey.value))
+const openBox = computed(() => (openIndex.value < 0 ? null : boxes.value[openIndex.value]))
+// An hour that has left the window does not come back: drop the pin.
+watch(openIndex, (i) => {
+  if (i < 0 && pinned.value != null) pinned.value = null
 })
 
+function close() {
+  pinned.value = null
+  hovered.value = null
+}
+
+const popId = useId()
 const chart = ref(null)
+const boxesEl = ref(null)
 const chartWidth = ref(0)
+
+/** Start of the hour under a pointer: the whole column counts, not just the box. */
+function startAt(e) {
+  const rect = boxesEl.value.getBoundingClientRect()
+  return boxes.value[boxAt(e.clientX - rect.left, rect.width)].start
+}
+const inPopover = (e) => !!e.target.closest?.('.pop')
+
+// Touch: a tap pins the hour, dragging a finger scrubs across the hours.
+// The click that follows a touch must not toggle the pin off again.
+let scrubbing = false
+let touchClick = false
+function onPointerDown(e) {
+  if (e.pointerType === 'mouse') touchClick = false
+  if (e.pointerType === 'mouse' || inPopover(e)) return
+  scrubbing = true
+  touchClick = true
+  hovered.value = null
+  pinned.value = startAt(e)
+}
+function onPointerMove(e) {
+  if (inPopover(e)) return
+  if (e.pointerType === 'mouse') hovered.value = startAt(e)
+  else if (scrubbing) pinned.value = startAt(e)
+}
+function onPointerUp() {
+  scrubbing = false
+}
+function onPointerLeave(e) {
+  if (e.pointerType === 'mouse') hovered.value = null
+}
+// Mouse and keyboard (Enter/Space on a box): toggle the pin.
+function onClick(e) {
+  if (inPopover(e)) return
+  if (touchClick) {
+    touchClick = false
+    return
+  }
+  const box = e.target.closest?.('.box')
+  const start = box ? Number(box.dataset.start) : startAt(e)
+  pinned.value = pinned.value === start ? null : start
+}
+
+const popStyle = computed(() => {
+  if (openIndex.value < 0 || !chartWidth.value) return {}
+  const { left, width } = popoverBox(openIndex.value, chartWidth.value)
+  return { left: `${left}px`, width: `${width}px` }
+})
+
 let resizeObserver
 function onDocClick(e) {
-  if (pinned.value != null && chart.value && !chart.value.contains(e.target)) pinned.value = null
+  if (chart.value && !chart.value.contains(e.target)) close()
 }
 function onKey(e) {
-  if (e.key === 'Escape') pinned.value = null
+  if (e.key === 'Escape') close()
 }
 onMounted(() => {
+  chartWidth.value = chart.value.clientWidth
   if (typeof ResizeObserver === 'function') {
     resizeObserver = new ResizeObserver(([entry]) => (chartWidth.value = entry.contentRect.width))
+    resizeObserver.observe(chart.value)
   }
-  // The chart only exists once a schedule is there; observe it when it appears.
-  watch(chart, (el, old) => {
-    if (old) resizeObserver?.unobserve(old)
-    if (el) {
-      chartWidth.value = el.clientWidth
-      resizeObserver?.observe(el)
-    }
-  }, { immediate: true })
   wideQuery?.addEventListener('change', onWidthChange)
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onKey)
@@ -136,11 +176,8 @@ onUnmounted(() => {
 })
 
 const hh = (ts) => String(new Date(ts).getHours()).padStart(2, '0')
-const label = (box) => {
-  const h = new Date(box.start).getHours()
-  return h % 3 === 0 ? hh(box.start) : ''
-}
-const isPast = (q) => q && q.end <= props.now
+const label = (box) => (new Date(box.start).getHours() % 3 === 0 ? hh(box.start) : '')
+const isPast = (q) => !!q && q.end <= props.now
 const pointsOf = (seg) => seg.map((p) => `${p.x},${100 - p.y}`).join(' ')
 </script>
 
@@ -156,106 +193,124 @@ const pointsOf = (seg) => seg.map((p) => `${p.x},${100 - p.y}`).join(' ')
         class="toggle"
         :class="{ active: variant === v }"
         type="button"
+        :aria-pressed="variant === v"
         @click="pick(v)"
       >&gt;{{ v.toUpperCase() }}&lt;</button>
     </div>
 
-    <p v-if="!sch" class="dim waiting">no schedule yet</p>
+    <p v-if="sch.override" class="note">
+      ! preview ignores the active override
+      ({{ sch.override.source }}: {{ MODES[String(sch.override.mode)] ?? sch.override.mode }})
+    </p>
 
-    <template v-else>
-      <p v-if="sch.override" class="note">
-        ! preview ignores the active override
-        ({{ sch.override.source }}: {{ MODES[String(sch.override.mode)] ?? sch.override.mode }})
-      </p>
+    <div
+      ref="chart"
+      class="chart"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerUp"
+      @pointerleave="onPointerLeave"
+      @click="onClick"
+    >
+      <svg class="soc-line" viewBox="0 0 25 100" preserveAspectRatio="none" aria-hidden="true">
+        <line v-if="sch.maxSoc != null" class="limit" x1="0" x2="25" :y1="100 - sch.maxSoc" :y2="100 - sch.maxSoc" />
+        <line v-if="sch.minSoc != null" class="limit" x1="0" x2="25" :y1="100 - sch.minSoc" :y2="100 - sch.minSoc" />
+        <polyline v-for="(seg, i) in segments" :key="i" :points="pointsOf(seg)" />
+      </svg>
 
-      <div ref="chart" class="chart" @mouseleave="hovered = null">
-        <svg class="soc-line" viewBox="0 0 25 100" preserveAspectRatio="none" aria-hidden="true">
-          <line v-if="sch.maxSoc != null" class="limit" x1="0" x2="25" :y1="100 - sch.maxSoc" :y2="100 - sch.maxSoc" />
-          <line v-if="sch.minSoc != null" class="limit" x1="0" x2="25" :y1="100 - sch.minSoc" :y2="100 - sch.minSoc" />
-          <polyline v-for="(seg, i) in segments" :key="i" :points="pointsOf(seg)" />
-        </svg>
-
-        <div class="boxes" :class="`v-${variant}`">
-          <button
-            v-for="(b, i) in boxes"
-            :key="b.start"
-            type="button"
-            class="box"
-            :class="[
-              variant === 'quarters' ? null : MODE_CLASS[b.mode],
-              { mixed: b.mixed && variant !== 'quarters', empty: b.empty, uncertain: b.uncertain, open: openIndex === i },
-            ]"
-            :aria-label="`${hh(b.start)}:00 ${b.mode ? MODES[b.mode] : 'no plan'}`"
-            @click.stop="toggle(i)"
-            @mouseenter="onHover(i)"
-          >
-            <template v-if="variant === 'quarters'">
-              <span
-                v-for="(q, qi) in b.quarters"
-                :key="qi"
-                class="quarter"
-                :class="q ? MODE_CLASS[q.mode] : 'none'"
-              />
-            </template>
-            <span v-if="b.marker" class="marker" :class="MODE_CLASS[b.marker]" />
-          </button>
-        </div>
-
-        <div class="now-line" :style="{ left: `${nowX}%` }" aria-hidden="true" />
-        <div
-          v-if="horizonX != null"
-          class="end-line"
-          :class="{ flip: horizonX > 75 }"
-          :style="{ left: `${horizonX}%` }"
+      <div ref="boxesEl" class="boxes" :class="`v-${variant}`">
+        <button
+          v-for="b in boxes"
+          :key="b.start"
+          type="button"
+          class="box"
+          :data-start="b.start"
+          :class="[
+            variant === 'quarters' ? null : MODE_CLASS[b.mode],
+            { mixed: b.mixed && variant !== 'quarters', empty: b.empty, uncertain: b.uncertain, open: openKey === b.start },
+          ]"
+          :aria-label="boxLabel(b)"
+          :aria-expanded="openKey === b.start"
+          :aria-controls="popId"
         >
-          <span>plan until {{ clock(sch.horizonEnd) }}</span>
-        </div>
-
-        <div class="axis dim" aria-hidden="true">
-          <span v-for="b in boxes" :key="b.start" :class="{ minor: new Date(b.start).getHours() % 6 !== 0 }">{{ label(b) }}</span>
-        </div>
-
-        <div v-if="openBox" class="pop" :style="popStyle" @click.stop>
-          <div class="pop-head">
-            <span>{{ hh(openBox.start) }}:00–{{ hh(openBox.end) }}:00</span>
-            <span v-if="openBox.mode" :class="MODE_CLASS[openBox.mode]" class="tag">{{ MODE_SHORT[openBox.mode] }}</span>
-            <span v-if="openBox.mixed" class="dim">mixed</span>
-          </div>
-          <div v-for="(q, qi) in openBox.quarters" :key="qi" class="q-row" :class="{ past: isPast(q) }">
-            <span class="dim">{{ hh(openBox.start) }}:{{ String(qi * 15).padStart(2, '0') }}</span>
-            <span class="chip" :class="q ? MODE_CLASS[q.mode] : 'none'" />
-            <span>{{ q ? MODE_SHORT[q.mode] : '—' }}</span>
-            <span class="detail">{{ quarterDetail(q) }}</span>
-            <span class="soc">{{ q ? pct(q.soc, 0) : '' }}</span>
-          </div>
-          <p v-if="openBox.uncertain" class="dim pop-note">
-            lookahead {{ openBox.quarters.filter(Boolean).at(-1).lookaheadH.toFixed(1) }} h
-            &lt; {{ UNCERTAIN_LOOKAHEAD_H }} h - near the end of the forecast
-          </p>
-          <p v-if="openBox.quarters.some(isPast)" class="dim pop-note">past quarters: as planned</p>
-        </div>
+          <template v-if="variant === 'quarters'">
+            <span
+              v-for="(q, qi) in b.quarters"
+              :key="qi"
+              class="quarter"
+              :class="q ? MODE_CLASS[q.mode] : 'none'"
+            />
+          </template>
+          <span v-if="b.marker" class="marker" :class="MODE_CLASS[b.marker]" />
+        </button>
       </div>
 
-      <ul class="legend dim">
-        <li><span class="chip m-charge" /> grid charge</li>
-        <li><span class="chip m-avoid" /> discharge blocked</li>
-        <li><span class="chip m-limit" /> charge limited</li>
-        <li><span class="chip m-allow" /> discharge</li>
-        <li v-if="variant !== 'quarters'"><span class="chip m-allow mixed" /> mixed hour</li>
-        <li><span class="chip m-allow uncertain" /> lookahead &lt; {{ UNCERTAIN_LOOKAHEAD_H }} h</li>
-        <li><span class="chip empty" /> no plan</li>
-        <li><span class="line-chip" /> SoC</li>
-      </ul>
+      <div class="now-line" :style="{ left: `${nowX}%` }" aria-hidden="true" />
+      <div
+        v-if="horizonX != null"
+        class="end-line"
+        :class="{ flip: horizonX > 75 }"
+        :style="{ left: `${horizonX}%` }"
+      >
+        <span>plan until {{ clock(sch.horizonEnd) }}</span>
+      </div>
 
-      <dl class="kv summary">
-        <dt>COMPUTED</dt>
-        <dd>{{ clock(sch.computedAt) }}</dd>
-        <dt>PLAN UNTIL</dt>
-        <dd>{{ clock(sch.horizonEnd) }} <span class="dim">(+{{ horizonH.toFixed(1) }} h)</span></dd>
-        <dt>SOC AT END OF PLAN</dt>
-        <dd>{{ lastSlot ? pct(lastSlot.soc, 0) : '—' }} <span v-if="lastSlot" class="dim">@ {{ clock(lastSlot.end) }}</span></dd>
-      </dl>
-    </template>
+      <div class="axis dim" aria-hidden="true">
+        <span v-for="b in boxes" :key="b.start" :class="{ minor: new Date(b.start).getHours() % 6 !== 0 }">{{ label(b) }}</span>
+      </div>
+
+      <div
+        v-if="openBox"
+        :id="popId"
+        class="pop"
+        role="region"
+        aria-live="polite"
+        :aria-label="`schedule ${hh(openBox.start)}:00`"
+        :style="popStyle"
+      >
+        <div class="pop-head">
+          <span>{{ hh(openBox.start) }}:00–{{ hh(openBox.end) }}:00</span>
+          <span v-if="openBox.mode" :class="MODE_CLASS[openBox.mode]" class="tag">{{ MODE_SHORT[openBox.mode] }}</span>
+          <span v-if="openBox.mixed" class="dim">mixed</span>
+        </div>
+        <div v-for="(q, qi) in openBox.quarters" :key="qi" class="q-row" :class="{ past: isPast(q) }">
+          <span class="dim">{{ hh(openBox.start) }}:{{ String(qi * 15).padStart(2, '0') }}</span>
+          <span class="chip" :class="q ? MODE_CLASS[q.mode] : 'none'" />
+          <span>{{ q ? MODE_SHORT[q.mode] : '—' }}</span>
+          <span class="detail">{{ quarterDetail(q) }}</span>
+          <span class="soc">{{ q ? pct(q.soc, 0) : '' }}</span>
+        </div>
+        <p v-if="openBox.uncertain" class="dim pop-note">
+          lookahead {{ openBox.quarters.filter(Boolean).at(-1).lookaheadH.toFixed(1) }} h
+          &lt; {{ UNCERTAIN_LOOKAHEAD_H }} h - near the end of the forecast
+        </p>
+        <p v-if="openBox.quarters.some(isPast)" class="dim pop-note">past quarters: as planned</p>
+      </div>
+    </div>
+
+    <ul class="legend dim">
+      <li><span class="chip m-charge" /> grid charge</li>
+      <li><span class="chip m-avoid" /> discharge blocked</li>
+      <li><span class="chip m-limit" /> charge limited</li>
+      <li><span class="chip m-allow" /> discharge</li>
+      <li v-if="variant !== 'quarters'"><span class="chip m-allow mixed" /> mixed hour</li>
+      <li><span class="chip m-allow uncertain" /> lookahead &lt; {{ UNCERTAIN_LOOKAHEAD_H }} h</li>
+      <li><span class="chip empty" /> no plan</li>
+      <li><span class="line-chip" /> SoC</li>
+    </ul>
+
+    <dl class="kv summary">
+      <dt>COMPUTED</dt>
+      <dd>{{ clock(sch.computedAt) }}</dd>
+      <dt>PLAN UNTIL</dt>
+      <dd>
+        {{ clock(sch.horizonEnd) }}
+        <span v-if="horizonH != null" class="dim">(+{{ horizonH.toFixed(1) }} h)</span>
+      </dd>
+      <dt>SOC AT END OF PLAN</dt>
+      <dd>{{ lastSlot ? pct(lastSlot.soc, 0) : '—' }} <span v-if="lastSlot" class="dim">@ {{ clock(lastSlot.end) }}</span></dd>
+    </dl>
   </section>
 </template>
 
@@ -275,12 +330,16 @@ const pointsOf = (seg) => seg.map((p) => `${p.x},${100 - p.y}`).join(' ')
   margin-bottom: 10px;
 }
 .variants .toggle { font-size: 11px; }
-.waiting { margin: 10px 0 0; font-size: 12px; }
 .note { color: var(--amber); text-shadow: none; font-size: 12px; margin: 0 0 8px; }
 
 .chart {
   position: relative;
   text-shadow: none;
+  /* the whole column of an hour is the touch target; horizontal drags
+     scrub across the hours, vertical ones still scroll the page */
+  touch-action: pan-y;
+  cursor: pointer;
+  user-select: none;
 }
 
 .soc-line {
@@ -331,7 +390,9 @@ const pointsOf = (seg) => seg.map((p) => `${p.x},${100 - p.y}`).join(' ')
 }
 .box.uncertain { opacity: 0.4; }
 
-/* quarters variant: four stripes per box */
+/* quarters variant: four stripes per box, nothing painted behind them */
+.v-quarters .box,
+.v-quarters .box.empty { background: none; border-color: transparent; }
 .quarter { flex: 1; background: var(--c); }
 .quarter.none { background: none; border: 1px dashed var(--fg-faint); }
 
@@ -387,6 +448,8 @@ const pointsOf = (seg) => seg.map((p) => `${p.x},${100 - p.y}`).join(' ')
 
 .pop {
   position: absolute;
+  cursor: auto;
+  user-select: text;
   top: calc(50px + 4px + 26px + 6px);
   z-index: 5;
   padding: 8px 10px;
