@@ -667,10 +667,13 @@ class Batcontrol:
             'market-price-hard-refresh',
             tz='UTC'
         )
-        # Schedule preview: checked every minute, computed on every new
-        # quarter hour and as soon as the first cycle has published inputs.
-        self.scheduler.schedule_every(
-            1, 'minutes', self.refresh_schedule_plan, 'schedule-plan')
+        # Schedule preview: on every quarter hour, plus once as soon as the
+        # first cycle has published its inputs.
+        for minute in (':00', ':15', ':30', ':45'):
+            self.scheduler.schedule_hourly_at(
+                minute, self.refresh_schedule_plan, f'schedule-plan{minute}')
+        self.scheduler.schedule_until_done(
+            10, self._first_schedule_plan, 'schedule-plan-startup')
         # Run initial data fetch
         try:
             self.fc_solar.refresh_data()
@@ -1368,13 +1371,21 @@ class Batcontrol:
             overrides=tuple(overrides),
         )
 
+    def _first_schedule_plan(self) -> bool:
+        """ The first plan after startup, without waiting for the next
+            quarter hour. True once a plan exists (the scheduler then drops
+            the job). """
+        if self.schedule_plan is None:
+            self.refresh_schedule_plan()
+        return self.schedule_plan is not None
+
     def refresh_schedule_plan(self, now: Optional[float] = None,
                               force: bool = False) -> None:
         """ Recompute the schedule preview on a new quarter hour.
 
-            Runs on the scheduler thread, every minute; computes when a new
-            quarter hour has begun since the last plan, and as soon as the
-            first inputs exist. Never takes the control lock and never reads
+            Runs on the scheduler thread at :00/:15/:30/:45 and once after
+            startup (_first_schedule_plan). Computes when no plan exists for
+            the current quarter hour yet, so the two never compute twice. Never takes the control lock and never reads
             the inverter: everything comes from the frozen ScheduleInputs.
             A failure is logged and leaves the last plan in place, and so
             does a run without anything to plan with - the preview must
@@ -1400,6 +1411,10 @@ class Batcontrol:
             return
         self.schedule_plan = plan
         self._schedule_quarter = quarter
+        logger.debug('Schedule preview computed: %d slots, plan until %s',
+                     len(plan.slots),
+                     datetime.datetime.fromtimestamp(
+                         plan.slots[-1].end, self.timezone).strftime('%H:%M'))
 
     def __store_calculation_result(self, calc_output) -> None:
         """ Keep the logic's per-cycle results and publish them. """

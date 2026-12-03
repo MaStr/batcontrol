@@ -378,3 +378,22 @@ def test_nothing_to_plan_keeps_the_last_plan(core, mocker):
     mocker.patch('batcontrol.core.simulate_schedule', return_value=None)
     bc.refresh_schedule_plan(force=True)
     assert bc.schedule_plan is plan
+
+
+def test_scheduler_runs_the_preview_on_the_quarter_hours(core):
+    """Four hourly jobs at :00/:15/:30/:45 plus one startup job - not a
+    job every minute (log noise)."""
+    from batcontrol import scheduler as scheduler_module  # pylint: disable=import-outside-toplevel
+    jobs = [job for job in scheduler_module.get_jobs()
+            if job.job_func.__name__.startswith('schedule-plan')]
+    hourly = sorted(job.at_time.minute for job in jobs if job.unit == 'hours')
+    assert hourly == [0, 15, 30, 45]
+    assert [job.unit for job in jobs if job.unit != 'hours'] == ['seconds']
+
+
+def test_startup_job_computes_the_first_plan_and_then_stops(core):
+    bc, _backend = core
+    assert bc._first_schedule_plan() is False   # no cycle yet  # pylint: disable=protected-access
+    bc.run()
+    assert bc._first_schedule_plan() is True    # pylint: disable=protected-access
+    assert bc.schedule_plan is not None

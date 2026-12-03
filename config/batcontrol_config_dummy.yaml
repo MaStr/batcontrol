@@ -7,7 +7,7 @@ timezone: Europe/Berlin # required, e.g. Europe/Berlin
 time_resolution_minutes: 60 # forecast resolution: 15 or 60. Default: 60
 loglevel: debug # debug | info | warning | error
 logfile_enabled: true
-log_everything: false # true also logs fronius.auth and urllib3.connectionpool debug output
+log_everything: false # true also logs chatty libraries (fronius.auth, urllib3, websockets, mcp, sse_starlette). Default: false
 max_logfile_size: 200 # kB
 logfile_path: logs/batcontrol.log
 
