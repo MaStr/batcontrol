@@ -110,7 +110,8 @@ const stale = computed(() => !!error.value || status.value?.online === false)
     <DecisionPanel class="a-decision" :s="status" :now="now" />
     <SocGrid class="a-soc" :s="status" />
     <PricePanel class="a-price" :p="status.price" />
-    <SchedulePanel class="a-schedule" :sch="status.schedule" :now="now" />
+    <!-- Hidden until the backend serves /forecast/schedule (F-01 step 2). -->
+    <SchedulePanel v-if="status.schedule" class="a-schedule" :sch="status.schedule" :now="now" />
   </main>
   <p v-else-if="!error && !needsToken" class="loading">LOADING<span class="blink">_</span></p>
 </template>
