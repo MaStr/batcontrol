@@ -427,7 +427,7 @@
       }
     }
   },
-  "forecast/schedule": {
+  "schedule": {
     "$generate": "schedule",
     "options": {
       "soc": 63

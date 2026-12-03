@@ -283,17 +283,19 @@ describe('schedule', () => {
   })
 
   it('today\'s backend answers not_found: no schedule, the rest renders', async () => {
-    stubApi({ 'forecast/schedule': [404, envelope('not_found', 'No such route.')] })
+    stubApi({ schedule: [404, envelope('not_found', 'No such route.')] })
     const v = await fetchAll()
     expect(v.schedule).toBeNull()
     expect(v.soc).toBe(65)
   })
 
-  it('maps the start SoC and the horizon', async () => {
+  it('maps the GET /schedule fields', async () => {
     stubApi({})
     const v = await fetchAll()
     expect(v.schedule.slots.length).toBeGreaterThan(0)
-    expect(v.schedule.socStart).toBeTypeOf('number')
+    expect(v.schedule.slots[0].socStart).toBeTypeOf('number')
+    expect(v.schedule.capacity).toBe(10000)
+    expect(v.schedule.overrides).toEqual([])
     expect(v.schedule.horizonEnd).toBeTypeOf('number')
   })
 })

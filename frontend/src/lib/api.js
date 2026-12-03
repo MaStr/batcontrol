@@ -138,8 +138,9 @@ function priceStats(status) {
 }
 
 /**
- * The 24 h schedule preview (F-01, prototype). Null until the endpoint
- * exists, before the first simulation, or when the payload has no slots.
+ * The 24 h schedule preview (GET /schedule, F-01). Null before the first
+ * plan, against a batcontrol without the endpoint, or for a payload without
+ * slots.
  */
 function scheduleView(schedule) {
   // A payload without slots is "no plan", not an error: a throw here would
@@ -149,21 +150,21 @@ function scheduleView(schedule) {
     computedAt: schedule.computed_at ?? null,
     intervalMinutes: schedule.interval_minutes,
     horizonEnd: schedule.horizon_end ?? null,
-    socStart: schedule.soc_start_percent ?? null,
-    capacity: schedule.gross_capacity,
-    minSoc: schedule.min_soc,
-    maxSoc: schedule.max_soc,
-    override: schedule.override ?? null,
+    capacity: schedule.gross_capacity_wh ?? null,
+    minSoc: schedule.min_soc ?? null,
+    maxSoc: schedule.max_soc ?? null,
+    overrides: Array.isArray(schedule.overrides) ? schedule.overrides : [],
     slots: schedule.slots.map((s) => ({
       start: s.time_start,
       end: s.time_end,
       mode: String(s.mode),
       modeLabel: s.mode_label || MODES[String(s.mode)] || `MODE ${s.mode}`,
+      socStart: s.soc_start_percent ?? null,
       soc: s.soc_percent,
-      batteryWh: s.battery_energy,
-      gridWh: s.grid_charge_energy,
-      productionWh: s.production,
-      consumptionWh: s.consumption,
+      batteryWh: s.battery_energy_wh,
+      gridWh: s.grid_charge_energy_wh,
+      productionWh: s.production_wh,
+      consumptionWh: s.consumption_wh,
       chargeRateW: s.charge_rate_w,
       chargeLimitW: s.charge_limit_w,
       lookaheadH: s.lookahead_hours,
@@ -280,7 +281,7 @@ export async function fetchAll() {
     getOptional('forecast/price'),
     getOptional('price/status'),
     getOptional('decision'),
-    getOptional('forecast/schedule'),
+    getOptional('schedule'),
   ])
   return normalize({
     status, battery, current, price, priceStatus, decision, version, schedule,

@@ -88,6 +88,7 @@ list, and `get_status` from an unknown server is a worse prompt than `batcontrol
 | `batcontrol_get_net_consumption_forecast` | Consumption minus production; negative = surplus | yes |
 | `batcontrol_get_solar` | Solar surplus indicators derived from the forecast | - |
 | `batcontrol_get_peak_shaving` | Whether peak shaving ran, evcc suspension, resulting PV limit | - |
+| `batcontrol_get_schedule` | Expected mode and simulated SoC per slot for the next 24 h | - |
 | `batcontrol_list_inverters` | The inverters by id | - |
 | `batcontrol_get_inverter` | The values of one inverter | - |
 | `batcontrol_get_decision` | Why the current mode was chosen, with the decisive rule | - |

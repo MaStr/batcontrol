@@ -136,7 +136,7 @@ describe('SchedulePanel states', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('an empty schedule renders without NaN', () => {
-    const empty = { ...sch, slots: [], horizonEnd: null, computedAt: null, socStart: null }
+    const empty = { ...sch, slots: [], horizonEnd: null, computedAt: null }
     const w = mount(SchedulePanel, { props: { sch: empty, now } })
     expect(w.text()).not.toContain('NaN')
     expect(w.findAll('.box.empty')).toHaveLength(25)
@@ -152,11 +152,12 @@ describe('SchedulePanel states', () => {
     expect(w.findAll('.box.uncertain').length).toBeGreaterThan(0)
   })
 
-  it('shows an active override as a note', () => {
+  it('names the interventions the preview ignores', () => {
     const w = mount(SchedulePanel, {
-      props: { sch: { ...sch, override: { source: 'api', mode: 10 } }, now },
+      props: { sch: { ...sch, overrides: ['api_mode', 'grid_charge_lock'] }, now },
     })
-    expect(w.find('.note').text()).toContain('api: ALLOW DISCHARGE')
+    expect(w.find('.note').text()).toContain('API mode, grid charge lock')
+    expect(mount(SchedulePanel, { props: { sch, now } }).find('.note').exists()).toBe(false)
   })
 
   it('works when localStorage throws', async () => {

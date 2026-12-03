@@ -17,7 +17,7 @@ from fastapi import APIRouter, Path, Query, Request
 from .models import (
     Battery, Configuration, Current, Decision, DecisionHistory,
     Envelope, ErrorEnvelope, ForecastBundle, ForecastSeries, Health, Inverter, InverterList,
-    PeakShavingStatus, PriceStatus, SolarMetrics, Status, Version,
+    PeakShavingStatus, PriceStatus, Schedule, SolarMetrics, Status, Version,
 )
 from .service import HISTORY_MAX, WINDOW_MAX, BatcontrolService
 
@@ -254,6 +254,25 @@ def get_solar(request: Request) -> Dict[str, Any]:
 def get_peak_shaving(request: Request) -> Dict[str, Any]:
     """ What peak shaving decided in the last cycle. """
     return envelope(service(request).peak_shaving())
+
+
+@router.get(
+    '/schedule',
+    responses=NO_DATA,
+    response_model=Envelope[Schedule],
+    tags=[TAG_FORECAST],
+    summary='Schedule preview for the next 24 hours',
+    description='The inverter mode the logic is expected to choose in each'
+                ' slot and the simulated SoC, from the current SoC on.'
+                ' Computed every 15 minutes from the forecast of the last'
+                ' control cycle; an ideal battery without losses. Active'
+                ' interventions (API mode, evcc, grid charge lock) are'
+                ' ignored and listed in `overrides`. Returns 503 until the'
+                ' first plan has been computed.',
+)
+def get_schedule(request: Request) -> Dict[str, Any]:
+    """ The 24 h schedule preview. """
+    return envelope(service(request).schedule())
 
 
 @router.get(

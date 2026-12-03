@@ -100,8 +100,10 @@ Labels come from the API, not from a table in the frontend.
 
 ## Layout
 
-- **Mobile** (< 820 px), stacked: **DECISION** -> **SOC grid** -> **PRICE**.
-- **Desktop**: SOC grid on the left, DECISION on the right with PRICE below it.
+- **Mobile** (< 820 px), stacked: **DECISION** -> **SCHEDULE 24H** -> **SOC grid** -> **PRICE**.
+- **Desktop**: SOC grid on the left, DECISION on the right with PRICE below it, SCHEDULE 24H
+  below both over the full width.
+- SCHEDULE 24H is only rendered when `/api/v1/schedule` returns a plan.
 - **Header**: `BATCONTROL` followed by the version, dimmed like the eval line, linking to
   `https://github.com/MaStr/batcontrol/releases/tag/<version>` in a new tab
   (`target="_blank" rel="noopener"`; the tag carries no `v`, the link text shows `v<version>`).
@@ -180,6 +182,34 @@ Below that, as text: RESERVED (raw value, plus
 - MIN 24h and MAX 24h each with their time and **SPREAD 24h = max - min**, all from
   `/api/v1/price/status`, and **GRID_CHARGE delta = `min_dynamic_price_difference`**.
 
+### SCHEDULE 24H
+
+Source: `/api/v1/schedule` (`scheduleView()` in `lib/api.js`, boxes in `lib/schedule.js`).
+
+- **25 hour boxes**: the current local hour plus 24. The hour start is computed from the
+  instant, not with `setMinutes(0)`, so the repeated hour at the end of DST is not mistaken for
+  its first occurrence. Slots are bucketed into quarters by position; a 60-minute slot fills all
+  four.
+- **Colour by mode**: -1 `--amber`, 0 `--red`, 8 turquoise `#2de2e6`, 10 `--cell-on`.
+  Importance is the mode value times -1 (-1 > 0 > 8 > 10).
+- **Views**: `marker` (majority, tie to the more important mode, hatched when mixed, a 6 px bar
+  in the colour of a more important mode that lost) is the default below 820 px; `quarters`
+  (four stripes) above. A `matchMedia` change switches the view; a manual choice is stored in
+  `localStorage` per width class (`batcontrol.scheduleVariant.narrow|wide`), wrapped in
+  try/catch.
+- **Popover** per hour, keyed by the hour start (not the box index - the boxes shift every
+  hour): tap or click pins it, mouse hover previews it, Escape or a click outside closes both.
+  The whole column of an hour (SoC area plus box, about 80 px) is the touch target, and a
+  horizontal drag scrubs across the hours (`touch-action: pan-y`). Keyboard access goes through
+  the box buttons (`aria-expanded`, `aria-controls`, a label naming every planned mode).
+- **SoC line**: 50 px for 0-100 % (1 px = 2 %), MIN/MAX dashed. Each segment starts at the
+  slot's `soc_start_percent`; it breaks where the plan jumps from the planned past quarters to
+  the real SoC.
+- **Horizon**: a dashed amber `plan until HH:MM` line at `horizon_end`; boxes whose last
+  quarter has less than 4 h `lookahead_hours` are dimmed (opacity 0.4); boxes without a plan
+  are empty and dashed.
+- `overrides` is shown as a note: "preview ignores: API mode, ...".
+
 ## Look: green-screen terminal
 
 - Background near-black green `#030a05`, phosphor green `#33ff66` with a `text-shadow` glow,
@@ -257,6 +287,9 @@ epoch milliseconds in REST.
 | `inverters/<id>/SOC`, `stored_energy`, `stored_usable_energy`, `free_capacity`, `max_capacity` | `/inverter/{id}` |
 | `inverters/<id>/capacity`, `min_soc`, `max_soc`, `max_grid_charge_rate`, `max_pv_charge_rate` (Fronius) | `/inverter/{id}` |
 | `inverters/<id>/em_mode`, `em_power` (Fronius) | `/inverter/{id}` `extra` |
+
+The other direction does not hold everywhere: `/schedule` has no MQTT counterpart on purpose
+(maintainer decision, 2026-11-24) - a 100-slot plan every 15 minutes is no sensor value.
 
 Not mapped on purpose: the Home Assistant discovery messages (`homeassistant/...`) are MQTT
 plumbing, not values, and the `*/set` topics are inputs - the REST API is read-only.

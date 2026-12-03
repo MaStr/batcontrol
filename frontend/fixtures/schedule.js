@@ -1,18 +1,17 @@
 /**
- * Synthetic /forecast/schedule responses for the schedule prototype (F-01).
+ * Synthetic /schedule responses for the schedule tile (F-01).
  *
- * The endpoint does not exist in the backend yet, so there is nothing to
- * capture. A frozen file would not work either: a fixed plan rebased onto
- * the current time puts the night-time grid charge at noon. This generator
+ * A captured plan would not work as a fixture: rebased onto the current
+ * time, a fixed plan puts the night-time grid charge at noon. This generator
  * builds the plan around the real local time instead, so PV, the evening peak
  * and the night charge appear at the hours they belong to.
  *
  * The modes follow a fixed per-hour pattern (MODE_PATTERN), chosen so that
  * every aggregation case of the hour boxes shows up: pure hours, 3:1, 2:2 and
  * mixed hours of every pair of modes. The SoC is simulated the way the
- * backend is meant to do it: per 15-minute slot, from PV minus consumption,
- * plus the grid charge of FORCE CHARGE slots, clamped to MIN/MAX SoC
- * (ideal battery, no losses).
+ * backend does it (schedule_simulation.py): per 15-minute slot, from PV
+ * minus consumption, plus the grid charge of FORCE CHARGE slots, clamped to
+ * MIN/MAX SoC (ideal battery, no losses). The field names are the API's.
  */
 
 const QUARTER_MS = 15 * 60_000
@@ -53,6 +52,13 @@ const LABELS = {
   '10': 'ALLOW DISCHARGE',
 }
 
+const CODES = {
+  '-1': 'force_charge',
+  '0': 'avoid_discharge',
+  '8': 'limit_battery_charge_rate',
+  '10': 'allow_discharge',
+}
+
 const DEFAULTS = {
   // SoC in percent at the start of the current hour (the simulation start)
   soc: 45,
@@ -68,8 +74,8 @@ const DEFAULTS = {
   // true: the plan was computed just now (startup mid-hour), the quarters
   // already past in the current hour have no plan.
   startup: false,
-  // Active external override, e.g. { source: 'api', mode: 10 }
-  override: null,
+  // Active interventions the plan ignores, e.g. ['api_mode']
+  overrides: [],
 }
 
 /** PV power in W at a local time: a sine between 07:30 and 17:30. */
@@ -105,7 +111,6 @@ export function generateSchedule(options = {}, now = Date.now()) {
   const maxWh = (o.capacity * o.maxSoc) / 100
 
   let stored = (o.capacity * o.soc) / 100
-  let socStart = null
   const slots = []
   for (let t = start; t < planEnd; t += QUARTER_MS) {
     const date = new Date(t)
@@ -129,20 +134,20 @@ export function generateSchedule(options = {}, now = Date.now()) {
 
     // Startup mid-hour: quarters before the current one were never planned.
     if (o.startup && t < currentSlotStart) continue
-    if (socStart == null) socStart = round((before / o.capacity) * 100)
 
     slots.push({
-      slot: Math.round((t - currentSlotStart) / QUARTER_MS),
       time_start: t,
       time_end: t + QUARTER_MS,
       mode,
       mode_label: LABELS[mode],
+      mode_code: CODES[mode],
+      soc_start_percent: round((before / o.capacity) * 100),
       soc_percent: round((stored / o.capacity) * 100),
-      stored_energy: round(stored, 0),
-      battery_energy: round(actual, 0),
-      grid_charge_energy: round(grid, 0),
-      production: round(pv, 0),
-      consumption: round(load, 0),
+      stored_energy_wh: round(stored, 0),
+      battery_energy_wh: round(actual, 0),
+      grid_charge_energy_wh: round(grid, 0),
+      production_wh: round(pv, 0),
+      consumption_wh: round(load, 0),
       charge_rate_w: mode === -1 ? o.chargeRateW : null,
       charge_limit_w: mode === 8 ? o.chargeLimitW : null,
       lookahead_hours: round((horizonEnd - (t + QUARTER_MS)) / HOUR_MS, 2),
@@ -156,12 +161,10 @@ export function generateSchedule(options = {}, now = Date.now()) {
       computed_at: o.startup ? now : currentSlotStart,
       interval_minutes: 15,
       horizon_end: horizonEnd,
-      // SoC at the start of slots[0], the first point of the SoC line
-      soc_start_percent: socStart,
-      gross_capacity: o.capacity,
+      gross_capacity_wh: o.capacity,
       min_soc: o.minSoc,
       max_soc: o.maxSoc,
-      override: o.override,
+      overrides: o.overrides,
       slots,
     },
   }

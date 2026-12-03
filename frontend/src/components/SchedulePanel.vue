@@ -1,11 +1,11 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { clock, pct } from '../lib/format.js'
-import { MODES } from '../lib/api.js'
 import {
   HOURS,
   MODE_CLASS,
   MODE_SHORT,
+  OVERRIDE_LABELS,
   UNCERTAIN_LOOKAHEAD_H,
   VARIANTS,
   boxAt,
@@ -18,7 +18,8 @@ import {
   socLine,
 } from '../lib/schedule.js'
 
-// Mounted only with a schedule (App.vue hides the tile without one).
+// Mounted only with a schedule (App.vue hides the tile without one): the
+// view model of GET /schedule, see scheduleView() in lib/api.js.
 const props = defineProps({
   sch: { type: Object, required: true },
   now: { type: Number, required: true },
@@ -198,9 +199,8 @@ const pointsOf = (seg) => seg.map((p) => `${p.x},${100 - p.y}`).join(' ')
       >&gt;{{ v.toUpperCase() }}&lt;</button>
     </div>
 
-    <p v-if="sch.override" class="note">
-      ! preview ignores the active override
-      ({{ sch.override.source }}: {{ MODES[String(sch.override.mode)] ?? sch.override.mode }})
+    <p v-if="sch.overrides.length" class="note">
+      ! preview ignores: {{ sch.overrides.map((o) => OVERRIDE_LABELS[o] ?? o).join(', ') }}
     </p>
 
     <div

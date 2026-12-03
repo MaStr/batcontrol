@@ -75,6 +75,56 @@ The current price, a 24-hour sparkline of hourly means, the cheapest and most ex
 with their times, the spread, and `GRID_CHARGE Δ` - the price difference a future slot has to
 beat before batcontrol charges from the grid.
 
+### SCHEDULE 24H
+
+What batcontrol is expected to do over the next 24 hours: one box per hour, 25 of them - the
+current hour plus the next 24, up to the full hour after now + 24 h - with the simulated state
+of charge as a line above.
+
+| Colour | Mode |
+|---|---|
+| amber | grid charge (mode -1) |
+| red | discharge blocked (mode 0) |
+| turquoise | PV charge limited, e.g. by peak shaving (mode 8) |
+| green | discharge allowed (mode 10), the normal operation |
+
+There are two views, switched with `>MARKER<` / `>QUARTERS<`:
+
+- **marker** (default on a phone): each hour shows the mode of most of its four quarters; a tie
+  goes to the more important mode (grid charge before blocked before limited before discharge).
+  A mixed hour is hatched, and a bar along the bottom shows a more important mode that lost the
+  majority - a single quarter of grid charging is never hidden.
+- **quarters** (default on a desktop): four stripes per hour, one per quarter.
+
+Crossing the 820 px breakpoint switches the view; a view picked by hand is remembered per
+browser for that width. Tap or hover an hour for its four quarters: mode, grid charge rate and
+energy, PV limit, energy from or into the battery, and the SoC. A finger dragged across the
+boxes moves through the hours.
+
+The plan ends with the forecast. Before the day-ahead prices are published (around 13:00) that
+is usually midnight: a dashed `plan until HH:MM` line marks the end and the boxes after it stay
+empty. The hours with less than **4 hours** of forecast left after them are dimmed - near the
+end of the forecast the logic cannot see the hours that follow and tends to release the
+battery, so those hours are less reliable.
+
+How the plan is computed:
+
+- Every 15 minutes, and right after the first control cycle, batcontrol runs its real logic once
+  per upcoming slot, starting from the **current SoC**, with the remaining forecast from that
+  slot on - as the control loop would see it then.
+- The SoC follows from the decided mode: PV surplus charges the battery, a deficit is covered
+  from it (unless discharging is blocked), grid charging adds the charge rate, a PV limit caps
+  the charging. The battery is ideal - no losses - and stays within MIN_SOC and MAX_SOC.
+- Quarters of the current hour that are already over show what was planned for them.
+- Active interventions - a mode set through the API, an evcc discharge block or peak shaving
+  suspension, the grid charge lock - are **ignored**: the plan shows what the logic decides on
+  its own, and a note names the intervention.
+- The preview never changes what batcontrol does. It writes nothing to the decision journal or
+  the Decision sensor and does not talk to the inverter.
+
+The same plan is available as [`GET /api/v1/schedule`](../integrations/rest-api.md#schedule-preview)
+and through the MCP tool `batcontrol_get_schedule`. It is not published on MQTT.
+
 ## Notes
 
 - The whole UI is English, 24-hour times, decimal point.

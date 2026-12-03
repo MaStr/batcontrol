@@ -93,6 +93,7 @@ Paths outside `/api/v1/` - the dashboard and `/docs` - keep plain HTTP errors.
 | `GET /api/v1/solar` | solar surplus indicators derived from the forecast (see [forecast metrics](forecast-metrics.md)) |
 | `GET /api/v1/decision` | the latest decision trace and its plain-language explanation |
 | `GET /api/v1/decision/history` | recent decisions from the in-memory journal |
+| `GET /api/v1/schedule` | the [schedule preview](#schedule-preview) for the next 24 hours: planned mode and simulated SoC per slot |
 | `GET /api/v1/peak-shaving` | what [peak shaving](../features/peak-shaving.md) did in the last cycle: active or suspended by evcc, resulting PV charge limit, outcome of its rules |
 | `GET /api/v1/inverters` | the inverters by id |
 | `GET /api/v1/inverter/{inverter_id}` | the values of one inverter, as read in the last control cycle |
@@ -100,6 +101,25 @@ Paths outside `/api/v1/` - the dashboard and `/docs` - keep plain HTTP errors.
 
 Forecast endpoints accept `limit` and `offset` and report `total_count`, `has_more` and
 `next_offset`, so a long horizon can be paged.
+
+### Schedule preview
+
+`/schedule` is the plan behind the dashboard's [SCHEDULE 24H](../features/dashboard.md#schedule-24h)
+tile: for every slot from the start of the current hour to the full hour after now + 24 h (or to
+the end of the forecast, `horizon_end`), the mode the logic is expected to choose and the
+simulated SoC.
+
+- Recomputed every 15 minutes from the forecast of the last control cycle, starting at the
+  current SoC. Slots of the current hour that are already over keep what was planned for them.
+- An ideal battery: no losses, within MIN_SOC/MAX_SOC.
+- Per slot: `mode` (with `mode_code`, `mode_label`), `soc_start_percent` and `soc_percent`,
+  `battery_energy_wh` (into the battery positive, out of it negative), `grid_charge_energy_wh`,
+  `production_wh` and `consumption_wh`, `charge_rate_w` in mode -1, `charge_limit_w` in mode 8,
+  and `lookahead_hours` - how much forecast is left after the slot. The logic plans less
+  reliably when little is left.
+- Active interventions are ignored by the plan and listed in `overrides`: `api_mode`,
+  `discharge_block`, `grid_charge_lock`, `evcc_peak_shaving`.
+- 503 `no_data_yet` until the first plan exists, `forecast_expired` once every slot has passed.
 
 ### Price status
 

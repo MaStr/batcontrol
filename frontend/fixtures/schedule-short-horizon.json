@@ -1,6 +1,6 @@
 {
   "$extends": "default",
-  "forecast/schedule": {
+  "schedule": {
     "options": {
       "horizonHours": 14
     }

@@ -169,21 +169,33 @@ describe('socLine', () => {
 describe('socLine start point', () => {
   const now = new Date(2026, 11, 3, 14, 20).getTime()
   const first = hourStart(now)
-  const slots = [{ start: first, end: first + 900_000, soc: 52, batteryWh: 200 }]
+  const slot = (i, socStart, soc, batteryWh = 200) => ({
+    start: first + i * 900_000, end: first + (i + 1) * 900_000, socStart, soc, batteryWh,
+  })
 
-  it('uses the reported start SoC for the first slot', () => {
-    const [seg] = socLine({ socStart: 50, capacity: 0, slots }, now)
+  it('uses the SoC the API reports for the start of the slot', () => {
+    const [seg] = socLine({ capacity: 0, slots: [slot(0, 50, 52)] }, now)
     expect(seg[0]).toEqual({ x: 0, y: 50 })
   })
 
-  it('derives it from the energy when no start SoC is reported', () => {
-    const [seg] = socLine({ socStart: null, capacity: 10000, slots }, now)
+  it('derives it from the energy when the API reports none', () => {
+    const [seg] = socLine({ capacity: 10000, slots: [slot(0, null, 52)] }, now)
     expect(seg[0].y).toBeCloseTo(50)
   })
 
   it('without start SoC and capacity it starts at the slot end, not off the chart', () => {
-    const [seg] = socLine({ socStart: null, capacity: 0, slots }, now)
+    const [seg] = socLine({ capacity: 0, slots: [slot(0, null, 52)] }, now)
     expect(seg).toEqual([{ x: 0.25, y: 52 }])
+  })
+
+  it('starts a new segment where the plan jumps to the real SoC', () => {
+    // 14:00 as planned ends at 60 %, the new plan starts at the real 55 %
+    const segs = socLine({ capacity: 0, slots: [slot(0, 58, 60), slot(1, 55, 56)] }, now)
+    expect(segs).toHaveLength(2)
+    expect(segs[1][0]).toEqual({ x: 0.25, y: 55 })
+    // continuous slots stay one segment
+    expect(socLine({ capacity: 0, slots: [slot(0, 58, 60), slot(1, 60, 61)] }, now))
+      .toHaveLength(1)
   })
 
   it('in the startup case the line starts at the first planned quarter', () => {
@@ -191,7 +203,7 @@ describe('socLine start point', () => {
     const s = normalize({ status: {}, battery: {}, schedule: data }).schedule
     const [seg] = socLine(s, now)
     expect(seg[0].x).toBe(0.25) // 14:15, the quarter containing 14:20
-    expect(seg[0].y).toBe(data.soc_start_percent)
+    expect(seg[0].y).toBe(data.slots[0].soc_start_percent)
   })
 })
 
@@ -207,6 +219,6 @@ describe('quarterDetail', () => {
 
 describe('fixtures', () => {
   it('the default fixture generates a schedule', () => {
-    expect(loadFixture('default')['forecast/schedule'].$generate).toBe('schedule')
+    expect(loadFixture('default').schedule.$generate).toBe('schedule')
   })
 })

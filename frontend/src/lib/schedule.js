@@ -131,13 +131,13 @@ export function hourBoxes(schedule, now, variant = 'marker') {
 }
 
 /**
- * SoC before a slot. For the first slot of the plan the backend reports it
- * (socStart); after a gap it is derived from the slot's energy, and without
- * a capacity there is nothing to derive it from - the segment then starts
- * at the slot's end.
+ * SoC before a slot: reported per slot by the API (soc_start_percent, the
+ * SoC now for the current slot). Older payloads without it: derived from
+ * the slot's energy when the capacity is known; otherwise null and the
+ * segment starts at the slot's end.
  */
-function socBefore(schedule, s, isFirst) {
-  if (isFirst && schedule.socStart != null) return schedule.socStart
+function socBefore(schedule, s) {
+  if (s.socStart != null) return s.socStart
   if (schedule.capacity > 0 && s.batteryWh != null) {
     return s.soc - (s.batteryWh * 100) / schedule.capacity
   }
@@ -156,17 +156,30 @@ export function socLine(schedule, now) {
   const segments = []
   let current = null
   let prevEnd = null
-  slots.forEach((s, i) => {
-    if (x(s.end) <= 0 || x(s.start) >= HOURS) return
-    if (!current || s.start !== prevEnd) {
-      const y = socBefore(schedule, s, i === 0)
+  for (const s of slots) {
+    if (x(s.end) <= 0 || x(s.start) >= HOURS) continue
+    // A new segment after a gap, and where the plan's SoC jumps: past
+    // quarters show what was planned, the rest starts at the real SoC.
+    const y0 = socBefore(schedule, s)
+    const last = current?.at(-1)
+    const jump = !!last && y0 != null && Math.abs(y0 - last.y) > 0.05
+    if (!current || s.start !== prevEnd || jump) {
+      const y = y0
       current = y == null ? [] : [{ x: x(s.start), y }]
       segments.push(current)
     }
     current.push({ x: x(s.end), y: s.soc })
     prevEnd = s.end
-  })
+  }
   return segments
+}
+
+/** Display names of the interventions the plan ignores (API overrides). */
+export const OVERRIDE_LABELS = {
+  api_mode: 'API mode',
+  discharge_block: 'discharge block',
+  grid_charge_lock: 'grid charge lock',
+  evcc_peak_shaving: 'evcc (peak shaving off)',
 }
 
 /** Box index of a horizontal position, clamped to the 25 boxes. */
