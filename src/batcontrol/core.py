@@ -44,6 +44,15 @@ from .logic.decision_trace import (
 from .decision_journal import DecisionJournal
 from .web import config as web_config
 from .web.snapshot import ForecastSnapshot
+from .schedule_simulation import (
+    OVERRIDE_API_MODE,
+    OVERRIDE_DISCHARGE_BLOCK,
+    OVERRIDE_EVCC_PEAK_SHAVING,
+    OVERRIDE_GRID_CHARGE_LOCK,
+    ScheduleInputs,
+    SchedulePlan,
+    simulate as simulate_schedule,
+)
 # Mode constants live in modes.py so the web API can import them without
 # pulling in core.py; re-exported here for backwards compatibility.
 from .modes import (                     # noqa: F401  pylint: disable=unused-import
@@ -237,6 +246,12 @@ class Batcontrol:
         # as a single atomic attribute assignment for the web API to read.
         # See web/snapshot.py for why this is not a lock.
         self.forecast_snapshot = None
+        # Schedule preview (schedule_simulation.py): the loop publishes the
+        # inputs per cycle, the scheduler thread the plan every 15 minutes.
+        # Both are frozen and replaced with one assignment.
+        self.schedule_inputs: Optional[ScheduleInputs] = None
+        self.schedule_plan: Optional[SchedulePlan] = None
+        self._schedule_quarter = None
 
         self.last_logic_instance = None
 
@@ -652,6 +667,10 @@ class Batcontrol:
             'market-price-hard-refresh',
             tz='UTC'
         )
+        # Schedule preview: checked every minute, computed on every new
+        # quarter hour and as soon as the first cycle has published inputs.
+        self.scheduler.schedule_every(
+            1, 'minutes', self.refresh_schedule_plan, 'schedule-plan')
         # Run initial data fetch
         try:
             self.fc_solar.refresh_data()
@@ -1122,6 +1141,9 @@ class Batcontrol:
 
         # Store data for API
         self.__save_run_data(production, consumption, net_consumption, prices)
+        # Before the API override check: an override is ignored by the
+        # preview, the inputs are current either way.
+        self.__capture_schedule_inputs()
 
         # stop here if api_overwrite is set and reset it
         if self.api_overwrite:
@@ -1220,24 +1242,8 @@ class Batcontrol:
             peak_shaving_config,
             enabled=peak_shaving_config_enabled and not evcc_disable_peak_shaving,
         )
-        max_capacity = self.get_max_capacity()
-        calc_parameters = CalculationParameters(
-            self.max_charging_from_grid_limit,
-            self.min_price_difference,
-            self.min_price_difference_rel,
-            max_capacity,
-            # Lets the logic check whether a later cheap slot can deliver the
-            # required energy at all. 0 (unknown) keeps the logic from
-            # relying on it.
-            max_grid_charge_rate=self._known_max_grid_charge_rate(),
-            # always_allow_discharge_limit is a real SoC and refers to the
-            # capacity at 100 % SoC, not to max_capacity.
-            gross_capacity=self.__gross_capacity(),
-            min_grid_charge_soc=self.min_grid_charge_soc,
-            preserve_min_grid_charge_soc=self.preserve_min_grid_charge_soc,
-            peak_shaving=ps_runtime,
-            grid_charge_target=self.grid_charge_target_config,
-        )
+        calc_parameters = self.__calculation_parameters(
+            ps_runtime, self.max_charging_from_grid_limit)
 
         self.last_logic_instance = this_logic_run
         this_logic_run.set_calculation_parameters(calc_parameters)
@@ -1294,6 +1300,98 @@ class Batcontrol:
                 self.force_charge(inverter_settings.charge_rate)
             else:
                 self.avoid_discharging()
+
+    def __calculation_parameters(self, peak_shaving: PeakShavingConfig,
+                                 max_charging_from_grid_limit: float
+                                 ) -> CalculationParameters:
+        """ The logic's parameters. One builder for the control cycle and
+            the schedule preview, so the preview cannot drift from what the
+            loop decides with. Runs under the control lock (reads the
+            battery values cached this cycle). """
+        return CalculationParameters(
+            max_charging_from_grid_limit,
+            self.min_price_difference,
+            self.min_price_difference_rel,
+            self.get_max_capacity(),
+            # Lets the logic check whether a later cheap slot can deliver the
+            # required energy at all. 0 (unknown) keeps the logic from
+            # relying on it.
+            max_grid_charge_rate=self._known_max_grid_charge_rate(),
+            # always_allow_discharge_limit is a real SoC and refers to the
+            # capacity at 100 % SoC, not to max_capacity.
+            gross_capacity=self.__gross_capacity(),
+            min_grid_charge_soc=self.min_grid_charge_soc,
+            preserve_min_grid_charge_soc=self.preserve_min_grid_charge_soc,
+            peak_shaving=peak_shaving,
+            grid_charge_target=self.grid_charge_target_config,
+        )
+
+    def __capture_schedule_inputs(self) -> None:
+        """ Publish the inputs of the schedule preview for this cycle.
+
+            Built like the cycle's own parameters, but without the active
+            interventions - the preview shows what the logic decides on its
+            own: peak shaving as configured (no evcc suspension), the grid
+            charge limit as before a grid charge lock. The active ones are
+            named in overrides. Runs under the control lock.
+        """
+        overrides = []
+        if self.api_overwrite:
+            overrides.append(OVERRIDE_API_MODE)
+        if self.discharge_blocked:
+            overrides.append(OVERRIDE_DISCHARGE_BLOCK)
+        if self._grid_charge_locked:
+            overrides.append(OVERRIDE_GRID_CHARGE_LOCK)
+        # The flag the cycle keeps, not evcc itself: the cycle reads evcc
+        # and the peak shaving config in a fixed order (R-A09), and the
+        # note may lag one cycle.
+        if self._evcc_peak_shaving_disabled:
+            overrides.append(OVERRIDE_EVCC_PEAK_SHAVING)
+        peak_shaving = self.peak_shaving_config
+
+        requested = self._requested_max_charging_from_grid_limit
+        if (self._grid_charge_locked
+                and self._pre_lock_max_charging_from_grid_limit is not None):
+            requested = self._pre_lock_max_charging_from_grid_limit
+        grid_limit = self._effective_grid_charge_limit(
+            requested, self.general_logic.get_always_allow_discharge_limit())
+
+        self.schedule_inputs = ScheduleInputs(
+            snapshot=self.forecast_snapshot,
+            battery=self.battery_state,
+            parameters=self.__calculation_parameters(peak_shaving, grid_limit),
+            logic_config=self.config,
+            timezone=self.timezone,
+            max_grid_charge_rate=self._known_max_grid_charge_rate(),
+            min_pv_charge_rate=self.min_pv_charge_rate,
+            max_pv_charge_rate=self.max_pv_charge_rate,
+            overrides=tuple(overrides),
+        )
+
+    def refresh_schedule_plan(self, now: Optional[float] = None,
+                              force: bool = False) -> None:
+        """ Recompute the schedule preview on a new quarter hour.
+
+            Runs on the scheduler thread, every minute; computes when a new
+            quarter hour has begun since the last plan, and as soon as the
+            first inputs exist. Never takes the control lock and never reads
+            the inverter: everything comes from the frozen ScheduleInputs.
+            A failure is logged and leaves the last plan in place - the
+            preview must never affect battery control.
+        """
+        inputs = self.schedule_inputs
+        if inputs is None:
+            return
+        now = time.time() if now is None else now
+        quarter = int(now // 900)
+        if not force and quarter == self._schedule_quarter:
+            return
+        try:
+            self.schedule_plan = simulate_schedule(
+                inputs, now, previous=self.schedule_plan)
+            self._schedule_quarter = quarter
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.warning('Schedule preview failed', exc_info=True)
 
     def __store_calculation_result(self, calc_output) -> None:
         """ Keep the logic's per-cycle results and publish them. """
@@ -1725,6 +1823,16 @@ class Batcontrol:
         """
         return self._requested_max_charging_from_grid_limit
 
+    @staticmethod
+    def _effective_grid_charge_limit(requested: float,
+                                     discharge_limit: float) -> float:
+        """ The grid charge limit in effect: below always_allow_discharge,
+            otherwise the battery oscillates between charging and
+            discharging. """
+        if discharge_limit < requested:
+            return max(0.0, discharge_limit - 0.01)
+        return requested
+
     def __update_effective_grid_charge_limit(self) -> bool:
         """ Derive the grid charge limit in effect from the requested one.
 
@@ -1738,9 +1846,7 @@ class Batcontrol:
         """
         requested = self._requested_max_charging_from_grid_limit
         discharge_limit = self.general_logic.get_always_allow_discharge_limit()
-        effective = requested
-        if discharge_limit < requested:
-            effective = max(0.0, discharge_limit - 0.01)
+        effective = self._effective_grid_charge_limit(requested, discharge_limit)
         if effective == self.max_charging_from_grid_limit:
             return False
         if effective < requested:
