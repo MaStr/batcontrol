@@ -1376,8 +1376,9 @@ class Batcontrol:
             quarter hour has begun since the last plan, and as soon as the
             first inputs exist. Never takes the control lock and never reads
             the inverter: everything comes from the frozen ScheduleInputs.
-            A failure is logged and leaves the last plan in place - the
-            preview must never affect battery control.
+            A failure is logged and leaves the last plan in place, and so
+            does a run without anything to plan with - the preview must
+            never affect battery control.
         """
         inputs = self.schedule_inputs
         if inputs is None:
@@ -1387,11 +1388,18 @@ class Batcontrol:
         if not force and quarter == self._schedule_quarter:
             return
         try:
-            self.schedule_plan = simulate_schedule(
-                inputs, now, previous=self.schedule_plan)
-            self._schedule_quarter = quarter
+            plan = simulate_schedule(inputs, now, previous=self.schedule_plan)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.warning('Schedule preview failed', exc_info=True)
+            return
+        if plan is None:
+            # Nothing to plan with (forecast run out, battery not read):
+            # keep the last plan, so the API reports it as expired once
+            # its slots have passed rather than as never computed. Tried
+            # again on the next minute.
+            return
+        self.schedule_plan = plan
+        self._schedule_quarter = quarter
 
     def __store_calculation_result(self, calc_output) -> None:
         """ Keep the logic's per-cycle results and publish them. """

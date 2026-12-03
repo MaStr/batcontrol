@@ -364,3 +364,17 @@ def test_preview_is_computed_during_an_api_override(core):
     assert OVERRIDE_API_MODE in bc.schedule_inputs.overrides
     bc.refresh_schedule_plan(force=True)
     assert bc.schedule_plan.overrides == (OVERRIDE_API_MODE,)
+
+
+def test_nothing_to_plan_keeps_the_last_plan(core, mocker):
+    """Copilot review #528: a run without anything to plan with (forecast
+    run out) must not replace the last plan with None - the API then
+    reports it as forecast_expired instead of no_data_yet."""
+    bc, _backend = core
+    bc.run()
+    bc.refresh_schedule_plan(force=True)
+    plan = bc.schedule_plan
+    assert plan is not None
+    mocker.patch('batcontrol.core.simulate_schedule', return_value=None)
+    bc.refresh_schedule_plan(force=True)
+    assert bc.schedule_plan is plan

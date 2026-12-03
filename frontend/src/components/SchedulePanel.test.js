@@ -171,3 +171,39 @@ describe('SchedulePanel states', () => {
     expect(view(w)).toBe('v-quarters')
   })
 })
+
+describe('SchedulePanel review fixes (#528)', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('aria-controls only on the expanded box', async () => {
+    stubMatchMedia(false)
+    const w = mount(SchedulePanel, { props: { sch, now }, attachTo: document.body })
+    const boxes = () => w.findAll('.box')
+    expect(boxes().some((b) => b.attributes('aria-controls'))).toBe(false)
+    await boxes()[3].trigger('click')
+    expect(boxes().filter((b) => b.attributes('aria-controls'))).toHaveLength(1)
+    expect(boxes()[3].attributes('aria-controls')).toBe(w.find('.pop').attributes('id'))
+    w.unmount()
+  })
+
+  it('switches the view on browsers with only addListener (Safari < 14)', async () => {
+    const listeners = new Set()
+    let wide = false
+    vi.stubGlobal('matchMedia', (q) => (q.includes('min-width')
+      ? {
+          get matches() { return wide },
+          addListener: (fn) => listeners.add(fn),
+          removeListener: (fn) => listeners.delete(fn),
+        }
+      : { matches: false }))
+    const w = mount(SchedulePanel, { props: { sch, now } })
+    expect(view(w)).toBe('v-marker')
+    wide = true
+    for (const fn of listeners) fn({ matches: true })
+    await nextTick()
+    expect(view(w)).toBe('v-quarters')
+    w.unmount()
+    expect(listeners.size).toBe(0)
+  })
+})

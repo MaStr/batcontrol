@@ -78,11 +78,17 @@ const DEFAULTS = {
   overrides: [],
 }
 
-/** PV power in W at a local time: a sine between 07:30 and 17:30. */
+const SUNRISE_H = 7.5
+const SUNSET_H = 17.5
+// A slot is sampled at its middle: 7.5 minutes after its start.
+const SLOT_MID_H = 7.5 / 60
+
+/** Average PV power in W of the 15-minute slot starting at date: a sine
+ * between SUNRISE_H and SUNSET_H, sampled at the middle of the slot. */
 function pvPower(date, peak) {
-  const h = date.getHours() + date.getMinutes() / 60 + 7.5 / 60
-  if (h < 7.5 || h > 17.5) return 0
-  return Math.round(peak * Math.sin(((h - 7.5) / 10) * Math.PI))
+  const h = date.getHours() + date.getMinutes() / 60 + SLOT_MID_H
+  if (h < SUNRISE_H || h > SUNSET_H) return 0
+  return Math.round(peak * Math.sin(((h - SUNRISE_H) / (SUNSET_H - SUNRISE_H)) * Math.PI))
 }
 
 /** Household consumption in W: base load, morning and evening peaks. */

@@ -37,6 +37,15 @@ const devParams = import.meta.env.DEV ? new URLSearchParams(location.search) : n
 const VARIANT_KEY = 'batcontrol.scheduleVariant'
 const wideQuery = typeof matchMedia === 'function' ? matchMedia('(min-width: 820px)') : null
 const isWide = () => !!wideQuery?.matches
+// Safari before 14 only knows the deprecated addListener/removeListener.
+const watchWidth = (listener, on = true) => {
+  if (!wideQuery) return
+  if (wideQuery.addEventListener) {
+    wideQuery[on ? 'addEventListener' : 'removeEventListener']('change', listener)
+  } else {
+    wideQuery[on ? 'addListener' : 'removeListener']?.(listener)
+  }
+}
 const keyFor = (wide) => `${VARIANT_KEY}.${wide ? 'wide' : 'narrow'}`
 
 function variantFor(wide) {
@@ -165,13 +174,13 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(([entry]) => (chartWidth.value = entry.contentRect.width))
     resizeObserver.observe(chart.value)
   }
-  wideQuery?.addEventListener('change', onWidthChange)
+  watchWidth(onWidthChange)
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onKey)
 })
 onUnmounted(() => {
   resizeObserver?.disconnect()
-  wideQuery?.removeEventListener('change', onWidthChange)
+  watchWidth(onWidthChange, false)
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onKey)
 })
@@ -232,7 +241,7 @@ const pointsOf = (seg) => seg.map((p) => `${p.x},${100 - p.y}`).join(' ')
           ]"
           :aria-label="boxLabel(b)"
           :aria-expanded="openKey === b.start"
-          :aria-controls="popId"
+          :aria-controls="openKey === b.start ? popId : undefined"
         >
           <template v-if="variant === 'quarters'">
             <span
