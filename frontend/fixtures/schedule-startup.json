@@ -1,0 +1,12 @@
+{
+  "$extends": "default",
+  "forecast/schedule": {
+    "options": {
+      "startup": true,
+      "override": {
+        "source": "api",
+        "mode": 10
+      }
+    }
+  }
+}

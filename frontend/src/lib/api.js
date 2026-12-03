@@ -138,6 +138,37 @@ function priceStats(status) {
 }
 
 /**
+ * The 24 h schedule preview (F-01, prototype). Null until the endpoint
+ * exists or the first simulation has run.
+ */
+function scheduleView(schedule) {
+  if (!schedule) return null
+  return {
+    computedAt: schedule.computed_at,
+    intervalMinutes: schedule.interval_minutes,
+    horizonEnd: schedule.horizon_end,
+    capacity: schedule.gross_capacity,
+    minSoc: schedule.min_soc,
+    maxSoc: schedule.max_soc,
+    override: schedule.override ?? null,
+    slots: schedule.slots.map((s) => ({
+      start: s.time_start,
+      end: s.time_end,
+      mode: String(s.mode),
+      modeLabel: s.mode_label || MODES[String(s.mode)] || `MODE ${s.mode}`,
+      soc: s.soc_percent,
+      batteryWh: s.battery_energy,
+      gridWh: s.grid_charge_energy,
+      productionWh: s.production,
+      consumptionWh: s.consumption,
+      chargeRateW: s.charge_rate_w,
+      chargeLimitW: s.charge_limit_w,
+      lookaheadH: s.lookahead_hours,
+    })),
+  }
+}
+
+/**
  * Build the view model from the API responses.
  *
  * Exported separately from fetchAll so it can be unit tested against the
@@ -145,7 +176,9 @@ function priceStats(status) {
  * 0 % and 100 %, a reservation larger than the battery, no cycle yet) are
  * hard to produce on a live system.
  */
-export function normalize({ status, battery, current, price, priceStatus, decision, version }) {
+export function normalize({
+  status, battery, current, price, priceStatus, decision, version, schedule,
+}) {
   // Left null when the inverter has not been read yet: the grid draws an
   // unknown limit differently from a limit of zero.
   const minSoc = battery.soc_limits?.min_soc ?? null
@@ -208,6 +241,8 @@ export function normalize({ status, battery, current, price, priceStatus, decisi
       slots: priceSlots(price),
       stats: priceStats(priceStatus),
     },
+
+    schedule: scheduleView(schedule),
   }
 }
 
@@ -232,7 +267,9 @@ export async function fetchAll() {
     throw new UnauthorizedError(
       'The token contains characters a browser cannot send in a header.')
   }
-  const [status, battery, version, current, price, priceStatus, decision] = await Promise.all([
+  const [
+    status, battery, version, current, price, priceStatus, decision, schedule,
+  ] = await Promise.all([
     get('status'),
     get('battery'),
     getOptional('version'),
@@ -240,6 +277,9 @@ export async function fetchAll() {
     getOptional('forecast/price'),
     getOptional('price/status'),
     getOptional('decision'),
+    getOptional('forecast/schedule'),
   ])
-  return normalize({ status, battery, current, price, priceStatus, decision, version })
+  return normalize({
+    status, battery, current, price, priceStatus, decision, version, schedule,
+  })
 }

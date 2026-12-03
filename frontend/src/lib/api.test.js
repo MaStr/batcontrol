@@ -9,6 +9,7 @@ import {
 } from './api.js'
 
 import { loadFixture } from '../../fixtures/load.js'
+import { generateSchedule } from '../../fixtures/schedule.js'
 
 const defaultFixture = loadFixture('default')
 const fullFixture = loadFixture('battery-full')
@@ -249,7 +250,9 @@ describe('the decision trace', () => {
 function stubApi(answers) {
   const fetch = vi.fn(async (url) => {
     const path = url.slice(url.indexOf('api/v1/') + 'api/v1/'.length)
-    const [status, body] = answers[path] ?? [200, defaultFixture[path]]
+    let [status, body] = answers[path] ?? [200, defaultFixture[path]]
+    // Generated entries, as the dev server answers them (vite.fixtures.js).
+    if (body?.$generate === 'schedule') body = generateSchedule(body.options)
     return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
       status,
       headers: { 'content-type': 'application/json' },

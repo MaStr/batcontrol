@@ -18,6 +18,12 @@ is deliberate - these exercise the rendering, not the control logic.
 | `no-data` | Before the first control cycle: 503 on `current` and the forecast, 404 on the decision. |
 | `offline` | A control loop that has missed several evaluations. |
 | `unauthorized` | 401 everywhere, for the token prompt. |
+| `schedule-short-horizon` | Schedule prototype (F-01): forecast ends after 14 h - empty boxes, the last hours dimmed. |
+| `schedule-startup` | Schedule prototype: started mid-hour (past quarters unplanned), API override active. |
+
+`forecast/schedule` is not captured: the endpoint does not exist yet, and a frozen plan rebased
+onto the current time would put the night charge at noon. `"$generate": "schedule"` makes the dev
+server (and `api.test.js`) build it around the current local time with `fixtures/schedule.js`.
 
 The derived scenarios store only their differences: `"$extends": "default"` plus the changed
 fields, deep-merged by `fixtures/load.js` (objects merge, arrays and scalars replace). A contract
