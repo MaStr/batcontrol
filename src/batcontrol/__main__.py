@@ -24,6 +24,31 @@ LOGFILE_ENABLED_DEFAULT = True
 LOGFILE = "logs/batcontrol.log"
 
 
+
+# Loggers that are too chatty for a normal log, with the level they are
+# raised to unless log_everything is set. A parent logger covers its
+# children (``mcp`` covers ``mcp.server.lowlevel.server`` and the rest).
+NOISY_LOGGERS = {
+    'websockets.protocol': logging.WARNING,
+    'websockets.client': logging.WARNING,
+    'asyncio': logging.WARNING,
+    'urllib3.connectionpool': logging.WARNING,
+    'batcontrol.inverter.fronius.auth': logging.INFO,
+    'batcontrol.forecastconsumption.forecast_homeassistant.details': logging.INFO,
+    'batcontrol.forecastconsumption.forecast_homeassistant.communication':
+        logging.INFO,
+    # Web layer: the MCP SDK logs every request ("Processing request of
+    # type ...") and sse_starlette every event of a streaming response.
+    'mcp': logging.WARNING,
+    'sse_starlette.sse': logging.WARNING,
+}
+
+
+def quiet_noisy_loggers() -> None:
+    """ Raise the level of the NOISY_LOGGERS (unless log_everything). """
+    for name, level in NOISY_LOGGERS.items():
+        logging.getLogger(name).setLevel(level)
+
 def clear_persisted_cache(data_directory):
     """Remove only provider cache files before any provider loads them."""
     try:
@@ -101,19 +126,8 @@ def main() -> int:
     # setup so that it also reaches the logfile.
     log_startup_banner()
 
-    # Reduce the default loglevel for urllib3.connectionpool
     if not log_everything:
-        logging.getLogger("websockets.protocol").setLevel(logging.WARNING)
-        logging.getLogger("websockets.client").setLevel(logging.WARNING)
-        logging.getLogger("asyncio").setLevel(logging.WARNING)
-        logging.getLogger("urllib3.connectionpool").setLevel(logging.WARNING)
-        logging.getLogger("batcontrol.inverter.fronius.auth").setLevel(logging.INFO)
-        logging.getLogger(
-            "batcontrol.forecastconsumption.forecast_homeassistant.details"
-        ).setLevel(logging.INFO)
-        logging.getLogger(
-            "batcontrol.forecastconsumption.forecast_homeassistant.communication"
-        ).setLevel(logging.INFO)
+        quiet_noisy_loggers()
 
     if args.clear_cache:
         try:

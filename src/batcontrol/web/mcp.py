@@ -44,7 +44,7 @@ from .auth import bearer_guard
 from .models import (
     Battery, Configuration, Current, Decision, DecisionHistory,
     ForecastSeries, Inverter, InverterList, PeakShavingStatus, PriceStatus,
-    SolarMetrics, Status, Version,
+    Schedule, SolarMetrics, Status, Version,
 )
 from .service import (
     HISTORY_MAX, WINDOW_MAX, BatcontrolService, NoDataAvailable, NotFound,
@@ -327,6 +327,27 @@ def build_server(service: BatcontrolService):  # pylint: disable=too-many-locals
         batcontrol_get_config.
         """
         return _call(PeakShavingStatus, service.peak_shaving)
+
+    @tool
+    def batcontrol_get_schedule() -> ToolResult[Schedule]:
+        """Get the expected schedule for the next 24 hours.
+
+        For each slot from the current hour on: the inverter mode the logic
+        is expected to choose (-1 grid charge, 0 avoid discharge, 8 limit PV
+        charge rate, 10 allow discharge), the simulated SoC in percent, the
+        energy in Wh into (+) or out of (-) the battery and the part of it
+        charged from the grid, the grid charge rate or PV limit in W. Use it
+        to answer "when will the battery charge from the grid" or "will the
+        battery last through the evening".
+
+        It is a forecast, not a promise: an ideal battery, the consumption
+        and solar forecasts, and nothing after `horizon_end` (before the
+        day-ahead prices are published that is often midnight). Slots with a
+        small `lookahead_hours` are less reliable. Active interventions (API
+        mode, evcc, grid charge lock) are ignored and listed in `overrides`.
+        Recomputed every 15 minutes.
+        """
+        return _call(Schedule, service.schedule)
 
     @tool
     def batcontrol_list_inverters() -> ToolResult[InverterList]:

@@ -5,6 +5,7 @@ import { clock } from './lib/format.js'
 import DecisionPanel from './components/DecisionPanel.vue'
 import SocGrid from './components/SocGrid.vue'
 import PricePanel from './components/PricePanel.vue'
+import SchedulePanel from './components/SchedulePanel.vue'
 
 // Fallback only. The real cadence comes from next_evaluation, so the
 // countdown matches the control loop instead of drifting against it.
@@ -109,6 +110,9 @@ const stale = computed(() => !!error.value || status.value?.online === false)
     <DecisionPanel class="a-decision" :s="status" :now="now" />
     <SocGrid class="a-soc" :s="status" />
     <PricePanel class="a-price" :p="status.price" />
+    <!-- Hidden without a plan: before the first one, or against a batcontrol
+         without GET /schedule. -->
+    <SchedulePanel v-if="status.schedule" class="a-schedule" :sch="status.schedule" :now="now" />
   </main>
   <p v-else-if="!error && !needsToken" class="loading">LOADING<span class="blink">_</span></p>
 </template>
@@ -155,12 +159,12 @@ const stale = computed(() => !!error.value || status.value?.online === false)
 }
 .token input:focus-visible { outline: 1px solid var(--fg); }
 
-/* Mobile: decision → soc → price */
+/* Mobile: decision → schedule → soc → price */
 .layout {
   display: grid;
   gap: 26px;
   padding: 24px 16px;
-  grid-template-areas: 'decision' 'soc' 'price';
+  grid-template-areas: 'decision' 'schedule' 'soc' 'price';
   max-width: 1100px;
   margin: 0 auto;
 }
@@ -171,13 +175,14 @@ const stale = computed(() => !!error.value || status.value?.online === false)
 .a-decision { grid-area: decision; }
 .a-soc { grid-area: soc; }
 .a-price { grid-area: price; }
+.a-schedule { grid-area: schedule; }
 
-/* Desktop: soc left, decision + price stacked right */
+/* Desktop: soc left, decision + price stacked right, schedule full width below */
 @media (min-width: 820px) {
   .layout {
     grid-template-columns: minmax(380px, 460px) 1fr;
-    grid-template-areas: 'soc decision' 'soc price';
-    grid-template-rows: auto 1fr;
+    grid-template-areas: 'soc decision' 'soc price' 'schedule schedule';
+    grid-template-rows: auto 1fr auto;
     align-items: start;
     padding-top: 32px;
   }

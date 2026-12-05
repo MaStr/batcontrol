@@ -67,7 +67,8 @@ class DefaultLogic(LogicInterface):
     """ Default logic class for Batcontrol. """
 
     def __init__(self, timezone: datetime.timezone = datetime.timezone.utc,
-                 interval_minutes: int = 60):
+                 interval_minutes: int = 60,
+                 common: Optional[CommonLogic] = None):
         self.calculation_parameters = None
         self.calculation_output = None
         self.inverter_control_settings = None
@@ -84,7 +85,11 @@ class DefaultLogic(LogicInterface):
         self.recharge_window_end = 1
         self.timezone = timezone
         self.interval_minutes = interval_minutes
-        self.common = CommonLogic.get_instance()
+        # set_calculation_parameters() writes the capacities into it. The
+        # control loop shares the singleton; the schedule simulation passes
+        # a private copy, so it never writes the loop's state from its
+        # thread (schedule_simulation.py).
+        self.common = common if common is not None else CommonLogic.get_instance()
 
     def set_round_price_digits(self, digits: int):
         """ Set the number of digits to round prices to """

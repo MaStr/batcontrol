@@ -5,7 +5,7 @@ timezone: Europe/Berlin #your time zone. not optional.
 time_resolution_minutes: 60 # Time resolution for forecasts: 15 (quarter-hourly) or 60 (hourly). Default: 60
 loglevel: debug
 logfile_enabled: true
-log_everything: false # if false debug messages from fronius.auth and urllib3.connectionpool will be suppressed
+log_everything: false # if false, chatty libraries (fronius.auth, urllib3, websockets, mcp, sse_starlette) log only warnings or info
 max_logfile_size: 200 #kB
 logfile_path: logs/batcontrol.log
 ```
@@ -53,7 +53,18 @@ To reduce the noise in the default setup, we introduced
 ```
 log_everything: false
 ```
-Setting this to `true`, the logmessage from Fronius authentication logic + HTTP-Requests are visible in the logfile. These are very verbose messages, which is the reason to only enable it for debugging purposes.
+Setting this to `true`, the messages of these chatty loggers are visible in the logfile:
+
+| Logger | With `false` |
+|---|---|
+| `batcontrol.inverter.fronius.auth` (Fronius authentication) | info and above |
+| `urllib3.connectionpool` (every HTTP request) | warnings only |
+| `websockets.protocol`, `websockets.client`, `asyncio` | warnings only |
+| `batcontrol.forecastconsumption.forecast_homeassistant.details`, `.communication` | info and above |
+| `mcp` and everything below it (one line per MCP request) | warnings only |
+| `sse_starlette.sse` (every event of an MCP streaming response) | warnings only |
+
+These are very verbose messages, which is the reason to only enable it for debugging purposes.
 
 
 ### Enable / Disable logfile

@@ -426,5 +426,11 @@
         "previous_value": null
       }
     }
+  },
+  "schedule": {
+    "$generate": "schedule",
+    "options": {
+      "soc": 63
+    }
   }
 }

@@ -9,6 +9,7 @@ import {
 } from './api.js'
 
 import { loadFixture } from '../../fixtures/load.js'
+import { generateSchedule } from '../../fixtures/schedule.js'
 
 const defaultFixture = loadFixture('default')
 const fullFixture = loadFixture('battery-full')
@@ -249,7 +250,9 @@ describe('the decision trace', () => {
 function stubApi(answers) {
   const fetch = vi.fn(async (url) => {
     const path = url.slice(url.indexOf('api/v1/') + 'api/v1/'.length)
-    const [status, body] = answers[path] ?? [200, defaultFixture[path]]
+    let [status, body] = answers[path] ?? [200, defaultFixture[path]]
+    // Generated entries, as the dev server answers them (vite.fixtures.js).
+    if (body?.$generate === 'schedule') body = generateSchedule(body.options)
     return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
       status,
       headers: { 'content-type': 'application/json' },
@@ -260,6 +263,42 @@ function stubApi(answers) {
 }
 
 const envelope = (error, detail = error) => ({ ok: false, timestamp: 0, error, detail })
+
+describe('schedule', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['no slots', {}],
+    ['slots null', { slots: null }],
+    ['slots not a list', { slots: 'pending' }],
+  ])('a payload with %s is "no plan" and leaves the other tiles alone', (_, schedule) => {
+    const v = normalize({
+      status: defaultFixture.status.data,
+      battery: defaultFixture.battery.data,
+      current: defaultFixture.current.data,
+      schedule,
+    })
+    expect(v.schedule).toBeNull()
+    expect(v.soc).toBe(65)
+  })
+
+  it('today\'s backend answers not_found: no schedule, the rest renders', async () => {
+    stubApi({ schedule: [404, envelope('not_found', 'No such route.')] })
+    const v = await fetchAll()
+    expect(v.schedule).toBeNull()
+    expect(v.soc).toBe(65)
+  })
+
+  it('maps the GET /schedule fields', async () => {
+    stubApi({})
+    const v = await fetchAll()
+    expect(v.schedule.slots.length).toBeGreaterThan(0)
+    expect(v.schedule.slots[0].socStart).toBeTypeOf('number')
+    expect(v.schedule.capacity).toBe(10000)
+    expect(v.schedule.overrides).toEqual([])
+    expect(v.schedule.horizonEnd).toBeTypeOf('number')
+  })
+})
 
 describe('error responses', () => {
   afterEach(() => vi.unstubAllGlobals())

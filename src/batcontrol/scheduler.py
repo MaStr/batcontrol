@@ -6,6 +6,8 @@ It uses the schedule library to run periodic tasks at specific intervals.
 The module exposes global functions for scheduling jobs that can be called from any context:
 - schedule_every(): Schedule a job to run at regular intervals
 - schedule_at(): Schedule a job to run at a specific time each day
+- schedule_hourly_at(): Schedule a job to run every hour at a given minute
+- schedule_until_done(): Retry a job every few seconds until it reports success
 - schedule_once(): Schedule a job to run once at a specific date and time
 - clear_jobs(): Clear all scheduled jobs
 - get_jobs(): Get all currently scheduled jobs
@@ -135,6 +137,70 @@ def schedule_at(time_str: str, job: Callable, job_name: str = "",
     if effective_tz is not None:
         return job_def.at(time_str, effective_tz).do(wrapped_job)
     return job_def.at(time_str).do(wrapped_job)
+
+
+def _quiet_wrapper(job: Callable, name: str) -> Callable:
+    """ Wrap a frequent job: exceptions are logged, the run itself only at
+    debug level, so a job every few minutes does not fill the log. """
+    def wrapped_job():
+        try:
+            logger.debug("Running scheduled job: %s", name)
+            result = job()
+            logger.debug("Completed scheduled job: %s", name)
+            return result
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            logger.error("Error in scheduled job '%s': %s", name, e, exc_info=True)
+            return None
+
+    wrapped_job.__name__ = name
+    return wrapped_job
+
+
+def schedule_hourly_at(minute: str, job: Callable, job_name: str = ""):
+    """
+    Schedule a job to run every hour at a given minute (globally accessible)
+
+    Args:
+        minute: Minute of the hour in ":MM" format (e.g. ":15")
+        job: The callable function to execute
+        job_name: Optional name for the job (for logging purposes)
+
+    Returns:
+        The scheduled job object
+    """
+    name = job_name or job.__name__
+    logger.info("Scheduling job '%s' to run every hour at %s", name, minute)
+    return _get_job_registry().every().hour.at(minute).do(
+        _quiet_wrapper(job, name))
+
+
+def schedule_until_done(interval_seconds: int, job: Callable, job_name: str = ""):
+    """
+    Run a job every interval_seconds until it returns True, then drop it
+    (globally accessible). For one-off work that has to wait for a
+    precondition, e.g. the first control cycle.
+
+    Args:
+        interval_seconds: Seconds between two attempts
+        job: The callable; returns True once it is done
+        job_name: Optional name for the job (for logging purposes)
+
+    Returns:
+        The scheduled job object
+    """
+    name = job_name or job.__name__
+    logger.info("Scheduling job '%s' every %d seconds until done",
+                name, interval_seconds)
+    wrapped = _quiet_wrapper(job, name)
+
+    def until_done():
+        if wrapped() is True:
+            logger.debug("Scheduled job '%s' is done", name)
+            return schedule.CancelJob
+        return None
+
+    until_done.__name__ = name
+    return _get_job_registry().every(interval_seconds).seconds.do(until_done)
 
 
 def schedule_once(time: str, job: Callable, job_name: str = ""):
@@ -299,6 +365,15 @@ class SchedulerThread:
             The scheduled job object
         """
         return schedule_at(time_str, job, job_name, tz)
+
+    def schedule_hourly_at(self, minute: str, job: Callable, job_name: str = ""):
+        """ Delegates to the global schedule_hourly_at(). """
+        return schedule_hourly_at(minute, job, job_name)
+
+    def schedule_until_done(self, interval_seconds: int, job: Callable,
+                            job_name: str = ""):
+        """ Delegates to the global schedule_until_done(). """
+        return schedule_until_done(interval_seconds, job, job_name)
 
     def schedule_once(self, time: str, job: Callable, job_name: str = ""):
         """

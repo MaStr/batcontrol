@@ -1,0 +1,11 @@
+{
+  "$extends": "default",
+  "schedule": {
+    "options": {
+      "startup": true,
+      "overrides": [
+        "api_mode"
+      ]
+    }
+  }
+}

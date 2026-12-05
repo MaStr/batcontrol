@@ -5,6 +5,8 @@ scheduled jobs were stored on the ``schedule`` library's global singleton
 and therefore leaked state across test cases.
 """
 
+import logging
+
 import schedule
 
 from batcontrol import scheduler
@@ -26,7 +28,7 @@ def test_scheduler_uses_private_instance():
 
 
 def test_reset_scheduler_drops_pending_jobs():
-    """reset_scheduler() must guarantee an empty scheduler instance."""
+    """scheduler.reset_scheduler() must guarantee an empty scheduler instance."""
     scheduler.schedule_every(1, "minutes", _noop, "job-before-reset")
     assert len(scheduler.get_jobs()) >= 1
 
@@ -107,3 +109,38 @@ def test_schedule_at_tz_with_surrounding_whitespace_is_stripped():
     scheduler.schedule_at("12:30", _noop, "padded-tz-job", tz=" UTC ")
     assert len(scheduler.get_jobs()) == 1
     scheduler.reset_scheduler()
+
+
+def test_schedule_hourly_at_registers_an_hourly_job():
+    """schedule_hourly_at(':15') runs every hour at minute 15."""
+    scheduler.reset_scheduler()
+    job = scheduler.schedule_hourly_at(":15", _noop, "hourly-job")
+    assert job.unit == "hours"
+    assert job.next_run.minute == 15
+    assert job.next_run.second == 0
+
+
+def test_schedule_until_done_drops_the_job_once_it_reports_success():
+    """The job is retried until it returns True, then removed."""
+    registry = scheduler.reset_scheduler()
+    calls = []
+
+    def attempt():
+        calls.append(1)
+        return len(calls) >= 2
+
+    scheduler.schedule_until_done(10, attempt, "until-done")
+    registry.run_all()
+    assert len(registry.get_jobs()) == 1      # not done yet
+    registry.run_all()
+    assert len(calls) == 2
+    assert registry.get_jobs() == []          # done, dropped
+
+
+def test_quiet_jobs_log_their_runs_only_at_debug(caplog):
+    """Frequent jobs must not write two INFO lines per run."""
+    registry = scheduler.reset_scheduler()
+    scheduler.schedule_hourly_at(":00", _noop, "quiet-job")
+    with caplog.at_level(logging.INFO, logger="batcontrol.scheduler"):
+        registry.run_all()
+    assert "quiet-job" not in caplog.text

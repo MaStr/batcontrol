@@ -336,6 +336,76 @@ class PeakShavingStatus(BaseModel):
         None, description='Reason code of that outcome.')
 
 
+class ScheduleSlot(BaseModel):  # pylint: disable=too-many-instance-attributes
+    """ One planned slot of the schedule preview. """
+    time_start: int = Field(..., description='Slot start, epoch milliseconds.')
+    time_end: int = Field(..., description='Slot end, epoch milliseconds.')
+    mode: int = Field(
+        ...,
+        description='Planned inverter mode: -1 force charge from the grid,'
+                    ' 0 avoid discharge, 8 limit PV charge rate, 10 allow'
+                    ' discharge.')
+    mode_code: str = Field(..., description='Machine readable mode code.')
+    mode_label: str = Field(..., description='Display label of the mode.')
+    soc_start_percent: float = Field(
+        ...,
+        description='Simulated SoC in percent at the start of the slot; for'
+                    ' the current slot the SoC now.')
+    soc_percent: float = Field(
+        ..., description='Simulated SoC in percent at the end of the slot.')
+    stored_energy_wh: float = Field(
+        ..., description='Simulated stored energy in Wh at the end of the'
+                         ' slot.')
+    battery_energy_wh: float = Field(
+        ...,
+        description='Energy in Wh into (positive) or out of (negative) the'
+                    ' battery during the slot.')
+    grid_charge_energy_wh: float = Field(
+        ..., description='Part of battery_energy_wh charged from the grid,'
+                         ' in Wh.')
+    production_wh: float = Field(
+        ..., description='Forecast PV energy in Wh in the slot (the remaining'
+                         ' part for the current slot).')
+    consumption_wh: float = Field(
+        ..., description='Forecast consumption in Wh in the slot (the'
+                         ' remaining part for the current slot).')
+    charge_rate_w: Optional[int] = Field(
+        None, description='Grid charge rate in W; only in mode -1.')
+    charge_limit_w: Optional[int] = Field(
+        None, description='PV charge limit in W; only in mode 8.')
+    lookahead_hours: float = Field(
+        ...,
+        description='Hours of forecast left after the end of the slot. The'
+                    ' logic plans less reliably near the end of the forecast.')
+
+
+class Schedule(BaseModel):
+    """ The 24 h schedule preview: planned modes and simulated SoC. """
+    computed_at: int = Field(
+        ..., description='When the plan was computed, epoch milliseconds.')
+    interval_minutes: int = Field(
+        ..., description='Slot length in minutes (15 or 60).')
+    horizon_end: int = Field(
+        ...,
+        description='End of the forecast the plan is based on, epoch'
+                    ' milliseconds. Nothing after it can be planned.')
+    gross_capacity_wh: float = Field(
+        ..., description='Battery capacity in Wh at 100 % SoC.')
+    min_soc: Optional[float] = Field(
+        None, description='MIN_SOC in percent; null when unknown.')
+    max_soc: Optional[float] = Field(
+        None, description='MAX_SOC in percent; null when unknown.')
+    overrides: list[str] = Field(
+        ...,
+        description='Active interventions the plan ignores: api_mode,'
+                    ' discharge_block, grid_charge_lock, evcc_peak_shaving.')
+    slots: list[ScheduleSlot] = Field(
+        ...,
+        description='From the start of the current hour (past quarters as'
+                    ' planned) to the full hour after now + 24 h, or to the'
+                    ' end of the forecast.')
+
+
 class InverterRef(BaseModel):
     """ One inverter in the list. """
     id: int = Field(..., description='Inverter id, the N of /inverter/{N}'

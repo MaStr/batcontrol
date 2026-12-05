@@ -22,6 +22,7 @@ EXPECTED_TOOLS = {
     'batcontrol_get_net_consumption_forecast',
     'batcontrol_get_solar',
     'batcontrol_get_peak_shaving',
+    'batcontrol_get_schedule',
     'batcontrol_list_inverters',
     'batcontrol_get_inverter',
     'batcontrol_get_decision',

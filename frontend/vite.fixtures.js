@@ -18,6 +18,7 @@
  *   VITE_FIXTURE=no-data npm run dev:fixtures
  */
 import { loadFixture } from './fixtures/load.js'
+import { generateSchedule } from './fixtures/schedule.js'
 
 const PREFIX = '/api/v1/'
 
@@ -89,6 +90,16 @@ export function fixtureApi(name = 'default') {
               detail: `Fixture "${name}" has no entry for ${path}.`,
             }),
           )
+          return
+        }
+
+        // Generated entries are built around the current time already and
+        // need no rebasing (see fixtures/schedule.js).
+        if (body.$generate === 'schedule') {
+          res.statusCode = 200
+          res.setHeader('content-type', 'application/json')
+          res.setHeader('cache-control', 'no-store')
+          res.end(JSON.stringify(generateSchedule(body.options)))
           return
         }
 

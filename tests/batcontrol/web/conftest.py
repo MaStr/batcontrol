@@ -18,11 +18,15 @@ from batcontrol.inverter.api_values import InverterValues
 from batcontrol.logic.decision_trace import (
     Decision, DecisionRecord, DecisionTrace, Outcome, Reason,
 )
-from batcontrol.modes import MODE_ALLOW_DISCHARGING, MODE_NAMES
+from batcontrol.modes import (
+    MODE_ALLOW_DISCHARGING, MODE_AVOID_DISCHARGING, MODE_FORCE_CHARGING,
+    MODE_LIMIT_BATTERY_CHARGE_RATE, MODE_NAMES,
+)
 from batcontrol.runtime_state import (
     BatteryState, CalculationResult, ConfiguredParameters, PeakShavingState,
     SolarMetrics,
 )
+from batcontrol.schedule_simulation import SchedulePlan, ScheduleSlot
 from batcontrol.web.snapshot import ForecastSnapshot
 
 # The REST surface, kept once: the documented path template, mapped to a
@@ -38,6 +42,7 @@ API_PATHS = {
     '/api/v1/price/status': '/api/v1/price/status',
     '/api/v1/solar': '/api/v1/solar',
     '/api/v1/peak-shaving': '/api/v1/peak-shaving',
+    '/api/v1/schedule': '/api/v1/schedule',
     '/api/v1/inverters': '/api/v1/inverters',
     '/api/v1/inverter/{inverter_id}': '/api/v1/inverter/0',
     '/api/v1/forecast': '/api/v1/forecast',
@@ -69,6 +74,33 @@ def recent_run_time() -> float:
     itself, exactly like the real loop does.
     """
     return time.time()
+
+
+def sample_schedule_plan(run_time: float) -> SchedulePlan:
+    """A plan of four hourly slots from the hour of run_time: grid charge,
+    avoid, limit, allow."""
+    start = run_time - run_time % 3600
+    rows = [
+        # mode, soc start, soc end, battery Wh, grid Wh, rate, limit
+        (MODE_FORCE_CHARGING, 40.0, 60.0, 2200.0, 2200.0, 2200, None),
+        (MODE_AVOID_DISCHARGING, 60.0, 60.0, 0.0, 0.0, None, None),
+        (MODE_LIMIT_BATTERY_CHARGE_RATE, 60.0, 65.5, 605.0, 0.0, None, 600),
+        (MODE_ALLOW_DISCHARGING, 65.5, 62.0, -385.0, 0.0, None, None),
+    ]
+    slots = tuple(
+        ScheduleSlot(
+            start=start + i * 3600, end=start + (i + 1) * 3600, mode=mode,
+            soc_start_percent=soc_start, soc_percent=soc_end,
+            stored_energy=soc_end * 110, battery_energy=battery,
+            grid_charge_energy=grid, production=900.0, consumption=450.0,
+            charge_rate_w=rate, charge_limit_w=limit,
+            lookahead_hours=float(3 - i))
+        for i, (mode, soc_start, soc_end, battery, grid, rate, limit)
+        in enumerate(rows))
+    return SchedulePlan(
+        computed_at=run_time, interval_minutes=60, horizon_end=start + 4 * 3600,
+        gross_capacity=11000.0, min_soc=7.0, max_soc=100.0,
+        overrides=(), slots=slots)
 
 
 class FakeInverter:
@@ -178,6 +210,7 @@ class FakeBatcontrol:  # pylint: disable=too-many-instance-attributes
             self.peak_shaving_state = PeakShavingState(
                 enabled=False, active=False, suspended_by=None,
                 charge_limit_w=-1)
+        self.schedule_plan = sample_schedule_plan(run_time) if with_data else None
         self.forecast_snapshot = None
         if with_data:
             self.forecast_snapshot = ForecastSnapshot.build(

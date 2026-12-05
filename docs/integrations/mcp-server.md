@@ -70,6 +70,7 @@ All read-only, all reporting values from the last completed control cycle.
 | `batcontrol_get_net_consumption_forecast` | Consumption minus production; negative is surplus |
 | `batcontrol_get_solar` | Whether there is solar surplus, and how low the battery gets until PV takes over |
 | `batcontrol_get_peak_shaving` | Whether peak shaving ran, was suspended by evcc, and which PV charge limit it set |
+| `batcontrol_get_schedule` | The expected mode and simulated SoC per slot for the next 24 hours: when it charges from the grid, whether the battery lasts the evening |
 | `batcontrol_list_inverters` | The inverters by id |
 | `batcontrol_get_inverter` | The values of one inverter |
 | `batcontrol_get_decision` | Why the current mode was chosen, with the decisive rule |
@@ -91,6 +92,9 @@ Worth knowing before trusting an answer - the tools say so too, but assistants s
   does not know that the oven is on.
 - The decision journal lives in memory. After a restart it is empty, and it holds a few hundred
   entries at most - it is not a history.
+- The schedule (`batcontrol_get_schedule`) is a simulation with an ideal battery on the same
+  forecasts. It ignores active interventions (it names them) and ends with the forecast - before
+  the day-ahead prices are out, often at midnight.
 - Before the first control cycle every tool answers "no data yet" rather than guessing.
 
 ## Security

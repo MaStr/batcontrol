@@ -402,6 +402,56 @@ class BatcontrolService:
             'solar_limit_reason': state.solar_limit_reason,
         }
 
+    # -- schedule preview --------------------------------------------------
+
+    def schedule(self) -> Dict[str, Any]:
+        """ The 24 h schedule preview (schedule_simulation.py).
+
+        Computed by the scheduler every 15 minutes from the frozen inputs of
+        the last cycle; this only formats the frozen plan. Active
+        interventions are ignored by the plan and named in `overrides`.
+        """
+        plan = self._bc.schedule_plan
+        if plan is None:
+            raise NoDataAvailable(
+                'No schedule yet. It is computed after the first control'
+                ' cycle and then every 15 minutes.')
+        if plan.slots[-1].end <= time.time():
+            raise ForecastExpired(
+                'Every slot of the last schedule has passed. The schedule'
+                ' is computed from the forecast of the last control cycle.')
+        return {
+            'computed_at': _ms(plan.computed_at),
+            'interval_minutes': plan.interval_minutes,
+            'horizon_end': _ms(plan.horizon_end),
+            'gross_capacity_wh': _round(plan.gross_capacity),
+            'min_soc': _round(plan.min_soc),
+            'max_soc': _round(plan.max_soc),
+            'overrides': list(plan.overrides),
+            'slots': [self._schedule_slot(slot) for slot in plan.slots],
+        }
+
+    @staticmethod
+    def _schedule_slot(slot) -> Dict[str, Any]:
+        """ One planned slot, times in epoch ms. """
+        return {
+            'time_start': _ms(slot.start),
+            'time_end': _ms(slot.end),
+            'mode': slot.mode,
+            'mode_code': mode_code(slot.mode),
+            'mode_label': mode_label(slot.mode),
+            'soc_start_percent': _round(slot.soc_start_percent),
+            'soc_percent': _round(slot.soc_percent),
+            'stored_energy_wh': _round(slot.stored_energy),
+            'battery_energy_wh': _round(slot.battery_energy),
+            'grid_charge_energy_wh': _round(slot.grid_charge_energy),
+            'production_wh': _round(slot.production),
+            'consumption_wh': _round(slot.consumption),
+            'charge_rate_w': slot.charge_rate_w,
+            'charge_limit_w': slot.charge_limit_w,
+            'lookahead_hours': _round(slot.lookahead_hours, 2),
+        }
+
     # -- inverters --------------------------------------------------------
 
     def _inverters(self) -> list:

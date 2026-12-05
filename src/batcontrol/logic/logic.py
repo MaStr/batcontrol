@@ -51,8 +51,13 @@ class Logic:
     """ Factory for logic classes. """
     print_class_message = True
     @staticmethod
-    def create_logic(time_resolution_minutes: int, config: dict, timezone) -> LogicInterface:
-        """ Select and configure a logic class based on the given configuration """
+    def create_logic(time_resolution_minutes: int, config: dict, timezone,
+                     common=None) -> LogicInterface:
+        """ Select and configure a logic class based on the given configuration
+
+        common: the CommonLogic the instance works with. None uses the shared
+        singleton (control loop); the schedule simulation passes a copy.
+        """
         battery_control = config.get('battery_control', {})
         request_type = battery_control.get('type', 'default').lower()
         logic = None
@@ -60,13 +65,15 @@ class Logic:
             if Logic.print_class_message:
                 logger.info('Using "default" logic (incl. peak shaving)')
                 Logic.print_class_message = False
-            logic = DefaultLogic(timezone, interval_minutes=time_resolution_minutes)
+            logic = DefaultLogic(timezone, interval_minutes=time_resolution_minutes,
+                                 common=common)
         elif request_type == 'next':
             if Logic.print_class_message:
                 logger.info('Using "next" logic (alias for "default"; '
                             'peak shaving is now part of "default")')
                 Logic.print_class_message = False
-            logic = NextLogic(timezone, interval_minutes=time_resolution_minutes)
+            logic = NextLogic(timezone, interval_minutes=time_resolution_minutes,
+                              common=common)
         else:
             raise RuntimeError(
                 f'[Logic] Unknown logic type "{request_type}" specified in configuration')
