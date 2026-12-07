@@ -217,7 +217,7 @@ def check_tls(config: dict, section: str) -> None:
         ('keyfile', keyfile),
     )
     for key, path in files:
-        if path and not os.path.isfile(path):
+        if path and not (isinstance(path, str) and os.path.isfile(path)):
             raise ValueError(f'{section}: {key} not found or not a file: {path}')
 
 
@@ -227,17 +227,24 @@ def configure_tls(client, config: dict, section: str) -> None:
     Does nothing unless ``tls`` is true.
 
     Raises:
-        ValueError: on unusable TLS settings, see check_tls().
+        ValueError: on unusable TLS settings, see check_tls(), and on
+            certificates, keys or ciphers the ssl module rejects.
     """
     if config.get('tls') is not True:
         return
     check_tls(config, section)
-    client.tls_set(
-        ca_certs=config['cafile'],
-        certfile=config.get('certfile') or None,
-        keyfile=config.get('keyfile') or None,
-        ciphers=config.get('ciphers') or None,
-    )
+    try:
+        client.tls_set(
+            ca_certs=config['cafile'],
+            certfile=config.get('certfile') or None,
+            keyfile=config.get('keyfile') or None,
+            ciphers=config.get('ciphers') or None,
+        )
+    except (OSError, TypeError, ValueError) as exc:
+        # ssl.SSLError is an OSError and does not name the setting
+        raise ValueError(
+            f'{section}: cafile, certfile, keyfile or ciphers cannot be '
+            f'used for TLS: {exc}') from exc
 
 
 def parse_client_id(config: dict) -> str:
@@ -268,6 +275,32 @@ def collect_errors(*checks) -> list:
     return errors
 
 
+def is_topic_filter(topic) -> bool:
+    """ Whether paho accepts topic for a subscription.
+
+    A wildcard must fill a whole level, and # must be the last one.
+    """
+    if not isinstance(topic, str) or not topic \
+            or len(topic.encode('utf-8')) > 65535:
+        return False
+    *parents, last = topic.split('/')
+    return (all(level == '+' or not set(level) & {'+', '#'}
+                for level in parents)
+            and (last in ('+', '#') or not set(last) & {'+', '#'}))
+
+
+def _credential_errors(config: dict, section: str) -> list:
+    """ Credentials paho cannot send. The values are never part of the
+    message. They are only used if both keys are present. """
+    if 'username' not in config or 'password' not in config \
+            or config['username'] is None:
+        return []
+    return [f'{section}: {key} must be a text, got a value of type '
+            f'{type(config[key]).__name__} (put it in quotes)'
+            for key in ('username', 'password')
+            if config[key] is not None and not isinstance(config[key], str)]
+
+
 def broker_config_errors(config: dict, section: str) -> list:
     """ What keeps a broker section from connecting, without connecting.
 
@@ -276,7 +309,7 @@ def broker_config_errors(config: dict, section: str) -> list:
     """
     errors = []
     broker = config.get('broker')
-    if not isinstance(broker, str) or not broker:
+    if not isinstance(broker, str) or not broker.strip():
         errors.append(
             f'{section}: broker must be a host name or IP address, '
             f'got {broker!r}')
@@ -287,16 +320,35 @@ def broker_config_errors(config: dict, section: str) -> list:
             raise ValueError(
                 f'{section}: port must be greater than 0, got {port}')
 
-    return errors + collect_errors(
-        check_port, lambda: check_tls(config, section))
+    def check_tls_files():
+        # Loads the files into a client that is never connected
+        configure_tls(
+            mqtt.Client(
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION2),
+            config, section)
+
+    return errors + _credential_errors(config, section) + collect_errors(
+        check_port, check_tls_files)
 
 
 def mqtt_config_errors(config: dict) -> list:
     """ What keeps MqttApi from starting with this mqtt section. """
     errors = []
-    if not isinstance(config.get('topic'), str):
+    topic = config.get('topic')
+    if not isinstance(topic, str):
+        errors.append(f'mqtt: topic must be a text, got {topic!r}')
+    elif not is_topic_filter(f"{topic.rstrip('/')}/mode{TOPIC_SET_SUFFIX}"):
         errors.append(
-            f"mqtt: topic must be a text, got {config.get('topic')!r}")
+            f'mqtt: topic must not contain wildcards, got {topic!r}')
+    # Both are optional, every empty value counts as not set
+    discover_topic = config.get('auto_discover_topic')
+    if discover_topic and not isinstance(discover_topic, str):
+        errors.append('mqtt: auto_discover_topic must be a text, '
+                      f'got {discover_topic!r}')
+    lock_topic = config.get('grid_charge_lock_topic')
+    if lock_topic and not is_topic_filter(lock_topic):
+        errors.append('mqtt: grid_charge_lock_topic must be a valid MQTT '
+                      f'topic, got {lock_topic!r}')
     return errors + collect_errors(
         lambda: parse_client_id(config),
         lambda: parse_int_setting(

@@ -339,11 +339,13 @@ class TestParseNonNegativeNumber:
 
 
 class TestParseTimeOfDay:
-    """parse_time_of_day validates "HH:MM" and returns it unchanged."""
+    """parse_time_of_day validates a time and returns it as "HH:MM"."""
 
-    @pytest.mark.parametrize('value', ['00:00', '12:30', '23:59', '7:05'])
-    def test_valid(self, value):
-        assert parse_time_of_day(value, 'section.key') == value
+    @pytest.mark.parametrize('value, expected', [
+        ('00:00', '00:00'), ('12:30', '12:30'), ('23:59', '23:59'),
+        ('7:05', '07:05'), ('7:5', '07:05')])
+    def test_valid(self, value, expected):
+        assert parse_time_of_day(value, 'section.key') == expected
 
     @pytest.mark.parametrize('value', ['24:00', '12.30', '', None, 1230])
     def test_invalid_names_the_key(self, value):

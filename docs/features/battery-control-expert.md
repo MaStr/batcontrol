@@ -279,7 +279,7 @@ battery_control_expert:
   market_price_refresh_time: "12:30"
 ```
 
-- The value is a time of day as `"HH:MM"` in **UTC**, not in your local time zone.
+- The value is a time of day as `"HH:MM"` in **UTC**, not in your local time zone. `"7:05"` is used as `"07:05"`.
 - The value is validated at startup. An invalid value (for example `"25:00"` or `"12.30"`) aborts startup with a `ValueError`.
 - When the refresh runs, batcontrol logs `Hard price refresh at HH:MM UTC - fetching fresh market prices`.
 

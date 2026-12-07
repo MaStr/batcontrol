@@ -102,6 +102,11 @@ NUMERIC_KEYS = {
         'min_soc',
         'max_soc',
         'outage_tolerance_minutes',
+        'port',
+        'unit_id',
+        'meter_unit_id',
+        'revert_seconds',
+        'cache_ttl',
     ),
 }
 

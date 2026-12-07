@@ -12,6 +12,7 @@ from .baseclass import (
 from .fronius_modbus import FroniusModbusGridStatusReader
 from .fronius_modbus import FroniusModbusInverter
 from .fronius_modbus import FroniusModbusTcpTransport
+from ..mqtt_api import is_topic_filter
 from .group import InverterGroup
 from .inverter_interface import InverterInterface
 from .resilient_wrapper import (
@@ -24,11 +25,19 @@ logger = logging.getLogger(__name__)
 # Keys without a default per inverter type, besides max_grid_charge_rate.
 # Also the list of the known types.
 REQUIRED_KEYS = {
-    'fronius_gen24': ('user', 'password'),
+    'fronius_gen24': ('address', 'user', 'password'),
     'fronius-modbus': ('address', 'capacity'),
     'mqtt': ('capacity',),
     'dummy': (),
 }
+
+# FroniusWR.get_auth_header() refuses anything shorter
+FRONIUS_MIN_CREDENTIAL_LENGTH = 4
+
+
+def _is_number(value) -> bool:
+    """ Whether the core can compute with value. A bool is an int. """
+    return isinstance(value, (int, float))
 
 
 class Inverter:
@@ -79,12 +88,13 @@ class Inverter:
         return InverterGroup(inverters)
 
     @staticmethod
-    def config_errors(config) -> list:
-        """ What keeps create_inverters() from working, as messages.
+    def config_errors(config, mqtt_enabled: bool = False) -> list:
+        """ What keeps batcontrol from starting with this 'inverter' config
+        section, as messages.
 
-        Checks the 'inverter' config section without creating an inverter
-        and without changing the section. Used by the startup validation
-        (config/validation.py).
+        Does not create an inverter and does not change the section. Used
+        by the startup validation (config/validation.py). The topic of an
+        MQTT inverter is only used at startup if mqtt is enabled.
         """
         try:
             Inverter._check_section(config)
@@ -98,25 +108,63 @@ class Inverter:
                 Inverter._require_max_grid_charge_rate(dict(entry), index)
             except RuntimeError as exc:
                 errors.append(str(exc))
-            errors.extend(Inverter._type_errors(entry, index))
+            errors.extend(Inverter._type_errors(entry, index, mqtt_enabled))
             errors.extend(Inverter._number_errors(entry, index))
+        errors.extend(
+            Inverter._max_pv_rate_message(index, entries[index])
+            for index in Inverter._unusable_max_pv_rates(entries)[0])
         return errors
+
+    @staticmethod
+    def config_warnings(config) -> list:
+        """ max_pv_charge_rate values that are no number, but do not keep
+        batcontrol from starting, as messages. """
+        entries = config if isinstance(config, list) else [config]
+        if not all(isinstance(entry, dict) for entry in entries):
+            return []
+        return [Inverter._max_pv_rate_message(index, entries[index])
+                for index in Inverter._unusable_max_pv_rates(entries)[1]]
+
+    @staticmethod
+    def _max_pv_rate_message(index: int, config: dict) -> str:
+        return (f'[Inverter] Inverter {index}: max_pv_charge_rate must be a '
+                f"number, got {config['max_pv_charge_rate']!r}")
+
+    @staticmethod
+    def _unusable_max_pv_rates(entries: list) -> tuple:
+        """ Indexes of the entries whose max_pv_charge_rate is no number:
+        (those that stop startup, those that do not).
+
+        The core compares the rates in order and stops at the first one
+        without a limit (missing, 0 or below); it never looks at the rest.
+        """
+        stopping, unread = [], []
+        compared = True
+        for index, entry in enumerate(entries):
+            rate = entry.get('max_pv_charge_rate', 0)
+            if not _is_number(rate):
+                (stopping if compared else unread).append(index)
+            elif rate <= 0:
+                compared = False
+        return stopping, unread
 
     @staticmethod
     def _number_errors(config: dict, index: int) -> list:
         """ Optional values that are computed with right after the inverter
-        was created, as messages if they are not a number. """
-        keys = ['max_pv_charge_rate', 'min_pv_charge_rate']
+        was created, as messages if they are not a number.
+        max_pv_charge_rate: see _unusable_max_pv_rates(). """
+        keys = ['min_pv_charge_rate']
         if config.get('enable_resilient_wrapper', True):
             keys.append('outage_tolerance_minutes')
         return [f'[Inverter] Inverter {index}: {key} must be a number, '
                 f'got {config[key]!r}'
                 for key in keys
-                if key in config and not isinstance(config[key], (int, float))]
+                if key in config and not _is_number(config[key])]
 
     @staticmethod
-    def _type_errors(config: dict, index: int) -> list:
-        """ Unknown type or missing keys of one inverter, as messages. """
+    def _type_errors(config: dict, index: int, mqtt_enabled: bool) -> list:
+        """ Unknown type, missing keys or values the type cannot start with
+        of one inverter, as messages. """
         raw_type = config.get('type')
         inverter_type = raw_type.lower() if isinstance(raw_type, str) else None
         if inverter_type not in REQUIRED_KEYS:
@@ -126,11 +174,71 @@ class Inverter:
             ]
         missing = [key for key in REQUIRED_KEYS[inverter_type]
                    if key not in config]
-        if inverter_type == 'fronius_gen24' \
-                and not str(config.get('address') or '').strip():
+        if inverter_type == 'fronius_gen24' and 'address' in config \
+                and not str(config['address'] or '').strip():
+            # create_inverter() treats an empty address as missing
             missing.insert(0, 'address')
+        problems = [f'{key} is required' for key in missing]
+        if inverter_type == 'fronius_gen24':
+            problems += Inverter._fronius_problems(config)
+        else:
+            problems += Inverter._battery_problems(config, inverter_type)
+        if inverter_type == 'fronius-modbus':
+            problems += Inverter._modbus_problems(config)
+        if inverter_type == 'mqtt' and mqtt_enabled:
+            topic = config.get('base_topic', 'default')
+            if not isinstance(topic, str) \
+                    or not is_topic_filter(f"{topic.rstrip('/')}/status/#"):
+                problems.append(
+                    f'base_topic must be a valid MQTT topic, got {topic!r}')
         return [f'[Inverter] Inverter {index} (type {inverter_type}): '
-                f'{key} is required' for key in missing]
+                f'{problem}' for problem in problems]
+
+    @staticmethod
+    def _fronius_problems(config: dict) -> list:
+        """ Values FroniusWR refuses. Never contains the password. """
+        problems = [
+            f'{key} must be a text of at least '
+            f'{FRONIUS_MIN_CREDENTIAL_LENGTH} characters '
+            '(put a number in quotes)'
+            for key in ('user', 'password')
+            if key in config and not (
+                isinstance(config[key], str)
+                and len(config[key]) >= FRONIUS_MIN_CREDENTIAL_LENGTH)]
+        if 'capacity' in config:
+            try:
+                usable = math.isfinite(float(config['capacity']))
+            except (TypeError, ValueError):
+                usable = False
+            if not usable:
+                problems.append('capacity must be a finite number in Wh, '
+                                f"got {config['capacity']!r}")
+        return problems
+
+    @staticmethod
+    def _battery_problems(config: dict, inverter_type: str) -> list:
+        """ capacity and max_soc, which the core multiplies right after the
+        inverter was created. Fronius GEN24 reads max_soc from the device.
+        """
+        return [
+            f'{key} must be a number, got {config[key]!r}'
+            for key in ('capacity', 'max_soc')
+            if key in config and not _is_number(config[key])
+            # The dummy uses its default for an empty value
+            and not (inverter_type == 'dummy' and config[key] is None)]
+
+    @staticmethod
+    def _modbus_problems(config: dict) -> list:
+        """ Connection settings the socket refuses without connecting. """
+        problems = []
+        if 'address' in config and not isinstance(config['address'], str):
+            problems.append('address must be a host name or IP address, '
+                            f"got {config['address']!r}")
+        port = config.get('port', 502)
+        if not isinstance(port, int) or not 0 <= port <= 65535:
+            problems.append(
+                f'port must be an integer up to 65535, got {port!r}')
+        return problems
 
     @staticmethod
     def _check_section(config) -> None:

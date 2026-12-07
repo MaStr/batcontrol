@@ -239,19 +239,20 @@ def parse_integer(value, config_key: str) -> int:
 
 
 def parse_time_of_day(value, config_key: str) -> str:
-    """Validate a time of day config value and return it unchanged.
+    """Validate a time of day config value and return it as "HH:MM".
 
     Accepts "HH:MM" and "H:MM" (24 h, e.g. '12:30' or '7:05'), as parsed
-    by ``datetime.strptime`` with ``%H:%M``.
+    by ``datetime.strptime`` with ``%H:%M``. The result always has two
+    digits each, the schedule library rejects '7:05'.
     """
     try:
-        datetime.datetime.strptime(value, "%H:%M")
+        parsed = datetime.datetime.strptime(value, "%H:%M")
     except (ValueError, TypeError) as exc:
         raise ValueError(
             f"{config_key} must be "
             f"a valid H:MM or HH:MM time string (e.g. '12:30'), got: {value!r}"
         ) from exc
-    return value
+    return parsed.strftime("%H:%M")
 
 
 def parse_bool_config(value, config_key: str) -> bool:

@@ -473,11 +473,11 @@ class Batcontrol:
                 self.max_forecast_hours = parse_non_negative_number(
                     battery_control_expert['max_forecast_hours'],
                     'battery_control_expert.max_forecast_hours')
-            raw_refresh_time = battery_control_expert.get(
-                'market_price_refresh_time',
-                self.market_price_refresh_time)
-            self._validate_market_price_refresh_time(raw_refresh_time)
-            self.market_price_refresh_time = raw_refresh_time
+            self.market_price_refresh_time = parse_time_of_day(
+                battery_control_expert.get(
+                    'market_price_refresh_time',
+                    self.market_price_refresh_time),
+                'battery_control_expert.market_price_refresh_time')
 
         # Only parse/validate whichever location will actually be used, so
         # an invalid deprecated battery_control value never blocks startup
@@ -914,12 +914,6 @@ class Batcontrol:
             # A group computes it from the member capacities, which may
             # need the device. The check is optional, startup is not.
             return None
-
-    @staticmethod
-    def _validate_market_price_refresh_time(value: str) -> None:
-        """Raise ValueError if value is not a valid H:MM or HH:MM time string."""
-        parse_time_of_day(
-            value, 'battery_control_expert.market_price_refresh_time')
 
     def _hard_refresh_prices(self) -> None:
         """Force a price refresh regardless of cache state.

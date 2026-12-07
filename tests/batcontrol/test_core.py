@@ -1678,6 +1678,17 @@ class TestMarketPriceRefresh:
         assert bc.market_price_refresh_time == valid_value
         bc.shutdown()
 
+    def test_single_digit_hour_is_scheduled(self, mocker):
+        """The schedule library rejects '7:05', after the inverter was
+        already changed."""
+        self._patch_core(mocker)
+        config = dict(self.BASE_CONFIG)
+        config['battery_control_expert'] = {
+            'market_price_refresh_time': '7:05'}
+        bc = Batcontrol(config)
+        assert bc.market_price_refresh_time == '07:05'
+        bc.shutdown()
+
     def test_shutdown_clears_scheduled_jobs(self, mocker):
         """shutdown() must clear the job registry so multiple instantiations do not accumulate jobs."""
         from batcontrol import scheduler as sched_module
