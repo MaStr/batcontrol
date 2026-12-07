@@ -1,17 +1,22 @@
-"""Startup validation of configuration sections with Pydantic models.
+"""Startup validation of the configuration.
 
-The environment variable BATCONTROL_CONFIG_VALIDATION selects the mode:
+validate_config() is the first step of Batcontrol.__init__. Values the
+core cannot start with stop batcontrol there in every mode, before the
+inverter is created and changed. The checks use the parsers of the core,
+so only configurations stop that never started. One exception:
+always_allow_discharge_limit 0 or below stops startup, because it switches
+the whole control off.
 
-- warn (default): every finding is logged and startup continues on the
-  existing code path, which still raises exactly where it raised before.
-  A configuration that started before keeps starting.
-- strict: values the code cannot use stop batcontrol right at startup
-  with a message naming the key. Plausibility findings stay warnings.
+The environment variable BATCONTROL_CONFIG_VALIDATION selects what happens
+with values that start, but fail later in the control cycle:
 
-In both modes, numeric strings are replaced by their numbers in the
-config dict (the Home Assistant add-on delivers some numbers as strings),
-and always_allow_discharge_limit 0 or below stops startup, because it
-switches the whole control off.
+- warn (default): they are logged as errors and startup continues. A
+  configuration that started before keeps starting.
+- strict: they stop startup as well.
+
+Plausibility findings are warnings in both modes. Also in both modes,
+numeric strings are replaced by their numbers in the config dict (the Home
+Assistant add-on delivers some numbers as strings).
 
 See docs/development/pydantic-config-migration.md.
 """
@@ -22,15 +27,23 @@ from typing import Optional
 
 from pydantic import BaseModel, ValidationError
 
+from ..logic.logic_interface import PeakShavingConfig
 from .battery_control import (
     EXPERT_SECTION,
+    NOT_PARSED_AT_STARTUP,
     SECTION,
     BatteryControlExpertSection,
     BatteryControlSection,
     check_always_allow_disabled,
+    check_legacy_charge_rate_multiplier,
     check_max_soc,
     coerce_numeric_strings,
     unknown_keys,
+)
+from .general import (
+    TIME_RESOLUTION_KEY,
+    parse_time_resolution,
+    parse_timezone,
 )
 
 logger = logging.getLogger(__name__)
@@ -39,6 +52,8 @@ VALIDATION_ENV = 'BATCONTROL_CONFIG_VALIDATION'
 MODE_WARN = 'warn'
 MODE_STRICT = 'strict'
 VALIDATION_MODES = (MODE_WARN, MODE_STRICT)
+
+PEAK_SHAVING_SECTION = 'peak_shaving'
 
 
 class ConfigValidationError(ValueError):
@@ -84,16 +99,22 @@ def _format_error(section: str, error: dict) -> str:
 
 
 def _validate_section(config: dict, section: str, model: type[BaseModel],
-                      report: ValidationReport) -> Optional[BaseModel]:
-    """Validate one optional mapping section, collect its findings."""
+                      report: ValidationReport,
+                      not_fatal: tuple = ()) -> None:
+    """Validate one mapping section, collect its findings.
+
+    An unusable value is fatal, the core raises on it at startup. Keys in
+    not_fatal are the exception: the core does not look at them before the
+    control cycle, so they are errors.
+    """
     raw = config.get(section)
     if raw is None:
-        return None
+        return
     if not isinstance(raw, dict):
-        report.errors.append(
+        report.fatal.append(
             f'{section} must be a mapping of key: value settings, '
             f'got {type(raw).__name__}')
-        return None
+        return
     for key in unknown_keys(raw, model):
         report.warnings.append(
             f'Unknown key {section}.{key} is ignored (typo?)')
@@ -102,14 +123,14 @@ def _validate_section(config: dict, section: str, model: type[BaseModel],
     # pydantic would turn it into an error the code never raised.
     known = {key: value for key, value in raw.items() if isinstance(key, str)}
     try:
-        validated = model.model_validate(known, context=context)
+        model.model_validate(known, context=context)
     except ValidationError as exc:
-        validated = None
-        report.errors.extend(
-            _format_error(section, error) for error in exc.errors())
+        for error in exc.errors():
+            findings = (report.errors if error['loc'][0] in not_fatal
+                        else report.fatal)
+            findings.append(_format_error(section, error))
     # Field level warnings are collected even when another field failed
     report.warnings.extend(context['warnings'])
-    return validated
 
 
 def check_battery_control(config: dict,
@@ -121,14 +142,24 @@ def check_battery_control(config: dict,
     always_allow_discharge_limit.
     """
     report = ValidationReport()
-    if config.get(SECTION) is None:
-        report.errors.append(f'Section {SECTION} is missing')
-    else:
-        _validate_section(config, SECTION, BatteryControlSection, report)
+    section = config.get(SECTION)
+    not_fatal = NOT_PARSED_AT_STARTUP
+    if section is None:
+        report.fatal.append(f'Section {SECTION} is missing')
+    elif isinstance(section, dict) \
+            and section.get('min_grid_charge_soc') is not None:
+        # The core compares the two at startup, which fails on a limit
+        # that is not a number
+        not_fatal = tuple(key for key in NOT_PARSED_AT_STARTUP
+                          if key != 'max_charging_from_grid_limit')
+    _validate_section(
+        config, SECTION, BatteryControlSection, report, not_fatal)
     _validate_section(
         config, EXPERT_SECTION, BatteryControlExpertSection, report)
+    fatal = check_legacy_charge_rate_multiplier(config)
+    if fatal:
+        report.fatal.append(fatal)
 
-    section = config.get(SECTION)
     if isinstance(section, dict):
         fatal = check_always_allow_disabled(
             section.get('always_allow_discharge_limit', 0.9))
@@ -142,18 +173,58 @@ def check_battery_control(config: dict,
     return report
 
 
-def validate_battery_control(config: dict, inverter_max_soc=None,
-                             mode: Optional[str] = None) -> ValidationReport:
-    """Validate the battery_control sections, log the findings.
+def _check_general(config: dict, report: ValidationReport) -> None:
+    """Check time_resolution_minutes and timezone with the core's parsers."""
+    for parser, value in (
+            (parse_time_resolution, config.get(TIME_RESOLUTION_KEY, 60)),
+            (parse_timezone, config.get('timezone'))):
+        try:
+            parser(value)
+        except ValueError as exc:
+            report.fatal.append(str(exc))
+
+
+def _check_peak_shaving(config: dict, report: ValidationReport) -> None:
+    """Check peak_shaving with the parser the core uses."""
+    section = config.get(PEAK_SHAVING_SECTION, {})
+    if not isinstance(section, dict):
+        report.fatal.append(
+            f'{PEAK_SHAVING_SECTION} must be a mapping of key: value '
+            f'settings, got {type(section).__name__}')
+        return
+    try:
+        PeakShavingConfig.parse_config(config)
+    except ValueError as exc:
+        report.fatal.append(str(exc))
+
+
+def check_config(config: dict) -> ValidationReport:
+    """Run every check that needs nothing but the configuration.
+
+    Never changes config. Covers time_resolution_minutes, timezone,
+    battery_control, battery_control_expert and peak_shaving; the other
+    sections are still checked where they are used.
+    """
+    report = check_battery_control(config)
+    _check_general(config, report)
+    _check_peak_shaving(config, report)
+    return report
+
+
+def validate_config(config: dict,
+                    mode: Optional[str] = None) -> ValidationReport:
+    """Validate the configuration and log the findings: the first step of
+    the startup, before any provider or inverter is created.
+
+    The inverters write to the device in their constructor. A
+    configuration that stops startup must do so here, otherwise it leaves
+    the inverter changed.
 
     First replaces numeric strings in config by their numbers (in every
-    mode), so the core reads numbers. Raises ValueError if a value
-    switches the control off (in every mode), and in strict mode also if
-    a value cannot be used; every such message is logged as critical
-    first. Otherwise warn mode does not raise: the code after it keeps its
-    own checks. inverter_max_soc is only for callers that have the
-    inverter already; Batcontrol runs this before it creates the inverter
-    and calls warn_unreachable_always_allow() afterwards.
+    mode), so the core reads numbers. Raises ConfigValidationError for
+    fatal findings (in every mode) and in strict mode also for errors;
+    every such message is logged as critical first. The max_soc
+    cross-check needs the inverter, see warn_unreachable_always_allow().
     """
     if mode is None:
         mode = validation_mode()
@@ -161,15 +232,14 @@ def validate_battery_control(config: dict, inverter_max_soc=None,
         for key, raw, number in coerce_numeric_strings(config):
             logger.debug('[Config] %s: string %r is used as %r',
                          key, raw, number)
-        report = check_battery_control(config, inverter_max_soc)
+        report = check_config(config)
     except Exception:  # pylint: disable=broad-exception-caught
         if mode == MODE_STRICT:
             raise
-        # The validation is an addition; a bug in it must never stop a
-        # configuration that starts without it.
+        # A bug in the validation must never stop a configuration that
+        # starts without it. The core keeps its own checks.
         logger.exception(
-            '[Config] Validation of %s failed unexpectedly, continuing '
-            'without it', SECTION)
+            '[Config] Validation failed unexpectedly, continuing without it')
         return ValidationReport()
     for warning in report.warnings:
         logger.warning('[Config] %s', warning)
@@ -183,9 +253,9 @@ def validate_battery_control(config: dict, inverter_max_soc=None,
                 logger.error('[Config] %s', error)
             else:
                 logger.error(
-                    '[Config] %s (%s=%s: not stopping here; the existing '
-                    'checks may still stop startup, or the value fails in '
-                    'the control cycle)', error, VALIDATION_ENV, MODE_WARN)
+                    '[Config] %s (%s=%s: not stopping here; the value is '
+                    'expected to fail in the control cycle)',
+                    error, VALIDATION_ENV, MODE_WARN)
     if stopping:
         for message in stopping:
             logger.critical('[Config] %s', message)
@@ -198,7 +268,7 @@ def warn_unreachable_always_allow(config: dict, inverter_max_soc) -> None:
     """Log the cross-check of the inverter max_soc against
     always_allow_discharge_limit (a warning in every mode).
 
-    Separate from validate_battery_control(), because it needs the
+    Separate from validate_config(), because it needs the
     inverter, and the inverter must not be created (it writes to the
     device) for a configuration that stops startup. Never raises.
     """

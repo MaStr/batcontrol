@@ -87,12 +87,11 @@ class PeakShavingConfig:  # pylint: disable=too-many-instance-attributes
             )
 
     @classmethod
-    def from_config(cls, config: dict) -> 'PeakShavingConfig':
-        """ Create a PeakShavingConfig instance from a configuration dict.
+    def parse_config(cls, config: dict) -> 'PeakShavingConfig':
+        """ Create an instance from a configuration dict without logging.
 
-        Emits a one-time warning when ``price_active`` is enabled without a
-        configured ``price_limit``: the price component is disabled in that
-        case and behaviour falls back to time-only (if ``time_active``).
+        Used by the startup validation (config/validation.py), which runs
+        before :py:meth:`from_config` and must not repeat its warning.
 
         The removed ``mode`` key is rejected with a ValueError so stale
         configurations fail fast instead of being silently ignored.
@@ -121,7 +120,7 @@ class PeakShavingConfig:  # pylint: disable=too-many-instance-attributes
                 "combined -> both true)."
             )
 
-        instance = cls(
+        return cls(
             enabled=ps.get('enabled', False),
             allow_full_battery_after=ps.get('allow_full_battery_after', 14),
             price_limit=price_limit,
@@ -131,6 +130,17 @@ class PeakShavingConfig:  # pylint: disable=too-many-instance-attributes
             feed_in_limit_w=ps.get('feed_in_limit_w', 0.0),
             feed_in_limit_headroom=ps.get('feed_in_limit_headroom', 1.0),
         )
+
+    @classmethod
+    def from_config(cls, config: dict) -> 'PeakShavingConfig':
+        """ Create a PeakShavingConfig instance from a configuration dict.
+
+        Emits a one-time warning when ``price_active`` is enabled without a
+        configured ``price_limit``: the price component is disabled in that
+        case and behaviour falls back to time-only (if ``time_active``).
+        Raises like :py:meth:`parse_config`.
+        """
+        instance = cls.parse_config(config)
         if instance.enabled and instance.price_active \
                 and instance.price_limit is None:
             if instance.time_active:

@@ -24,7 +24,6 @@ import threading
 import dataclasses
 from typing import Optional
 
-import pytz
 import numpy as np
 
 from .mqtt_api import MqttApi, MqttConnectionError
@@ -79,7 +78,8 @@ from .runtime_state import (
 from .config import (
     parse_currency,
     parse_time_resolution,
-    validate_battery_control,
+    parse_timezone,
+    validate_config,
     warn_unreachable_always_allow,
 )
 from .value_utils import (
@@ -265,8 +265,13 @@ class Batcontrol:
         self.config = configdict
         config = configdict
 
-        # Time resolution (15 or 60 minutes), checked first: before any
-        # provider or inverter is created. The Home Assistant add-on
+        # First step: a configuration that cannot start stops here. The
+        # inverters write to the device in their constructor, so it must
+        # not get that far. Coerces numeric strings in the dict. The code
+        # below parses the same values with the same parsers.
+        validate_config(config)
+
+        # Time resolution (15 or 60 minutes). The Home Assistant add-on
         # delivers it as a string ("15"). The validated int is written
         # back, so every later reader of the dict gets it as well.
         self.time_resolution = parse_time_resolution(
@@ -280,28 +285,7 @@ class Batcontrol:
             self.intervals_per_hour
         )
 
-        tzstring = config.get('timezone')
-        if tzstring is None:
-            raise RuntimeError(
-                "Config entry 'timezone' is missing. "
-                "Set it to e.g. 'Europe/Berlin'"
-            )
-        try:
-            self.timezone = pytz.timezone(tzstring)
-        except (pytz.UnknownTimeZoneError, AttributeError) as exc:
-            # AttributeError: pytz calls .upper() on a non-string value
-            raise RuntimeError(
-                f"Config entry 'timezone' is not valid: {tzstring!r}. "
-                "Try e.g. 'Europe/Berlin'"
-            ) from exc
-
-        # Typed validation of battery_control and battery_control_expert
-        # (issue #144, stage 1). It runs before any provider or inverter is
-        # created: the inverters write to the device in their constructor,
-        # and a configuration that stops here must not leave them changed.
-        # It coerces numeric strings in the dict; in the default warn mode
-        # it otherwise only logs, the code below keeps its own checks.
-        validate_battery_control(config)
+        self.timezone = parse_timezone(config.get('timezone'))
 
         try:
             tz = os.environ['TZ']

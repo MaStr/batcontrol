@@ -2,7 +2,8 @@
 battery_control_expert (issue #144 stage 1, TODO R-L22..R-L29).
 
 Guard rail: every configuration that starts today must still start. The
-models only warn about new limits; errors are values the code cannot use.
+models only warn about new limits; errors are values that fail in the
+control cycle, fatal findings are values the core never started with.
 Two deliberate exceptions: numeric strings are coerced (more configs
 work), and always_allow_discharge_limit 0 stops startup.
 """
@@ -21,7 +22,7 @@ from batcontrol.config import (
     MODE_WARN,
     VALIDATION_ENV,
     check_battery_control,
-    validate_battery_control,
+    validate_config,
     validation_mode,
     warn_unreachable_always_allow,
 )
@@ -47,7 +48,7 @@ VALID_BATTERY_CONTROL = {
 
 def make_config(battery_control=None, expert=None):
     """A config with only the two sections of interest."""
-    config = {'battery_control': copy.deepcopy(
+    config = {'timezone': 'Europe/Berlin', 'battery_control': copy.deepcopy(
         VALID_BATTERY_CONTROL if battery_control is None else battery_control)}
     if expert is not None:
         config['battery_control_expert'] = expert
@@ -251,7 +252,7 @@ class TestErrors:
         assert report.errors == []
         assert len(report.warnings) == 1
         assert f'battery_control.{key} is {value!r}' in report.warnings[0]
-        validate_battery_control(with_value(key, value), mode=MODE_STRICT)
+        validate_config(with_value(key, value), mode=MODE_STRICT)
 
     @pytest.mark.parametrize('value', ['DEFAULT', 'Next', 'default'])
     def test_logic_type_is_case_insensitive(self, value):
@@ -268,7 +269,8 @@ class TestErrors:
         """Values the core already rejects carry the core's message."""
         report = check_battery_control(make_config(
             expert={'soften_price_difference_on_charging_factor': 0}))
-        assert report.errors == [
+        assert report.errors == []
+        assert report.fatal == [
             'battery_control_expert.soften_price_difference_on_charging_factor'
             ' must be a positive number, got 0']
 
@@ -284,28 +286,48 @@ class TestErrors:
     ])
     def test_expert_values_the_core_rejects(self, expert):
         report = check_battery_control(make_config(expert=expert))
-        assert len(report.errors) == 1
+        assert report.errors == []
+        assert len(report.fatal) == 1
         assert f'battery_control_expert.{next(iter(expert))}' \
-            in report.errors[0]
+            in report.fatal[0]
 
     @pytest.mark.parametrize('key, value', [
         ('min_grid_charge_soc', 1.5),
         ('grid_charge_target_strategy', 'sometimes'),
+        ('charge_rate_multiplier', 0),
     ])
     def test_battery_control_values_the_core_rejects(self, key, value):
         report = check_battery_control(with_value(key, value))
-        assert len(report.errors) == 1
-        assert f'battery_control.{key}' in report.errors[0]
+        assert report.errors == []
+        assert len(report.fatal) == 1
+        assert f'battery_control.{key}' in report.fatal[0]
+
+    def test_legacy_multiplier_is_ignored_if_expert_sets_it(self):
+        """The core only parses the location it uses."""
+        config = with_value('charge_rate_multiplier', 0)
+        config['battery_control_expert'] = {'charge_rate_multiplier': 1.1}
+        assert check_battery_control(config).fatal == []
+
+    @pytest.mark.parametrize('min_soc, fatal', [(None, 0), (0.3, 1)])
+    def test_grid_limit_is_fatal_only_with_min_grid_charge_soc(
+            self, min_soc, fatal):
+        """The core compares the limit at startup only if
+        min_grid_charge_soc is set; otherwise the config starts."""
+        config = with_value('max_charging_from_grid_limit', 'abc')
+        config['battery_control']['min_grid_charge_soc'] = min_soc
+        report = check_battery_control(config)
+        assert len(report.fatal) == fatal
+        assert len(report.errors) == 1 - fatal
 
     def test_expert_section_must_be_a_mapping(self):
         report = check_battery_control(make_config(expert=['a']))
-        assert report.errors == [
+        assert report.fatal == [
             'battery_control_expert must be a mapping of key: value '
             'settings, got list']
 
     def test_missing_battery_control(self):
         report = check_battery_control({})
-        assert report.errors == ['Section battery_control is missing']
+        assert report.fatal == ['Section battery_control is missing']
 
     def test_field_warnings_survive_an_error_elsewhere(self):
         section = copy.deepcopy(VALID_BATTERY_CONTROL)
@@ -399,7 +421,7 @@ class TestModes:
 
     def test_warn_logs_errors_and_does_not_raise(self, caplog):
         with caplog.at_level(logging.WARNING):
-            report = validate_battery_control(
+            report = validate_config(
                 with_value('min_price_difference', 'abc'), mode=MODE_WARN)
         assert len(report.errors) == 1
         errors = [r for r in caplog.records if r.levelno == logging.ERROR]
@@ -410,13 +432,13 @@ class TestModes:
         with caplog.at_level(logging.WARNING), \
                 pytest.raises(ConfigValidationError,
                               match='battery_control.min_price_difference'):
-            validate_battery_control(
+            validate_config(
                 with_value('min_price_difference', 'abc'), mode=MODE_STRICT)
         assert [r.levelno for r in caplog.records] == [logging.CRITICAL]
 
     def test_strict_keeps_plausibility_findings_as_warnings(self, caplog):
         with caplog.at_level(logging.WARNING):
-            report = validate_battery_control(
+            report = validate_config(
                 with_value('always_allow_discharge_limit', 90),
                 mode=MODE_STRICT)
         assert report.errors == []
@@ -426,7 +448,7 @@ class TestModes:
         mocker.patch('batcontrol.config.validation.check_battery_control',
                      side_effect=RuntimeError('bug'))
         with caplog.at_level(logging.ERROR):
-            report = validate_battery_control(make_config(), mode=MODE_WARN)
+            report = validate_config(make_config(), mode=MODE_WARN)
         assert report.errors == []
         assert 'failed unexpectedly' in caplog.text
 
@@ -434,12 +456,12 @@ class TestModes:
         mocker.patch('batcontrol.config.validation.check_battery_control',
                      side_effect=RuntimeError('bug'))
         with pytest.raises(RuntimeError):
-            validate_battery_control(make_config(), mode=MODE_STRICT)
+            validate_config(make_config(), mode=MODE_STRICT)
 
     def test_mode_is_read_from_the_environment(self, monkeypatch):
         monkeypatch.setenv(VALIDATION_ENV, 'strict')
         with pytest.raises(ValueError):
-            validate_battery_control(
+            validate_config(
                 with_value('min_recharge_amount', 'one'))
 
     def test_check_never_changes_the_config(self):
@@ -459,7 +481,7 @@ class TestModes:
                   'soften_price_difference_on_charging': 'true',
                   'market_price_refresh_time': '12:30'}
         config = make_config(section, expert)
-        validate_battery_control(config, mode=MODE_WARN)
+        validate_config(config, mode=MODE_WARN)
         assert config['battery_control'] == section
         assert config['battery_control_expert'] == {
             'round_price_digits': 4,
@@ -498,7 +520,7 @@ class TestNumericStrings:
             self, key, raw, expected, mode, caplog):
         config = with_value(key, raw)
         with caplog.at_level(logging.WARNING):
-            report = validate_battery_control(config, mode=mode)
+            report = validate_config(config, mode=mode)
         assert report.errors == []
         assert report.warnings == []
         assert caplog.records == []
@@ -516,14 +538,14 @@ class TestNumericStrings:
     @pytest.mark.parametrize('mode', [MODE_WARN, MODE_STRICT])
     def test_expert_values_are_written_back(self, key, raw, expected, mode):
         config = make_config(expert={key: raw})
-        report = validate_battery_control(config, mode=mode)
+        report = validate_config(config, mode=mode)
         assert report.errors == []
         assert report.warnings == []
         assert config['battery_control_expert'][key] == expected
 
     def test_coercion_is_logged_at_debug_level(self, caplog):
         with caplog.at_level(logging.DEBUG, logger='batcontrol.config'):
-            validate_battery_control(
+            validate_config(
                 with_value('min_price_difference', '0.05'), mode=MODE_WARN)
         assert [r.levelno for r in caplog.records] == [logging.DEBUG]
         assert 'battery_control.min_price_difference' in caplog.text
@@ -531,7 +553,7 @@ class TestNumericStrings:
     def test_coerced_value_is_checked_against_its_limit(self):
         """A numeric string gets the same plausibility check as the
         number."""
-        report = validate_battery_control(
+        report = validate_config(
             with_value('always_allow_discharge_limit', '90'), mode=MODE_WARN)
         assert report.errors == []
         assert len(report.warnings) == 1
@@ -548,16 +570,19 @@ class TestNumericStrings:
         section['min_price_difference'] = 'abc'
         section['min_recharge_amount'] = '200'
         config = make_config(section)
-        validate_battery_control(config, mode=MODE_WARN)
+        validate_config(config, mode=MODE_WARN)
         assert config['battery_control']['min_recharge_amount'] == 200
 
     def test_sections_that_are_not_mappings_are_left_alone(self):
-        config = {'battery_control': ['0.05'],
+        config = {'timezone': 'Europe/Berlin',
+                  'battery_control': ['0.05'],
                   'battery_control_expert': '0.8'}
-        report = validate_battery_control(config, mode=MODE_WARN)
-        assert config == {'battery_control': ['0.05'],
-                          'battery_control_expert': '0.8'}
-        assert len(report.errors) == 2
+        before = copy.deepcopy(config)
+        with pytest.raises(ConfigValidationError) as exc:
+            validate_config(config, mode=MODE_WARN)
+        assert config == before
+        assert 'battery_control must be a mapping' in str(exc.value)
+        assert 'battery_control_expert must be a mapping' in str(exc.value)
 
 
 class TestAlwaysAllowZero:
@@ -580,7 +605,7 @@ class TestAlwaysAllowZero:
     def test_stops_startup_in_every_mode(self, mode):
         with pytest.raises(ValueError,
                            match='always_allow_discharge_limit is 0'):
-            validate_battery_control(
+            validate_config(
                 with_value('always_allow_discharge_limit', 0), mode=mode)
 
     @pytest.mark.parametrize('mode', [MODE_WARN, MODE_STRICT])
@@ -588,7 +613,7 @@ class TestAlwaysAllowZero:
         """The message reaches the logfile, not only the traceback."""
         with caplog.at_level(logging.WARNING), \
                 pytest.raises(ConfigValidationError):
-            validate_battery_control(
+            validate_config(
                 with_value('always_allow_discharge_limit', 0), mode=mode)
         critical = [r.getMessage() for r in caplog.records
                     if r.levelno == logging.CRITICAL]
@@ -604,7 +629,7 @@ class TestAlwaysAllowZero:
         section['min_price_difference'] = 'abc'
         with caplog.at_level(logging.ERROR), \
                 pytest.raises(ValueError, match='always_allow'):
-            validate_battery_control(make_config(section), mode=MODE_WARN)
+            validate_config(make_config(section), mode=MODE_WARN)
         errors = [r.getMessage() for r in caplog.records
                   if r.levelno == logging.ERROR]
         assert len(errors) == 1
@@ -616,7 +641,7 @@ class TestAlwaysAllowZero:
         section['always_allow_discharge_limit'] = 0
         section['min_price_difference'] = 'abc'
         with pytest.raises(ValueError) as exc:
-            validate_battery_control(make_config(section), mode=MODE_STRICT)
+            validate_config(make_config(section), mode=MODE_STRICT)
         assert 'always_allow_discharge_limit' in str(exc.value)
         assert 'min_price_difference' in str(exc.value)
 
@@ -632,7 +657,7 @@ class TestAlwaysAllowZero:
     def test_negative_stops_startup_in_every_mode(self, mode):
         with pytest.raises(ConfigValidationError,
                            match='always_allow_discharge_limit is -0.1: with 0 or below'):
-            validate_battery_control(
+            validate_config(
                 with_value('always_allow_discharge_limit', '-0.1'),
                 mode=mode)
 

@@ -9,13 +9,13 @@ number, so the core computes with it instead of failing on it.
 
 Four kinds of findings:
 
-- Fatal: always_allow_discharge_limit 0 or below switches the control
-  off completely; it stops startup in every validation mode.
-- Errors: values the code cannot use. Either it already rejects them at
-  startup (the expert values, min_grid_charge_soc, ...), then the model
-  uses the very same parser, or it reads them unparsed and fails later in
-  the control cycle (a non-numeric string or an empty value as
-  min_price_difference).
+- Fatal, stops startup in every validation mode: values the core parses
+  at startup and cannot use (the expert values, min_grid_charge_soc, ...;
+  the model uses the very same parser), and always_allow_discharge_limit
+  0 or below, which switches the control off completely.
+- Errors: values the core reads unparsed and that fail later in the
+  control cycle (a non-numeric string or an empty value as
+  min_price_difference), see NOT_PARSED_AT_STARTUP.
 - Warnings: values the code accepts but that are almost certainly wrong.
   The limits are the ones the MQTT/API setters apply to the same values.
   They never stop batcontrol.
@@ -52,6 +52,18 @@ KNOWN_LOGIC_TYPES = ('default', 'next')
 
 # Upper limit of the production offset, as applied by api_set_production_offset
 MAX_PRODUCTION_OFFSET = 2.0
+
+# Keys the core does not parse at startup: an unusable value starts and
+# fails later in the control cycle. An unusable value of any other key has
+# always stopped startup.
+NOT_PARSED_AT_STARTUP = (
+    'type',
+    'min_price_difference',
+    'min_price_difference_rel',
+    'always_allow_discharge_limit',
+    'max_charging_from_grid_limit',
+    'min_recharge_amount',
+)
 
 # Numeric keys whose value is replaced by the number if it is given as a
 # numeric string, see coerce_numeric_strings(). Booleans and times of day
@@ -341,6 +353,27 @@ class BatteryControlExpertSection(BaseModel):
 def unknown_keys(section: dict, model: type[BaseModel]) -> list:
     """Keys of a section the model does not know, in config order."""
     return [key for key in section if key not in model.model_fields]
+
+
+def check_legacy_charge_rate_multiplier(config: dict) -> Optional[str]:
+    """Error text if the deprecated charge_rate_multiplier is unusable.
+
+    Like the core, only looks at battery_control.charge_rate_multiplier if
+    battery_control_expert does not set the value.
+    """
+    section = config.get(SECTION)
+    if not isinstance(section, dict) \
+            or 'charge_rate_multiplier' not in section:
+        return None
+    expert = config.get(EXPERT_SECTION)
+    if isinstance(expert, dict) and 'charge_rate_multiplier' in expert:
+        return None
+    try:
+        parse_positive_number(section['charge_rate_multiplier'],
+                              f'{SECTION}.charge_rate_multiplier')
+    except ValueError as exc:
+        return str(exc)
+    return None
 
 
 def check_always_allow_disabled(always_allow_discharge_limit) -> Optional[str]:

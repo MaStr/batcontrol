@@ -1,12 +1,15 @@
 """Checks for top-level keys of the configuration.
 
 Not a Pydantic model yet (the general section is stage 2 of issue #144,
-see docs/development/pydantic-config-migration.md); these checks run
+see docs/development/pydantic-config-migration.md).
+validate_config() runs the checks for time_resolution_minutes and timezone
 first in Batcontrol.__init__, before any provider or inverter exists.
 """
 import logging
 import math
 import re
+
+import pytz
 
 from .battery_control import parse_numeric_string
 
@@ -45,6 +48,21 @@ def parse_time_resolution(value) -> int:
         f"or 60 (hourly), got {value!r}. "
         "Please update your configuration file."
     )
+
+
+def parse_timezone(value):
+    """timezone as a pytz time zone; raises a ValueError naming the key."""
+    if value is None:
+        raise ValueError(
+            "Config entry 'timezone' is missing. "
+            "Set it to e.g. 'Europe/Berlin'")
+    try:
+        return pytz.timezone(value)
+    except (pytz.UnknownTimeZoneError, AttributeError) as exc:
+        # AttributeError: pytz calls .upper() on a non-string value
+        raise ValueError(
+            f"Config entry 'timezone' is not valid: {value!r}. "
+            "Try e.g. 'Europe/Berlin'") from exc
 
 
 def parse_currency(value) -> str:
