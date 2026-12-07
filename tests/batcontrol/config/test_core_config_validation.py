@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from batcontrol.config import VALIDATION_ENV
-from batcontrol.core import Batcontrol
+from batcontrol.config import ConfigValidationError, VALIDATION_ENV
+from batcontrol.core import Batcontrol, tariff_factory
 from batcontrol.inverter.group import InverterGroup
 from batcontrol.inverter.inverter import Inverter
 from batcontrol.inverter.resilient_wrapper import ResilientInverterWrapper
@@ -179,6 +179,108 @@ def test_stopping_config_never_creates_the_inverter(mocker, monkeypatch,
     with pytest.raises(ValueError):
         Batcontrol(config)
     create.assert_not_called()
+
+
+# Configurations the core has never started with: (top-level changes, key
+# named in the message).
+NEVER_STARTED = [
+    pytest.param({'time_resolution_minutes': 30}, 'time_resolution_minutes',
+                 id='time-resolution'),
+    pytest.param({'timezone': None}, 'timezone', id='timezone-missing'),
+    pytest.param({'timezone': 'Mars/Phobos'}, 'timezone',
+                 id='timezone-unknown'),
+    pytest.param({'battery_control': None}, 'battery_control',
+                 id='battery-control-empty'),
+    pytest.param({'battery_control': {'min_grid_charge_soc': 55}},
+                 'battery_control.min_grid_charge_soc', id='min-soc'),
+    pytest.param({'battery_control': {
+        'min_grid_charge_soc': 0.5, 'max_charging_from_grid_limit': 'abc'}},
+                 'battery_control.max_charging_from_grid_limit',
+                 id='min-soc-with-unusable-limit'),
+    pytest.param({'battery_control': {'grid_charge_target_strategy': 'x'}},
+                 'battery_control.grid_charge_target_strategy',
+                 id='strategy'),
+    pytest.param({'battery_control': {'charge_rate_multiplier': 0}},
+                 'battery_control.charge_rate_multiplier',
+                 id='legacy-multiplier'),
+    pytest.param({'battery_control_expert': ['a']}, 'battery_control_expert',
+                 id='expert-list'),
+    *[pytest.param({'battery_control_expert': {key: value}},
+                   f'battery_control_expert.{key}', id=f'expert-{key}-{value}')
+      for key, value in (
+          ('charge_rate_multiplier', 0),
+          ('charge_rate_multiplier', None),
+          ('soften_price_difference_on_charging', 'maybe'),
+          ('soften_price_difference_on_charging_factor', 0),
+          ('spread_grid_charge_over_charge_window', 2),
+          ('round_price_digits', 'four'),
+          ('production_offset_percent', -1),
+          ('preserve_min_grid_charge_soc', 'sometimes'),
+          ('market_price_refresh_time', '25:00'),
+          ('max_forecast_hours', -1))],
+    pytest.param({'peak_shaving': None}, 'peak_shaving',
+                 id='peak-shaving-empty'),
+    *[pytest.param({'peak_shaving': {key: value}}, f'peak_shaving.{key}',
+                   id=f'peak-shaving-{key}')
+      for key, value in (
+          ('mode', 'time'),
+          ('allow_full_battery_after', 24),
+          ('price_limit', 'cheap'),
+          ('feed_in_limit_w', -1),
+          ('feed_in_limit_headroom', 0.5))],
+]
+
+
+class TestStopsBeforeTheInverter:
+    """R-L22-FOLGE: what cannot start stops before the inverter is created
+    and changed."""
+
+    @pytest.mark.parametrize('mode', ['warn', 'strict'])
+    @pytest.mark.parametrize('changes, key', NEVER_STARTED)
+    def test_nothing_is_created(self, mocker, monkeypatch, caplog, mode,
+                                changes, key):
+        monkeypatch.setenv(VALIDATION_ENV, mode)
+        create_inverters = mocker.patch(
+            'batcontrol.core.inverter_factory.create_inverters',
+            autospec=True)
+        with caplog.at_level(logging.WARNING), \
+                pytest.raises(ConfigValidationError) as exc:
+            Batcontrol({**base_config(), **copy.deepcopy(changes)})
+        assert key in str(exc.value)
+        create_inverters.assert_not_called()
+        # Mocked by the isolated_core fixture
+        tariff_factory.create_tarif_provider.assert_not_called()
+        critical = config_messages(caplog, logging.CRITICAL)
+        assert len(critical) == 1
+        assert key in critical[0]
+
+    @pytest.mark.parametrize('changes, key', NEVER_STARTED)
+    def test_the_core_does_not_start_without_the_validation_either(
+            self, mocker, changes, key):
+        """Guard rail: the validation may only stop a configuration in
+        warn mode that the core itself cannot start with."""
+        del key
+        mocker.patch('batcontrol.core.validate_config', autospec=True)
+        with pytest.raises((ValueError, TypeError, AttributeError)):
+            start({**base_config(), **copy.deepcopy(changes)})
+
+    def test_all_findings_are_reported_at_once(self):
+        config = base_config(min_grid_charge_soc=55)
+        config['timezone'] = 'Mars/Phobos'
+        config['peak_shaving'] = {'allow_full_battery_after': 24}
+        with pytest.raises(ConfigValidationError) as exc:
+            Batcontrol(config)
+        for key in ('timezone', 'min_grid_charge_soc',
+                    'allow_full_battery_after'):
+            assert key in str(exc.value)
+
+    def test_peak_shaving_warning_is_not_repeated(self, caplog):
+        """The validation parses the section before the core does."""
+        config = base_config()
+        config['peak_shaving'] = {'enabled': True}
+        with caplog.at_level(logging.WARNING):
+            start(config)
+        assert caplog.text.count('no peak_shaving.price_limit configured') == 1
 
 
 def test_string_limit_is_cross_checked_as_a_number(caplog):

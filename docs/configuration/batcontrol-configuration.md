@@ -150,7 +150,7 @@ These expert parameters allow fine-tuning of Batcontrol's behavior. See [Battery
 
 ## Configuration check at startup (with 0.11.1)
 
-At startup batcontrol checks `battery_control` and `battery_control_expert` and reports its findings in the log, with the prefix `[Config]`. This is the first step of moving the configuration to typed models ([plan](../development/pydantic-config-migration.md)); the other sections follow later.
+The first thing batcontrol does at startup is to check `time_resolution_minutes`, `timezone`, `battery_control`, `battery_control_expert` and `peak_shaving`. It reports all findings at once in the log, with the prefix `[Config]`. This is part of moving the configuration to typed models ([plan](../development/pydantic-config-migration.md)); the other sections are still checked where they are used.
 
 **Warnings** - the value is used as before, but it is very likely wrong:
 
@@ -169,13 +169,16 @@ The ranges are the same ones that the MQTT/API setters already enforce.
 
 **Numbers given as text** are accepted: `"0.05"` (in quotes) or `" 60 "` is used as the number. The Home Assistant add-on delivers some numbers that way. This applies to all numeric keys of both sections and needs no action; it is not reported.
 
-**Errors** - values batcontrol cannot use, for example a text that is not a number such as `"abc"` or `"0,05"` for `min_price_difference`, or an empty value. Values that already stopped batcontrol before (for example `round_price_digits: four`) still stop it with the same message.
+**Errors** - values batcontrol cannot use, for example a text that is not a number such as `"abc"` or `"0,05"` for `min_price_difference`, or an empty value. Batcontrol starts with them, but fails later in the control cycle.
 
-**Always stops startup**, independent of the mode below: `always_allow_discharge_limit` of `0` or below (e.g. `-0.1`, also given as text). With it discharging is always allowed and the price based control never runs. `false` counts as `0` here. The MQTT/API setter rejects `0` as well and keeps the current value. Batcontrol logs the reason (level `CRITICAL`, prefix `[Config]`) and exits with code 1 before it connects to the inverter, so the inverter settings stay untouched.
+**Always stops startup**, independent of the mode below. Batcontrol logs the reason (level `CRITICAL`, prefix `[Config]`) and exits with code 1 before it connects to the inverter, so the inverter settings stay untouched:
+
+- Values batcontrol cannot start with, for example `min_grid_charge_soc: 55` instead of `0.55`, `round_price_digits: four`, `peak_shaving.allow_full_battery_after: 24` or an unknown `timezone`. They stopped batcontrol before as well, but some of them only after the inverter settings had been changed.
+- `always_allow_discharge_limit` of `0` or below (e.g. `-0.1`, also given as text). With it discharging is always allowed and the price based control never runs. `false` counts as `0` here. The MQTT/API setter rejects `0` as well and keeps the current value.
 
 The environment variable `BATCONTROL_CONFIG_VALIDATION` controls how errors are handled:
 
 - `warn` (default): errors are logged, batcontrol starts as it did before. A configuration that started with an earlier version keeps starting.
 - `strict`: batcontrol stops at startup with a message that names the key. Warnings stay warnings.
 
-`time_resolution_minutes` is checked before anything else is set up. Only `15` and `60` are accepted, also as text (`"15"`, as the Home Assistant add-on delivers it, or `" 15 "`). Any other value, or a text that is not a number (e.g. `"quarter"`), stops startup with a message that names the key and the allowed values.
+For `time_resolution_minutes` only `15` and `60` are accepted, also as text (`"15"`, as the Home Assistant add-on delivers it, or `" 15 "`). Any other value, or a text that is not a number (e.g. `"quarter"`), stops startup with a message that names the key and the allowed values.

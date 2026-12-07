@@ -283,7 +283,6 @@ class TestTimeResolutionString:
                 'batcontrol.core.inverter_factory.create_inverters',
                 'batcontrol.core.solar_factory.create_solar_provider',
                 'batcontrol.core.consumption_factory.create_consumption',
-                'batcontrol.core.validate_battery_control',
             )]
         base_mock_config['time_resolution_minutes'] = raw
         with pytest.raises(ValueError) as excinfo:
@@ -298,13 +297,13 @@ class TestTimeResolutionString:
     def test_missing_timezone_is_reported(self, base_mock_config):
         """Regression: the handler itself raised a bare KeyError."""
         del base_mock_config['timezone']
-        with pytest.raises(RuntimeError, match="'timezone' is missing"):
+        with pytest.raises(ValueError, match="'timezone' is missing"):
             Batcontrol(base_mock_config)
 
     @pytest.mark.parametrize('value', ['Mars/Phobos', 42])
     def test_invalid_timezone_names_the_value(self, base_mock_config, value):
         base_mock_config['timezone'] = value
-        with pytest.raises(RuntimeError, match='not valid') as excinfo:
+        with pytest.raises(ValueError, match='not valid') as excinfo:
             Batcontrol(base_mock_config)
         assert repr(value) in str(excinfo.value)
 
