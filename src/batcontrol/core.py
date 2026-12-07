@@ -1071,7 +1071,7 @@ class Batcontrol:
         """ Build the production, consumption and price arrays.
 
         Raises on a gap in a provider's data (missing slot key, non-numeric
-        value); the caller treats that as a forecast error.
+        value, NaN or infinity); the caller treats that as a forecast error.
         """
         price_dict, production_forecast, consumption_forecast, fc_period = \
             forecasts
@@ -1084,6 +1084,17 @@ class Batcontrol:
                 self.production_offset_percent
             consumption[h] = consumption_forecast[h]
             prices[h] = round(price_dict[h], self.round_price_digits)
+
+        # NaN does not raise on its own: every comparison with it is False,
+        # so the logic would silently miss expensive or cheap slots.
+        for name, values in (('production', production),
+                             ('consumption', consumption),
+                             ('price', prices)):
+            invalid_slots = np.flatnonzero(~np.isfinite(values))
+            if invalid_slots.size > 0:
+                raise ValueError(
+                    f"Invalid {name} forecast: NaN or infinite value in "
+                    f"slot(s) {invalid_slots.tolist()}")
         return production, consumption, prices
 
     def __control_cycle(self, cycle_now, forecasts, forecast_error):

@@ -1195,6 +1195,47 @@ class TestPeakShavingPriceBased(unittest.TestCase):
             logic_15._calculate_peak_shaving_charge_limit_price_based(
                 late_input, _TS.replace(minute=10)), 3000)
 
+    def test_before_cheap_window_slot0_weighted_by_remaining_time_60min(self):
+        """Before the window slot 0 counts with its remaining time, too.
+
+        Reserve 6000 Wh (slots 2 and 3), free 8000 Wh -> 2000 Wh allowed.
+        At 12:00: 2000 / (1 + 1) = 1000 W.
+        At 12:45: 2000 / (0.25 + 1) = 1600 W (slot 0 as a full slot: 1000 W,
+        the allowed energy would not be used up).
+        """
+        prices = [10, 10, 0, 0, 10]
+        full_slot = [2000, 2000, 3000, 3000, 500]
+        self.assertEqual(
+            self.logic._calculate_peak_shaving_charge_limit_price_based(
+                self._make_input(full_slot, prices, free_capacity=8000),
+                _TS), 1000)
+        late_input = self._make_input(
+            _scale_slot0(full_slot, 0.25), prices, free_capacity=8000)
+        self.assertEqual(
+            self.logic._calculate_peak_shaving_charge_limit_price_based(
+                late_input, _TS.replace(minute=45)), 1600)
+
+    def test_before_cheap_window_slot0_weighted_by_remaining_time_15min(self):
+        """Same at 15 minute resolution, the window starts in the next slot.
+
+        Reserve 1500 Wh (slots 1 and 2), free 1750 Wh -> 250 Wh allowed.
+        At 12:00: 250 / 0.25 = 1000 W.
+        At 12:07:30 half of slot 0 is left: 250 / 0.125 = 2000 W.
+        """
+        logic_15 = DefaultLogic(timezone=datetime.timezone.utc, interval_minutes=15)
+        logic_15.set_calculation_parameters(self.params)
+        prices = [10, 0, 0, 10]
+        full_slot = [600, 750, 750, 500]
+        self.assertEqual(
+            logic_15._calculate_peak_shaving_charge_limit_price_based(
+                self._make_input(full_slot, prices, free_capacity=1750),
+                _TS), 1000)
+        late_input = self._make_input(
+            _scale_slot0(full_slot, 0.5), prices, free_capacity=1750)
+        self.assertEqual(
+            logic_15._calculate_peak_shaving_charge_limit_price_based(
+                late_input, _TS.replace(minute=7, second=30)), 2000)
+
     def test_negative_free_capacity_with_surplus_blocks_charging(self):
         """The inverter can report a SoC above max_soc, so the free capacity
         is negative. It counts as a full battery: inside the cheap window

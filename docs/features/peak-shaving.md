@@ -152,7 +152,7 @@ Only slots within the **production window** are considered. The production windo
 1. Sum the expected PV surplus during cheap slots to get the target reserve.
 2. Calculate how much additional charging is allowed: `additional_allowed = free_capacity - target_reserve`.
 3. If `additional_allowed <= 0`: block PV charging entirely (rate = 0).
-4. Otherwise: spread `additional_allowed` evenly over the slots before the cheap window.
+4. Otherwise: spread `additional_allowed` evenly over the time until the cheap window starts. The current slot counts only with the time that is left in it, all following slots count in full.
 
 **Inside the cheap window:**
 - If total PV surplus during cheap slots exceeds free capacity, spread `free_capacity` over the cheap slots that have a PV surplus, in proportion to time, so the battery fills gradually. The current slot counts only with the time that is left in it, all following slots count in full; the limit is `free_capacity` divided by the hours covered by these slots. Cheap slots without surplus are not counted.

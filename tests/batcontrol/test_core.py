@@ -889,6 +889,55 @@ class TestCoreRunDispatch:
         finally:
             bc.shutdown()
 
+    @pytest.mark.parametrize('value', [float('nan'), float('inf'),
+                                       float('-inf')])
+    @pytest.mark.parametrize('source, name', [
+        ('prices', 'price'),
+        ('production', 'production'),
+        ('consumption', 'consumption'),
+    ])
+    def test_run_treats_non_finite_forecast_value_as_error(
+            self, mock_config, mocker, caplog, source, name, value):
+        """Regression: NaN passed into the logic, where every comparison with
+        it is False, so an expensive slot was silently not recognized."""
+        forecasts = {
+            'prices': {i: 0.3 for i in range(4)},
+            'production': {i: 0 for i in range(4)},
+            'consumption': {i: 500 for i in range(4)},
+        }
+        forecasts[source][2] = value
+        bc, fake_logic = self._make_batcontrol_for_grid_charge_target(
+            mock_config, mocker, **forecasts)
+        handle_error = mocker.patch.object(bc, 'handle_forecast_error')
+
+        try:
+            with caplog.at_level(logging.WARNING, logger='batcontrol.core'):
+                bc.run()
+
+            handle_error.assert_called_once()
+            fake_logic.calculate.assert_not_called()
+            assert (f'Invalid {name} forecast: NaN or infinite value in '
+                    'slot(s) [2]') in caplog.text
+        finally:
+            bc.shutdown()
+
+    def test_run_ignores_non_finite_value_beyond_horizon(
+            self, mock_config, mocker):
+        """Only the slots the cycle uses are checked."""
+        bc, fake_logic = self._make_batcontrol_for_grid_charge_target(
+            mock_config, mocker,
+            prices={0: 0.3, 1: 0.3, 2: 0.3, 3: float('nan')},
+            production={i: 0 for i in range(3)},
+            consumption={i: 500 for i in range(3)},
+        )
+
+        try:
+            bc.run()
+
+            fake_logic.calculate.assert_called_once()
+        finally:
+            bc.shutdown()
+
     def test_run_falls_back_to_discharge_when_calculation_raises(
             self, run_dispatch_setup, caplog):
         """An exception inside the logic must not end the process; the
