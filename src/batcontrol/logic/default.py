@@ -605,7 +605,8 @@ class DefaultLogic(LogicInterface):
           1. Sum PV surplus during cheap slots -> target_reserve_wh.
           2. additional_allowed = free_capacity - target_reserve_wh.
           3. If additional_allowed <= 0: block PV charging (return 0).
-          4. Spread additional_allowed evenly over slots before the window.
+          4. Spread additional_allowed evenly over the time until the window
+             starts (slot 0 counts with its remaining fraction).
 
         Returns:
             int: charge rate limit in W, or -1 if no limit needed.
@@ -692,15 +693,17 @@ class DefaultLogic(LogicInterface):
                 free_capacity, target_reserve_wh)
             return 0
 
-        # Spread allowed charging evenly over slots before cheap window
-        wh_per_slot = additional_charging_allowed / first_cheap_slot
-        charge_rate_w = wh_per_slot / interval_hours  # Wh/slot -> W
+        # Spread allowed charging evenly over the time before the cheap
+        # window. Slot 0 is only partly left, the other slots count in full.
+        hours_until_window = (self._remaining_interval_hours(calc_timestamp)
+                              + (first_cheap_slot - 1) * interval_hours)
+        charge_rate_w = additional_charging_allowed / hours_until_window
 
         logger.debug(
-            '[PeakShaving] Price-based: cheap window at slot %d, '
+            '[PeakShaving] Price-based: cheap window at slot %d (in %.2f h), '
             'reserve=%.0f Wh, allowed=%.0f Wh -> %d W',
-            first_cheap_slot, target_reserve_wh, additional_charging_allowed,
-            int(charge_rate_w))
+            first_cheap_slot, hours_until_window, target_reserve_wh,
+            additional_charging_allowed, int(charge_rate_w))
 
         return int(charge_rate_w)
 
