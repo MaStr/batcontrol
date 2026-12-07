@@ -21,6 +21,15 @@ from .resilient_wrapper import (
 
 logger = logging.getLogger(__name__)
 
+# Keys without a default per inverter type, besides max_grid_charge_rate.
+# Also the list of the known types.
+REQUIRED_KEYS = {
+    'fronius_gen24': ('user', 'password'),
+    'fronius-modbus': ('address', 'capacity'),
+    'mqtt': ('capacity',),
+    'dummy': (),
+}
+
 
 class Inverter:
     """ Factory for inverter providers """
@@ -43,28 +52,11 @@ class Inverter:
         Returns:
             InverterInterface: a single inverter or an InverterGroup.
         """
+        Inverter._check_section(config)
+
         if isinstance(config, dict):
             return Inverter.create_inverter(
                 config, data_directory=data_directory)
-
-        if not isinstance(config, list):
-            raise RuntimeError(
-                '[Inverter] The inverter configuration must be a mapping or a '
-                f'list of mappings, got {type(config).__name__}'
-            )
-        if not config:
-            raise RuntimeError(
-                '[Inverter] The inverter configuration list is empty'
-            )
-        for index, entry in enumerate(config):
-            if not isinstance(entry, dict):
-                raise RuntimeError(
-                    f'[Inverter] Inverter entry {index} must be a mapping, '
-                    f'got {type(entry).__name__}'
-                )
-
-        Inverter._check_unique_mqtt_topics(config)
-        Inverter._check_unique_fronius_addresses(config)
 
         if len(config) == 1:
             return Inverter.create_inverter(
@@ -85,6 +77,90 @@ class Inverter:
             raise
 
         return InverterGroup(inverters)
+
+    @staticmethod
+    def config_errors(config) -> list:
+        """ What keeps create_inverters() from working, as messages.
+
+        Checks the 'inverter' config section without creating an inverter
+        and without changing the section. Used by the startup validation
+        (config/validation.py).
+        """
+        try:
+            Inverter._check_section(config)
+        except RuntimeError as exc:
+            return [str(exc)]
+        errors = []
+        entries = config if isinstance(config, list) else [config]
+        for index, entry in enumerate(entries):
+            try:
+                # A copy: the check resolves the legacy key in place
+                Inverter._require_max_grid_charge_rate(dict(entry), index)
+            except RuntimeError as exc:
+                errors.append(str(exc))
+            errors.extend(Inverter._type_errors(entry, index))
+            errors.extend(Inverter._number_errors(entry, index))
+        return errors
+
+    @staticmethod
+    def _number_errors(config: dict, index: int) -> list:
+        """ Optional values that are computed with right after the inverter
+        was created, as messages if they are not a number. """
+        keys = ['max_pv_charge_rate', 'min_pv_charge_rate']
+        if config.get('enable_resilient_wrapper', True):
+            keys.append('outage_tolerance_minutes')
+        return [f'[Inverter] Inverter {index}: {key} must be a number, '
+                f'got {config[key]!r}'
+                for key in keys
+                if key in config and not isinstance(config[key], (int, float))]
+
+    @staticmethod
+    def _type_errors(config: dict, index: int) -> list:
+        """ Unknown type or missing keys of one inverter, as messages. """
+        raw_type = config.get('type')
+        inverter_type = raw_type.lower() if isinstance(raw_type, str) else None
+        if inverter_type not in REQUIRED_KEYS:
+            return [
+                f'[Inverter] Inverter {index}: unknown type {raw_type!r}, '
+                f'expected one of {tuple(REQUIRED_KEYS)}'
+            ]
+        missing = [key for key in REQUIRED_KEYS[inverter_type]
+                   if key not in config]
+        if inverter_type == 'fronius_gen24' \
+                and not str(config.get('address') or '').strip():
+            missing.insert(0, 'address')
+        return [f'[Inverter] Inverter {index} (type {inverter_type}): '
+                f'{key} is required' for key in missing]
+
+    @staticmethod
+    def _check_section(config) -> None:
+        """ Check the structure of the 'inverter' section and that no two
+        entries control the same device.
+
+        Raises:
+            RuntimeError: naming the problem.
+        """
+        if isinstance(config, dict):
+            return
+
+        if not isinstance(config, list):
+            raise RuntimeError(
+                '[Inverter] The inverter configuration must be a mapping or a '
+                f'list of mappings, got {type(config).__name__}'
+            )
+        if not config:
+            raise RuntimeError(
+                '[Inverter] The inverter configuration list is empty'
+            )
+        for index, entry in enumerate(config):
+            if not isinstance(entry, dict):
+                raise RuntimeError(
+                    f'[Inverter] Inverter entry {index} must be a mapping, '
+                    f'got {type(entry).__name__}'
+                )
+
+        Inverter._check_unique_mqtt_topics(config)
+        Inverter._check_unique_fronius_addresses(config)
 
     @staticmethod
     def _check_unique_mqtt_topics(config: list) -> None:

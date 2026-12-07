@@ -2398,7 +2398,11 @@ class TestMqttBrokerUnreachable:
         mocker.patch('batcontrol.core.MqttApi', return_value=mock_mqtt_api)
         mocker.patch('batcontrol.core.EvccApi', side_effect=ValueError(
             'evcc: tls is enabled but cafile is missing or empty'))
-        config = dict(self.CONFIG, evcc={'enabled': True})
+        # Passes the startup validation; the error of EvccApi is simulated
+        config = dict(self.CONFIG, evcc={
+            'enabled': True, 'broker': 'evcc.lan', 'port': 1883,
+            'status_topic': 'evcc/status',
+            'loadpoint_topic': 'evcc/loadpoints/1/charging'})
 
         with pytest.raises(ValueError, match='cafile'):
             Batcontrol(config)

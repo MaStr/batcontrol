@@ -150,7 +150,7 @@ These expert parameters allow fine-tuning of Batcontrol's behavior. See [Battery
 
 ## Configuration check at startup (with 0.11.1)
 
-The first thing batcontrol does at startup is to check `time_resolution_minutes`, `timezone`, `battery_control`, `battery_control_expert` and `peak_shaving`. It reports all findings at once in the log, with the prefix `[Config]`. This is part of moving the configuration to typed models ([plan](../development/pydantic-config-migration.md)); the other sections are still checked where they are used.
+The first thing batcontrol does at startup is to check `time_resolution_minutes`, `timezone`, `battery_control`, `battery_control_expert`, `peak_shaving`, `inverter` and, if enabled, `mqtt` and `evcc`. It reports all findings at once in the log, with the prefix `[Config]`. The tariff, solar and consumption forecast settings are checked right after that, when the providers are created; this also happens before batcontrol connects to the inverter. The check is part of moving the configuration to typed models ([plan](../development/pydantic-config-migration.md)).
 
 **Warnings** - the value is used as before, but it is very likely wrong:
 
@@ -163,17 +163,17 @@ The first thing batcontrol does at startup is to check `time_resolution_minutes`
 | `battery_control_expert.round_price_digits` | below 0 | a negative value rounds every price to 0, so no grid charging happens |
 | `battery_control_expert.production_offset_percent` | above 2.0 | `80` instead of `0.8`; MQTT and the API accept only 0..2 |
 | inverter `max_soc` | below `always_allow_discharge_limit` (not checked for `1.0` and above) | the battery never reaches the SoC above which discharging is always allowed |
-| any key the two sections do not know | always | a typo, e.g. `production_ofset_percent`, which batcontrol would otherwise ignore silently |
+| any key `battery_control` and `battery_control_expert` do not know | always | a typo, e.g. `production_ofset_percent`, which batcontrol would otherwise ignore silently |
 
 The ranges are the same ones that the MQTT/API setters already enforce.
 
-**Numbers given as text** are accepted: `"0.05"` (in quotes) or `" 60 "` is used as the number. The Home Assistant add-on delivers some numbers that way. This applies to all numeric keys of both sections and needs no action; it is not reported.
+**Numbers given as text** are accepted: `"0.05"` (in quotes) or `" 60 "` is used as the number. The Home Assistant add-on delivers some numbers that way. This applies to all numeric keys of `battery_control`, `battery_control_expert` and `peak_shaving` and to the charge rates, `capacity`, `min_soc`, `max_soc` and `outage_tolerance_minutes` of the inverter. It needs no action and is not reported.
 
 **Errors** - values batcontrol cannot use, for example a text that is not a number such as `"abc"` or `"0,05"` for `min_price_difference`, or an empty value. Batcontrol starts with them, but fails later in the control cycle.
 
 **Always stops startup**, independent of the mode below. Batcontrol logs the reason (level `CRITICAL`, prefix `[Config]`) and exits with code 1 before it connects to the inverter, so the inverter settings stay untouched:
 
-- Values batcontrol cannot start with, for example `min_grid_charge_soc: 55` instead of `0.55`, `round_price_digits: four`, `peak_shaving.allow_full_battery_after: 24` or an unknown `timezone`. They stopped batcontrol before as well, but some of them only after the inverter settings had been changed.
+- Values batcontrol cannot start with, for example `min_grid_charge_soc: 55` instead of `0.55`, `round_price_digits: four`, `peak_shaving.allow_full_battery_after: 24`, an unknown `timezone` or inverter type, two Fronius entries with the same address, or `tls: true` for `mqtt` without a `cafile`. They stopped batcontrol before as well, but some of them only after the inverter settings had been changed.
 - `always_allow_discharge_limit` of `0` or below (e.g. `-0.1`, also given as text). With it discharging is always allowed and the price based control never runs. `false` counts as `0` here. The MQTT/API setter rejects `0` as well and keeps the current value.
 
 The environment variable `BATCONTROL_CONFIG_VALIDATION` controls how errors are handled:

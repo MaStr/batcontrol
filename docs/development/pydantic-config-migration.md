@@ -151,7 +151,8 @@ dict** (the existing key only, never a new one), so the code after the validatio
 numbers too. Booleans are not covered by this rule: `"true"` stays a string for a numeric
 field, and for a boolean field the existing `parse_bool_config` decides.
 
-Stage 1 implements this for `battery_control` and `battery_control_expert`
+Implemented for `battery_control`, `battery_control_expert`, `peak_shaving` and the rates,
+capacity and SoC limits of `inverter`
 (`coerce_numeric_strings()` in `config/battery_control.py`); later sections reuse it
 through `normalize.py`.
 
@@ -382,7 +383,10 @@ inverter changed. `validate_config()` (`config/validation.py`) is now the single
 point and the first step of `Batcontrol.__init__`:
 
 - It covers `time_resolution_minutes`, `timezone`, `battery_control`,
-  `battery_control_expert` and `peak_shaving`, and reports all findings at once.
+  `battery_control_expert`, `peak_shaving`, `inverter` and, if enabled, `mqtt` and `evcc`
+  (without connecting), and reports all findings at once. Apart from the two sections of
+  stage 1 these are not Pydantic models yet, the checks live next to the code that reads
+  the section (`Inverter.config_errors()`, `mqtt_config_errors()`, `evcc_config_errors()`).
 - **Fatal** (stops in every mode): what the core cannot start with. The check uses the
   core's own parsers, so the guard rail holds. A test starts the core without the
   validation for every fatal case and expects it to fail as well.
@@ -392,8 +396,10 @@ point and the first step of `Batcontrol.__init__`:
 - The core keeps its own parsing. It needs the parsed values, and it is the fallback if the
   validation itself fails.
 
-Still checked after the inverter exists, to be moved next: `mqtt`/TLS, `evcc`, the solar and
-consumption providers and unique Fronius addresses.
+The tariff, solar and consumption providers check their own sections, some of them by
+connecting to their source. `Batcontrol.__init__` therefore creates all providers before the
+inverter. The connections to the MQTT and evcc brokers still come after the inverter; if one
+fails, the core restores the inverter settings before it stops.
 
 ### Stage 2 — decide after one release
 

@@ -8,10 +8,30 @@ import logging
 import paho.mqtt.client as mqtt
 
 from .mqtt_api import (
-    MqttConnectionError, configure_tls, connect_with_retry, parse_int_setting)
+    MqttConnectionError, broker_config_errors, configure_tls,
+    connect_with_retry, parse_int_setting)
 
 logger = logging.getLogger(__name__)
 logger.info('Loading module')
+
+
+def evcc_config_errors(config: dict) -> list:
+    """ What keeps EvccApi from starting with this evcc section.
+
+    A loadpoint_topic of another type than text or list is not reported:
+    EvccApi logs it and runs without loadpoints.
+    """
+    errors = []
+    if config.get('status_topic') is None:
+        errors.append('evcc: status_topic is missing')
+    if 'loadpoint_topic' not in config:
+        errors.append('evcc: loadpoint_topic is missing')
+    topics = config.get('loadpoint_topic')
+    if isinstance(topics, list) \
+            and not all(isinstance(topic, str) for topic in topics):
+        errors.append(
+            f'evcc: loadpoint_topic must be a list of texts, got {topics!r}')
+    return errors + broker_config_errors(config, 'evcc')
 
 
 class EvccApi():

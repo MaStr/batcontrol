@@ -320,27 +320,10 @@ class Batcontrol:
             ),
         )
 
-        self.inverter = inverter_factory.create_inverters(
-            config['inverter'], data_directory=data_directory)
-
-        self.max_pv_charge_rate, self.min_pv_charge_rate = (
-            self._aggregate_pv_charge_rates(config['inverter'], self.inverter)
-        )
-
-        # Validate min/max PV charge rate configuration at startup
-        if (
-            self.max_pv_charge_rate > 0
-            and self.min_pv_charge_rate > 0
-            and self.min_pv_charge_rate > self.max_pv_charge_rate
-        ):
-            logger.warning(
-                'Configured min_pv_charge_rate (%d W) is greater than '
-                'max_pv_charge_rate (%d W). Adjusting minimum to max.',
-                self.min_pv_charge_rate,
-                self.max_pv_charge_rate,
-            )
-            self.min_pv_charge_rate = self.max_pv_charge_rate
-
+        # All providers are created before the inverter: they raise on
+        # unusable settings and some connect to their source. The inverters
+        # write to the device in their constructor, so a provider that stops
+        # startup must do so before that.
         self.pvsettings = config['pvinstallations']
         self.fc_solar = solar_factory.create_solar_provider(
             self.pvsettings,
@@ -361,6 +344,27 @@ class Batcontrol:
             config['consumption_forecast'],
             target_resolution=self.time_resolution
         )
+
+        self.inverter = inverter_factory.create_inverters(
+            config['inverter'], data_directory=data_directory)
+
+        self.max_pv_charge_rate, self.min_pv_charge_rate = (
+            self._aggregate_pv_charge_rates(config['inverter'], self.inverter)
+        )
+
+        # Validate min/max PV charge rate configuration at startup
+        if (
+            self.max_pv_charge_rate > 0
+            and self.min_pv_charge_rate > 0
+            and self.min_pv_charge_rate > self.max_pv_charge_rate
+        ):
+            logger.warning(
+                'Configured min_pv_charge_rate (%d W) is greater than '
+                'max_pv_charge_rate (%d W). Adjusting minimum to max.',
+                self.min_pv_charge_rate,
+                self.max_pv_charge_rate,
+            )
+            self.min_pv_charge_rate = self.max_pv_charge_rate
 
         # Needs the inverter, so it runs here and not with the validation
         # above; it only warns.

@@ -36,6 +36,11 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DUMMY_CONFIG = REPO_ROOT / 'config' / 'batcontrol_config_dummy.yaml'
 DOCS_ROOT = REPO_ROOT / 'docs'
 
+REQUIRED_SECTIONS = {
+    'timezone': 'Europe/Berlin',
+    'inverter': {'type': 'dummy', 'max_grid_charge_rate': 5000},
+}
+
 VALID_BATTERY_CONTROL = {
     'type': 'default',
     'min_price_difference': 0.05,
@@ -47,8 +52,8 @@ VALID_BATTERY_CONTROL = {
 
 
 def make_config(battery_control=None, expert=None):
-    """A config with only the two sections of interest."""
-    config = {'timezone': 'Europe/Berlin', 'battery_control': copy.deepcopy(
+    """The two sections of interest and what the validation requires."""
+    config = {**REQUIRED_SECTIONS, 'battery_control': copy.deepcopy(
         VALID_BATTERY_CONTROL if battery_control is None else battery_control)}
     if expert is not None:
         config['battery_control_expert'] = expert
@@ -574,7 +579,7 @@ class TestNumericStrings:
         assert config['battery_control']['min_recharge_amount'] == 200
 
     def test_sections_that_are_not_mappings_are_left_alone(self):
-        config = {'timezone': 'Europe/Berlin',
+        config = {**REQUIRED_SECTIONS,
                   'battery_control': ['0.05'],
                   'battery_control_expert': '0.8'}
         before = copy.deepcopy(config)

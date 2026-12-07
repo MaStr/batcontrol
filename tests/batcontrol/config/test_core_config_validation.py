@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from batcontrol.config import ConfigValidationError, VALIDATION_ENV
+from batcontrol.config import (
+    ConfigValidationError, VALIDATION_ENV, check_config)
 from batcontrol.core import Batcontrol, tariff_factory
 from batcontrol.inverter.group import InverterGroup
 from batcontrol.inverter.inverter import Inverter
@@ -181,6 +182,22 @@ def test_stopping_config_never_creates_the_inverter(mocker, monkeypatch,
     create.assert_not_called()
 
 
+DUMMY = {'type': 'dummy', 'max_grid_charge_rate': 5000}
+FRONIUS = {'type': 'fronius_gen24', 'address': '192.0.2.1',
+           'user': 'customer', 'password': 'secret',
+           'max_grid_charge_rate': 5000}
+MQTT = {'enabled': True, 'broker': '127.0.0.1', 'port': 1883,
+        'topic': 'house/batcontrol'}
+EVCC = {'enabled': True, 'broker': '127.0.0.1', 'port': 1883,
+        'status_topic': 'evcc/status',
+        'loadpoint_topic': ['evcc/loadpoints/1/charging']}
+
+
+def without(section, key):
+    """A copy of section without key."""
+    return {name: value for name, value in section.items() if name != key}
+
+
 # Configurations the core has never started with: (top-level changes, key
 # named in the message).
 NEVER_STARTED = [
@@ -228,6 +245,54 @@ NEVER_STARTED = [
           ('price_limit', 'cheap'),
           ('feed_in_limit_w', -1),
           ('feed_in_limit_headroom', 0.5))],
+    # inverter
+    pytest.param({'inverter': 'dummy'}, 'inverter', id='inverter-text'),
+    pytest.param({'inverter': []}, 'inverter', id='inverter-empty-list'),
+    pytest.param({'inverter': {'type': 'dummy'}}, 'max_grid_charge_rate',
+                 id='inverter-without-rate'),
+    pytest.param({'inverter': {**DUMMY, 'type': 'fronius'}}, "'fronius'",
+                 id='inverter-unknown-type'),
+    pytest.param({'inverter': without(DUMMY, 'type')}, 'unknown type None',
+                 id='inverter-without-type'),
+    pytest.param({'inverter': [FRONIUS, FRONIUS]}, 'share the address',
+                 id='inverter-same-address'),
+    *[pytest.param({'inverter': without(FRONIUS, key)}, key,
+                   id=f'fronius-without-{key}')
+      for key in ('address', 'user', 'password')],
+    pytest.param({'inverter': {**DUMMY, 'type': 'fronius-modbus',
+                               'capacity': 10000}}, 'address',
+                 id='modbus-without-address'),
+    pytest.param({'inverter': {**DUMMY, 'type': 'mqtt'}}, 'capacity',
+                 id='mqtt-inverter-without-capacity'),
+    *[pytest.param({'inverter': {**DUMMY, key: value}}, key,
+                   id=f'inverter-{key}-{value}')
+      for key in ('max_pv_charge_rate', 'min_pv_charge_rate',
+                  'outage_tolerance_minutes')
+      for value in ('abc', None)],
+    # mqtt and evcc
+    pytest.param({'mqtt': True}, 'mqtt must be a mapping', id='mqtt-bool'),
+    *[pytest.param({'mqtt': without(MQTT, key)}, f'mqtt: {key}',
+                   id=f'mqtt-without-{key}')
+      for key in ('broker', 'port', 'topic')],
+    *[pytest.param({'mqtt': {**MQTT, key: value}}, f'mqtt: {error}',
+                   id=f'mqtt-{key}-{value}')
+      for key, value, error in (
+          ('broker', '', 'broker'),
+          ('port', 'abc', 'port'),
+          ('port', 0, 'port'),
+          ('client_id', ' ', 'client_id'),
+          ('retry_attempts', 'few', 'retry_attempts'),
+          ('retry_delay', 2.5, 'retry_delay'),
+          ('tls', True, 'tls is enabled but cafile'))],
+    pytest.param({'mqtt': {**MQTT, 'tls': True, 'cafile': '/no/such/ca'}},
+                 'mqtt: cafile not found', id='mqtt-cafile-not-found'),
+    *[pytest.param({'evcc': without(EVCC, key)}, f'evcc: {key}',
+                   id=f'evcc-without-{key}')
+      for key in ('broker', 'port', 'status_topic', 'loadpoint_topic')],
+    pytest.param({'evcc': {**EVCC, 'loadpoint_topic': [1]}},
+                 'evcc: loadpoint_topic', id='evcc-loadpoint-number'),
+    pytest.param({'evcc': {**EVCC, 'tls': True}},
+                 'evcc: tls is enabled but cafile', id='evcc-tls'),
 ]
 
 
@@ -261,8 +326,75 @@ class TestStopsBeforeTheInverter:
         warn mode that the core itself cannot start with."""
         del key
         mocker.patch('batcontrol.core.validate_config', autospec=True)
-        with pytest.raises((ValueError, TypeError, AttributeError)):
+        # A broker that accepts everything: only the settings may fail, not
+        # the missing broker. paho checks host and port before this call.
+        mocker.patch('paho.mqtt.client.Client.reconnect', autospec=True)
+        mocker.patch('paho.mqtt.client.Client.is_connected', autospec=True,
+                     return_value=True)
+        with pytest.raises((ValueError, TypeError, AttributeError, KeyError,
+                            RuntimeError)):
             start({**base_config(), **copy.deepcopy(changes)})
+
+    @pytest.mark.parametrize('changes', [
+        pytest.param({'mqtt': None, 'evcc': None}, id='empty'),
+        pytest.param({'mqtt': {'enabled': False, 'port': 'abc'},
+                      'evcc': {'enabled': False}}, id='disabled'),
+        pytest.param({'mqtt': {**MQTT, 'port': '1883', 'client_id': 5}},
+                     id='mqtt-port-text'),
+        pytest.param({'mqtt': {**MQTT, 'cafile': '/no/such/ca'}},
+                     id='mqtt-tls-off'),
+        pytest.param({'evcc': {**EVCC, 'loadpoint_topic': 'evcc/1/charging'}},
+                     id='evcc-loadpoint-text'),
+        pytest.param({'evcc': {**EVCC, 'loadpoint_topic': None}},
+                     id='evcc-loadpoint-empty'),
+        pytest.param({'inverter': {'type': 'DUMMY', 'max_charge_rate': 3000}},
+                     id='inverter-legacy-key'),
+        pytest.param({'inverter': [FRONIUS, {**FRONIUS,
+                                             'address': '192.0.2.2'}]},
+                     id='two-fronius'),
+    ])
+    def test_usable_sections_have_no_findings(self, changes):
+        config = {**base_config(), **copy.deepcopy(changes)}
+        before = copy.deepcopy(config)
+        report = check_config(config)
+        assert (report.fatal, report.errors, report.warnings) == ([], [], [])
+        assert config == before
+
+    @pytest.mark.parametrize('factory', [
+        'solar_factory.create_solar_provider',
+        'consumption_factory.create_consumption'])
+    def test_failing_provider_stops_before_the_inverter(self, mocker,
+                                                        factory):
+        """Providers raise on unusable settings or an unreachable Home
+        Assistant; they are created before the inverter."""
+        create_inverters = mocker.patch(
+            'batcontrol.core.inverter_factory.create_inverters',
+            autospec=True)
+        mocker.patch(f'batcontrol.core.{factory}',
+                     side_effect=RuntimeError('unknown provider'))
+        with pytest.raises(RuntimeError, match='unknown provider'):
+            Batcontrol(base_config())
+        create_inverters.assert_not_called()
+
+    def test_numeric_strings_of_peak_shaving_and_inverter(self):
+        """Numbers given as text are numbers in these sections, too."""
+        config = base_config()
+        config['peak_shaving'] = {
+            'allow_full_battery_after': '13', 'price_limit': '0.05',
+            'feed_in_limit_w': '6000', 'feed_in_limit_headroom': '1.1'}
+        config['inverter'] = [
+            {'type': 'dummy', 'max_grid_charge_rate': '5000',
+             'max_pv_charge_rate': '3000', 'min_pv_charge_rate': '100',
+             'outage_tolerance_minutes': '10'},
+            {'type': 'dummy', 'max_charge_rate': ' 4000 ',
+             'max_pv_charge_rate': 2000, 'capacity': '8000',
+             'min_soc': '10', 'max_soc': '95'}]
+        bc = start(config)
+        assert bc.peak_shaving_config.allow_full_battery_after == 13
+        assert bc.peak_shaving_config.feed_in_limit_w == 6000
+        assert bc.max_pv_charge_rate == 5000
+        assert bc.min_pv_charge_rate == 100
+        assert bc.inverter.max_grid_charge_rate == 9000
 
     def test_all_findings_are_reported_at_once(self):
         config = base_config(min_grid_charge_soc=55)

@@ -27,7 +27,10 @@ from typing import Optional
 
 from pydantic import BaseModel, ValidationError
 
+from ..evcc_api import evcc_config_errors
+from ..inverter import Inverter
 from ..logic.logic_interface import PeakShavingConfig
+from ..mqtt_api import mqtt_config_errors
 from .battery_control import (
     EXPERT_SECTION,
     NOT_PARSED_AT_STARTUP,
@@ -198,16 +201,42 @@ def _check_peak_shaving(config: dict, report: ValidationReport) -> None:
         report.fatal.append(str(exc))
 
 
+def _check_inverter(config: dict, report: ValidationReport) -> None:
+    """Check the inverter section with the checks of the factory."""
+    if 'inverter' not in config:
+        report.fatal.append('Section inverter is missing')
+        return
+    report.fatal.extend(Inverter.config_errors(config['inverter']))
+
+
+def _check_broker_sections(config: dict, report: ValidationReport) -> None:
+    """Check mqtt and evcc, if they are enabled. Does not connect."""
+    for name, config_errors in (('mqtt', mqtt_config_errors),
+                                ('evcc', evcc_config_errors)):
+        section = config.get(name)
+        if section is None:
+            continue
+        if not isinstance(section, dict):
+            report.fatal.append(
+                f'{name} must be a mapping of key: value settings, '
+                f'got {type(section).__name__}')
+        elif section.get('enabled', False):
+            report.fatal.extend(config_errors(section))
+
+
 def check_config(config: dict) -> ValidationReport:
     """Run every check that needs nothing but the configuration.
 
     Never changes config. Covers time_resolution_minutes, timezone,
-    battery_control, battery_control_expert and peak_shaving; the other
-    sections are still checked where they are used.
+    battery_control, battery_control_expert, peak_shaving, inverter, mqtt
+    and evcc. The sections of the providers are checked by the providers,
+    which Batcontrol creates before the inverter.
     """
     report = check_battery_control(config)
     _check_general(config, report)
     _check_peak_shaving(config, report)
+    _check_inverter(config, report)
+    _check_broker_sections(config, report)
     return report
 
 
