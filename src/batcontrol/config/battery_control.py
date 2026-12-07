@@ -85,6 +85,29 @@ NUMERIC_KEYS = {
         'production_offset_percent',
         'max_forecast_hours',
     ),
+    'peak_shaving': (
+        'allow_full_battery_after',
+        'price_limit',
+        'feed_in_limit_w',
+        'feed_in_limit_headroom',
+    ),
+    # A mapping or a list of mappings
+    'inverter': (
+        'max_grid_charge_rate',
+        'max_charge_rate',
+        'max_pv_charge_rate',
+        'min_pv_charge_rate',
+        'min_charge_rate',
+        'capacity',
+        'min_soc',
+        'max_soc',
+        'outage_tolerance_minutes',
+        'port',
+        'unit_id',
+        'meter_unit_id',
+        'revert_seconds',
+        'cache_ttl',
+    ),
 }
 
 
@@ -111,7 +134,7 @@ def parse_numeric_string(value):
 
 
 def coerce_numeric_strings(config: dict) -> list:
-    """Replace numeric strings in the two sections by their numbers.
+    """Replace numeric strings in the NUMERIC_KEYS by their numbers.
 
     Changes config in place and returns (key, raw value, number) for every
     replaced value. The Home Assistant add-on passes some numbers as
@@ -121,14 +144,15 @@ def coerce_numeric_strings(config: dict) -> list:
     coerced = []
     for section_name, keys in NUMERIC_KEYS.items():
         section = config.get(section_name)
-        if not isinstance(section, dict):
-            continue
-        for key in keys:
-            raw = section.get(key)
-            number = parse_numeric_string(raw)
-            if number is not None:
-                section[key] = number
-                coerced.append((f'{section_name}.{key}', raw, number))
+        for entry in section if isinstance(section, list) else [section]:
+            if not isinstance(entry, dict):
+                continue
+            for key in keys:
+                raw = entry.get(key)
+                number = parse_numeric_string(raw)
+                if number is not None:
+                    entry[key] = number
+                    coerced.append((f'{section_name}.{key}', raw, number))
     return coerced
 
 

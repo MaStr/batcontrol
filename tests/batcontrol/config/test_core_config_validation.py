@@ -10,8 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from batcontrol.config import ConfigValidationError, VALIDATION_ENV
+from batcontrol.config import (
+    ConfigValidationError, VALIDATION_ENV, check_config)
 from batcontrol.core import Batcontrol, tariff_factory
+from batcontrol.inverter.fronius import FroniusWR
+from batcontrol.inverter.fronius_modbus.tcp_transport import ModbusTCPClient
 from batcontrol.inverter.group import InverterGroup
 from batcontrol.inverter.inverter import Inverter
 from batcontrol.inverter.resilient_wrapper import ResilientInverterWrapper
@@ -181,6 +184,26 @@ def test_stopping_config_never_creates_the_inverter(mocker, monkeypatch,
     create.assert_not_called()
 
 
+DUMMY = {'type': 'dummy', 'max_grid_charge_rate': 5000}
+FRONIUS = {'type': 'fronius_gen24', 'address': '192.0.2.1',
+           'user': 'customer', 'password': 'secret',
+           'max_grid_charge_rate': 5000}
+MODBUS = {'type': 'fronius-modbus', 'address': '127.0.0.1',
+          'capacity': 10000, 'max_grid_charge_rate': 5000}
+MQTT_INVERTER = {'type': 'mqtt', 'capacity': 10000,
+                 'max_grid_charge_rate': 5000}
+MQTT = {'enabled': True, 'broker': '127.0.0.1', 'port': 1883,
+        'topic': 'house/batcontrol'}
+EVCC = {'enabled': True, 'broker': '127.0.0.1', 'port': 1883,
+        'status_topic': 'evcc/status',
+        'loadpoint_topic': ['evcc/loadpoints/1/charging']}
+
+
+def without(section, key):
+    """A copy of section without key."""
+    return {name: value for name, value in section.items() if name != key}
+
+
 # Configurations the core has never started with: (top-level changes, key
 # named in the message).
 NEVER_STARTED = [
@@ -228,6 +251,107 @@ NEVER_STARTED = [
           ('price_limit', 'cheap'),
           ('feed_in_limit_w', -1),
           ('feed_in_limit_headroom', 0.5))],
+    # inverter
+    pytest.param({'inverter': 'dummy'}, 'inverter', id='inverter-text'),
+    pytest.param({'inverter': []}, 'inverter', id='inverter-empty-list'),
+    pytest.param({'inverter': {'type': 'dummy'}}, 'max_grid_charge_rate',
+                 id='inverter-without-rate'),
+    pytest.param({'inverter': {**DUMMY, 'type': 'fronius'}}, "'fronius'",
+                 id='inverter-unknown-type'),
+    pytest.param({'inverter': without(DUMMY, 'type')}, 'unknown type None',
+                 id='inverter-without-type'),
+    pytest.param({'inverter': [FRONIUS, FRONIUS]}, 'share the address',
+                 id='inverter-same-address'),
+    *[pytest.param({'inverter': without(FRONIUS, key)}, key,
+                   id=f'fronius-without-{key}')
+      for key in ('address', 'user', 'password')],
+    pytest.param({'inverter': {**DUMMY, 'type': 'fronius-modbus',
+                               'capacity': 10000}}, 'address',
+                 id='modbus-without-address'),
+    pytest.param({'inverter': {**DUMMY, 'type': 'mqtt'}}, 'capacity',
+                 id='mqtt-inverter-without-capacity'),
+    *[pytest.param({'inverter': {**DUMMY, key: value}}, key,
+                   id=f'inverter-{key}-{value}')
+      for key in ('max_pv_charge_rate', 'min_pv_charge_rate',
+                  'outage_tolerance_minutes')
+      for value in ('abc', None)],
+    pytest.param({'inverter': [{**DUMMY, 'max_pv_charge_rate': 3000},
+                               {**DUMMY, 'max_pv_charge_rate': None}]},
+                 'Inverter 1: max_pv_charge_rate', id='list-max-pv'),
+    *[pytest.param({'inverter': {**section, key: value}}, key,
+                   id=f"{section['type']}-{key}-{value}")
+      for section in (MODBUS, MQTT_INVERTER, DUMMY)
+      for key in ('capacity', 'max_soc')
+      for value in ('abc', '', None)
+      if section is not DUMMY or value is not None],
+    *[pytest.param({'inverter': {**FRONIUS, 'capacity': value}}, 'capacity',
+                   id=f'fronius-capacity-{value}')
+      for value in ('abc', None, float('nan'))],
+    *[pytest.param({'inverter': {**MODBUS, key: value}}, key,
+                   id=f'modbus-{key}-{value}')
+      for key, value in (('address', None), ('address', 5), ('port', None),
+                         ('port', 'abc'), ('port', 502.5), ('port', 70000))],
+    *[pytest.param({'inverter': {**MQTT_INVERTER, 'base_topic': value},
+                    'mqtt': MQTT}, 'base_topic',
+                   id=f'mqtt-inverter-base-topic-{value}')
+      for value in (None, 5, 'a/#/b', 'a+')],
+    # mqtt and evcc
+    pytest.param({'mqtt': True}, 'mqtt must be a mapping', id='mqtt-bool'),
+    *[pytest.param({'mqtt': without(MQTT, key)}, f'mqtt: {key}',
+                   id=f'mqtt-without-{key}')
+      for key in ('broker', 'port', 'topic')],
+    *[pytest.param({'mqtt': {**MQTT, key: value}}, f'mqtt: {error}',
+                   id=f'mqtt-{key}-{value}')
+      for key, value, error in (
+          ('broker', '', 'broker'),
+          ('port', 'abc', 'port'),
+          ('port', 0, 'port'),
+          ('client_id', ' ', 'client_id'),
+          ('retry_attempts', 'few', 'retry_attempts'),
+          ('retry_delay', 2.5, 'retry_delay'),
+          ('tls', True, 'tls is enabled but cafile'),
+          ('topic', 'house/#', 'topic'),
+          ('auto_discover_topic', 5, 'auto_discover_topic'),
+          ('grid_charge_lock_topic', 5, 'grid_charge_lock_topic'),
+          ('grid_charge_lock_topic', 'a/#/b', 'grid_charge_lock_topic'))],
+    *[pytest.param({name: {**section, 'tls': True, **files}},
+                   f'{name}: cafile', id=f'{name}-tls-{case}')
+      for name, section in (('mqtt', MQTT), ('evcc', EVCC))
+      for case, files in (
+          ('no-certificate', {'cafile': __file__}),
+          ('cafile-list', {'cafile': [__file__]}))],
+    *[pytest.param({name: {**section, 'username': 5, 'password': 'p'}},
+                   f'{name}: username', id=f'{name}-username-number')
+      for name, section in (('mqtt', MQTT), ('evcc', EVCC))],
+    pytest.param({'mqtt': {**MQTT, 'tls': True, 'cafile': '/no/such/ca'}},
+                 'mqtt: cafile not found', id='mqtt-cafile-not-found'),
+    *[pytest.param({'evcc': without(EVCC, key)}, f'evcc: {key}',
+                   id=f'evcc-without-{key}')
+      for key in ('broker', 'port', 'status_topic', 'loadpoint_topic')],
+    pytest.param({'evcc': {**EVCC, 'loadpoint_topic': [1]}},
+                 'evcc: loadpoint_topic', id='evcc-loadpoint-number'),
+    *[pytest.param({'evcc': {**EVCC, key: 5}}, f'evcc: {key}',
+                   id=f'evcc-{key}-number')
+      for key in ('status_topic', 'battery_halt_topic')],
+    pytest.param({'evcc': {**EVCC, 'tls': True}},
+                 'evcc: tls is enabled but cafile', id='evcc-tls'),
+]
+
+# Configurations that only fail once the device or the broker answers, so
+# the guard rail test below cannot show it.
+NEVER_CONNECTED = [
+    *[pytest.param({name: {**section, 'broker': ' '}}, f'{name}: broker',
+                   id=f'{name}-broker-blank')
+      for name, section in (('mqtt', MQTT), ('evcc', EVCC))],
+    *[pytest.param({name: {**section, 'username': 'u', 'password': 12345}},
+                   f'{name}: password', id=f'{name}-password-number')
+      for name, section in (('mqtt', MQTT), ('evcc', EVCC))],
+    *[pytest.param({'inverter': {**FRONIUS, key: value}}, key,
+                   id=f'fronius-{key}-{value}')
+      for key in ('user', 'password')
+      for value in (None, '', 'abc', 12345678)],
+    pytest.param({'inverter': {**FRONIUS, 'address': ' '}},
+                 'address is required', id='fronius-address-blank'),
 ]
 
 
@@ -236,7 +360,7 @@ class TestStopsBeforeTheInverter:
     and changed."""
 
     @pytest.mark.parametrize('mode', ['warn', 'strict'])
-    @pytest.mark.parametrize('changes, key', NEVER_STARTED)
+    @pytest.mark.parametrize('changes, key', NEVER_STARTED + NEVER_CONNECTED)
     def test_nothing_is_created(self, mocker, monkeypatch, caplog, mode,
                                 changes, key):
         monkeypatch.setenv(VALIDATION_ENV, mode)
@@ -261,8 +385,173 @@ class TestStopsBeforeTheInverter:
         warn mode that the core itself cannot start with."""
         del key
         mocker.patch('batcontrol.core.validate_config', autospec=True)
-        with pytest.raises((ValueError, TypeError, AttributeError)):
+        # A broker that accepts everything: only the settings may fail, not
+        # the missing broker. paho checks host and port before this call.
+        mocker.patch('paho.mqtt.client.Client.reconnect', autospec=True)
+        # No network thread: a core that fails after the connect leaves it
+        # running, and it would disturb later tests
+        mocker.patch('paho.mqtt.client.Client.loop_start', autospec=True)
+        mocker.patch('paho.mqtt.client.Client.is_connected', autospec=True,
+                     return_value=True)
+        # A Modbus device that accepts every connection: the socket still
+        # refuses unusable arguments
+        connect = ModbusTCPClient.connect
+
+        def connect_anyway(client):
+            try:
+                connect(client)
+            except OSError:
+                pass
+        mocker.patch.object(ModbusTCPClient, 'connect', connect_anyway)
+        with pytest.raises((ValueError, TypeError, AttributeError, KeyError,
+                            RuntimeError, OverflowError)):
             start({**base_config(), **copy.deepcopy(changes)})
+
+    @pytest.mark.parametrize('changes', [
+        pytest.param({'mqtt': None, 'evcc': None}, id='empty'),
+        pytest.param({'mqtt': {'enabled': False, 'port': 'abc'},
+                      'evcc': {'enabled': False}}, id='disabled'),
+        pytest.param({'mqtt': {**MQTT, 'port': '1883', 'client_id': 5}},
+                     id='mqtt-port-text'),
+        pytest.param({'mqtt': {**MQTT, 'cafile': '/no/such/ca'}},
+                     id='mqtt-tls-off'),
+        pytest.param({'evcc': {**EVCC, 'loadpoint_topic': 'evcc/1/charging'}},
+                     id='evcc-loadpoint-text'),
+        pytest.param({'evcc': {**EVCC, 'loadpoint_topic': None}},
+                     id='evcc-loadpoint-empty'),
+        pytest.param({'inverter': {'type': 'DUMMY', 'max_charge_rate': 3000}},
+                     id='inverter-legacy-key'),
+        pytest.param({'inverter': [FRONIUS, {**FRONIUS,
+                                             'address': '192.0.2.2'}]},
+                     id='two-fronius'),
+        pytest.param({'inverter': MODBUS}, id='modbus'),
+        pytest.param({'inverter': MQTT_INVERTER, 'mqtt': MQTT},
+                     id='mqtt-inverter'),
+        pytest.param({'inverter': {**MQTT_INVERTER, 'base_topic': None}},
+                     id='mqtt-inverter-topic-unused'),
+        pytest.param({'inverter': {**DUMMY, 'capacity': None,
+                                   'max_soc': None}}, id='dummy-defaults'),
+        pytest.param({'inverter': {**FRONIUS, 'max_soc': None}},
+                     id='fronius-ignores-max-soc'),
+        pytest.param({'mqtt': {**MQTT, 'username': None, 'password': None,
+                               'auto_discover_topic': '',
+                               'grid_charge_lock_topic': None},
+                      'evcc': {**EVCC, 'username': '', 'password': '',
+                               'battery_halt_topic': None}},
+                     id='broker-options-empty'),
+        pytest.param({'mqtt': {**MQTT, 'username': 5}},
+                     id='mqtt-username-unused'),
+        pytest.param({'mqtt': {**MQTT, 'grid_charge_lock_topic': 'a/+/b'}},
+                     id='mqtt-lock-topic-wildcard'),
+    ])
+    def test_usable_sections_have_no_findings(self, changes):
+        config = {**base_config(), **copy.deepcopy(changes)}
+        before = copy.deepcopy(config)
+        report = check_config(config)
+        assert (report.fatal, report.errors, report.warnings) == ([], [], [])
+        assert config == before
+
+    @pytest.mark.parametrize('value', [None, '', 'abc'])
+    @pytest.mark.parametrize('first', [{}, {'max_pv_charge_rate': 0}])
+    def test_max_pv_rate_after_an_unlimited_inverter_only_warns(
+            self, caplog, first, value):
+        """The core does not read the rates after the first one without a
+        limit, such a list has always started."""
+        config = base_config()
+        config['inverter'] = [{**DUMMY, **first},
+                              {**DUMMY, 'max_pv_charge_rate': value}]
+        with caplog.at_level(logging.WARNING):
+            assert start(config).max_pv_charge_rate == 0
+        messages = config_messages(caplog)
+        assert len(messages) == 1
+        assert 'Inverter 1: max_pv_charge_rate' in messages[0]
+
+    def test_bool_as_inverter_number_only_warns(self, caplog):
+        """A bool is computed with as 0 or 1, so it starts."""
+        config = base_config()
+        config['inverter'] = {**DUMMY, 'max_pv_charge_rate': True}
+        with caplog.at_level(logging.WARNING):
+            start(config)
+        messages = config_messages(caplog)
+        assert len(messages) == 1
+        assert 'max_pv_charge_rate is True' in messages[0]
+
+    @pytest.mark.parametrize('key, value', [
+        ('status_topic', ''), ('status_topic', 'evcc/#/x'),
+        ('battery_halt_topic', ''), ('loadpoint_topic', ''),
+        ('loadpoint_topic', ['a#'])])
+    def test_evcc_topic_without_subscription_only_warns(self, key, value):
+        """It fails on the MQTT thread, batcontrol itself keeps running."""
+        report = check_config(
+            {**base_config(), 'evcc': {**EVCC, key: value}})
+        assert (report.fatal, report.errors) == ([], [])
+        assert len(report.warnings) == 1
+        assert f'evcc: {key}' in report.warnings[0]
+
+    @pytest.mark.parametrize('changes', [
+        {'inverter': {**FRONIUS, 'password': 987}},
+        {'mqtt': {**MQTT, 'username': 'u', 'password': 987}}])
+    def test_password_is_not_logged(self, changes):
+        report = check_config({**base_config(), **changes})
+        assert len(report.fatal) == 1
+        assert '987' not in report.fatal[0]
+
+    @pytest.mark.parametrize('user, password', [
+        ('abc', 'secret'), ('customer', 'abc'), ('customer', 12345678)])
+    def test_fronius_refuses_the_credentials_too(self, mocker, user,
+                                                 password):
+        """Guard rail for the Fronius part of NEVER_CONNECTED."""
+        inverter = mocker.MagicMock(user=user, password=password,
+                                    ncvalue_num=1)
+        with pytest.raises((RuntimeError, TypeError)):
+            FroniusWR.get_auth_header(inverter, 'GET', '/')
+
+    def test_failing_check_keeps_the_other_findings(self, mocker, caplog):
+        """A bug in one check must not hide what the others found."""
+        mocker.patch('batcontrol.config.validation.mqtt_config_errors',
+                     side_effect=TypeError('bug'))
+        config = base_config(always_allow_discharge_limit=0)
+        config['mqtt'] = MQTT
+        with pytest.raises(ConfigValidationError,
+                           match='always_allow_discharge_limit'):
+            Batcontrol(config)
+        assert '_check_mqtt failed unexpectedly' in caplog.text
+
+    @pytest.mark.parametrize('factory', [
+        'solar_factory.create_solar_provider',
+        'consumption_factory.create_consumption'])
+    def test_failing_provider_stops_before_the_inverter(self, mocker,
+                                                        factory):
+        """Providers raise on unusable settings or an unreachable Home
+        Assistant; they are created before the inverter."""
+        create_inverters = mocker.patch(
+            'batcontrol.core.inverter_factory.create_inverters',
+            autospec=True)
+        mocker.patch(f'batcontrol.core.{factory}',
+                     side_effect=RuntimeError('unknown provider'))
+        with pytest.raises(RuntimeError, match='unknown provider'):
+            Batcontrol(base_config())
+        create_inverters.assert_not_called()
+
+    def test_numeric_strings_of_peak_shaving_and_inverter(self):
+        """Numbers given as text are numbers in these sections, too."""
+        config = base_config()
+        config['peak_shaving'] = {
+            'allow_full_battery_after': '13', 'price_limit': '0.05',
+            'feed_in_limit_w': '6000', 'feed_in_limit_headroom': '1.1'}
+        config['inverter'] = [
+            {'type': 'dummy', 'max_grid_charge_rate': '5000',
+             'max_pv_charge_rate': '3000', 'min_pv_charge_rate': '100',
+             'outage_tolerance_minutes': '10'},
+            {'type': 'dummy', 'max_charge_rate': ' 4000 ',
+             'max_pv_charge_rate': 2000, 'capacity': '8000',
+             'min_soc': '10', 'max_soc': '95'}]
+        bc = start(config)
+        assert bc.peak_shaving_config.allow_full_battery_after == 13
+        assert bc.peak_shaving_config.feed_in_limit_w == 6000
+        assert bc.max_pv_charge_rate == 5000
+        assert bc.min_pv_charge_rate == 100
+        assert bc.inverter.max_grid_charge_rate == 9000
 
     def test_all_findings_are_reported_at_once(self):
         config = base_config(min_grid_charge_soc=55)

@@ -27,10 +27,14 @@ from typing import Optional
 
 from pydantic import BaseModel, ValidationError
 
+from ..evcc_api import evcc_config_errors, evcc_config_warnings
+from ..inverter import Inverter
 from ..logic.logic_interface import PeakShavingConfig
+from ..mqtt_api import mqtt_config_errors
 from .battery_control import (
     EXPERT_SECTION,
     NOT_PARSED_AT_STARTUP,
+    NUMERIC_KEYS,
     SECTION,
     BatteryControlExpertSection,
     BatteryControlSection,
@@ -198,16 +202,95 @@ def _check_peak_shaving(config: dict, report: ValidationReport) -> None:
         report.fatal.append(str(exc))
 
 
-def check_config(config: dict) -> ValidationReport:
+def _check_inverter(config: dict, report: ValidationReport) -> None:
+    """Check the inverter section with the checks of the factory."""
+    if 'inverter' not in config:
+        report.fatal.append('Section inverter is missing')
+        return
+    section = config['inverter']
+    report.fatal.extend(Inverter.config_errors(
+        section, mqtt_enabled=_enabled_section(config, 'mqtt') is not None))
+    report.warnings.extend(Inverter.config_warnings(section))
+    for index, entry in enumerate(
+            section if isinstance(section, list) else [section]):
+        if not isinstance(entry, dict):
+            continue
+        # The core computes with a bool as 0 or 1, so it starts.
+        # max_grid_charge_rate is stricter and already fatal.
+        report.warnings.extend(
+            f'[Inverter] Inverter {index}: {key} is {entry[key]!r}, expected '
+            f'a number; it is used as {int(entry[key])}.'
+            for key in NUMERIC_KEYS['inverter']
+            if key not in ('max_grid_charge_rate', 'max_charge_rate')
+            and isinstance(entry.get(key), bool))
+
+
+def _enabled_section(config: dict, name: str) -> Optional[dict]:
+    """The mqtt or evcc section if it is a mapping and enabled."""
+    section = config.get(name)
+    if isinstance(section, dict) and section.get('enabled', False):
+        return section
+    return None
+
+
+def _check_broker_mapping(config: dict, name: str,
+                          report: ValidationReport) -> None:
+    """Report a mqtt or evcc section that is not a mapping."""
+    section = config.get(name)
+    if section is not None and not isinstance(section, dict):
+        report.fatal.append(
+            f'{name} must be a mapping of key: value settings, '
+            f'got {type(section).__name__}')
+
+
+def _check_mqtt(config: dict, report: ValidationReport) -> None:
+    """Check mqtt, if it is enabled. Does not connect."""
+    _check_broker_mapping(config, 'mqtt', report)
+    section = _enabled_section(config, 'mqtt')
+    if section is not None:
+        report.fatal.extend(mqtt_config_errors(section))
+
+
+def _check_evcc(config: dict, report: ValidationReport) -> None:
+    """Check evcc, if it is enabled. Does not connect."""
+    _check_broker_mapping(config, 'evcc', report)
+    section = _enabled_section(config, 'evcc')
+    if section is not None:
+        report.fatal.extend(evcc_config_errors(section))
+        report.warnings.extend(evcc_config_warnings(section))
+
+
+def _check_battery_control(config: dict, report: ValidationReport) -> None:
+    """Add the findings of check_battery_control() to report."""
+    found = check_battery_control(config)
+    report.fatal.extend(found.fatal)
+    report.errors.extend(found.errors)
+    report.warnings.extend(found.warnings)
+
+
+def check_config(config: dict, skip_failing: bool = False) -> ValidationReport:
     """Run every check that needs nothing but the configuration.
 
+    With skip_failing a check that raises (a bug in the check) is logged
+    and left out; the findings of the other checks still count.
+
     Never changes config. Covers time_resolution_minutes, timezone,
-    battery_control, battery_control_expert and peak_shaving; the other
-    sections are still checked where they are used.
+    battery_control, battery_control_expert, peak_shaving, inverter, mqtt
+    and evcc. The sections of the providers are checked by the providers,
+    which Batcontrol creates before the inverter.
     """
-    report = check_battery_control(config)
-    _check_general(config, report)
-    _check_peak_shaving(config, report)
+    report = ValidationReport()
+    for check in (_check_battery_control, _check_general,
+                  _check_peak_shaving, _check_inverter, _check_mqtt,
+                  _check_evcc):
+        try:
+            check(config, report)
+        except Exception:  # pylint: disable=broad-exception-caught
+            if not skip_failing:
+                raise
+            logger.exception(
+                '[Config] %s failed unexpectedly, continuing without it',
+                check.__name__)
     return report
 
 
@@ -232,7 +315,7 @@ def validate_config(config: dict,
         for key, raw, number in coerce_numeric_strings(config):
             logger.debug('[Config] %s: string %r is used as %r',
                          key, raw, number)
-        report = check_config(config)
+        report = check_config(config, skip_failing=mode != MODE_STRICT)
     except Exception:  # pylint: disable=broad-exception-caught
         if mode == MODE_STRICT:
             raise

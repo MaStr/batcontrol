@@ -151,7 +151,8 @@ dict** (the existing key only, never a new one), so the code after the validatio
 numbers too. Booleans are not covered by this rule: `"true"` stays a string for a numeric
 field, and for a boolean field the existing `parse_bool_config` decides.
 
-Stage 1 implements this for `battery_control` and `battery_control_expert`
+Implemented for `battery_control`, `battery_control_expert`, `peak_shaving` and the rates,
+capacity, SoC limits, Modbus settings and `cache_ttl` of `inverter`
 (`coerce_numeric_strings()` in `config/battery_control.py`); later sections reuse it
 through `normalize.py`.
 
@@ -382,18 +383,27 @@ inverter changed. `validate_config()` (`config/validation.py`) is now the single
 point and the first step of `Batcontrol.__init__`:
 
 - It covers `time_resolution_minutes`, `timezone`, `battery_control`,
-  `battery_control_expert` and `peak_shaving`, and reports all findings at once.
+  `battery_control_expert`, `peak_shaving`, `inverter` and, if enabled, `mqtt` and `evcc`
+  (without connecting), and reports all findings at once. Apart from the two sections of
+  stage 1 these are not Pydantic models yet, the checks live next to the code that reads
+  the section (`Inverter.config_errors()`, `mqtt_config_errors()`, `evcc_config_errors()`).
 - **Fatal** (stops in every mode): what the core cannot start with. The check uses the
-  core's own parsers, so the guard rail holds. A test starts the core without the
-  validation for every fatal case and expects it to fail as well.
+  core's own parsers or mirrors what the consumer accepts, so the guard rail holds. A test
+  starts the core without the validation and expects it to fail as well. The exceptions are
+  values that only fail once a device or broker answers (credentials, a blank host name).
+- **Warning** for values that look wrong, but start today: a boolean as an inverter number,
+  an `evcc` topic that cannot be subscribed to, a `max_pv_charge_rate` the core never reads.
 - **Error** (stops only in `strict`): the keys in `NOT_PARSED_AT_STARTUP`, which start and
   fail in the control cycle. `max_charging_from_grid_limit` is fatal if
   `min_grid_charge_soc` is set, because the core compares the two at startup.
 - The core keeps its own parsing. It needs the parsed values, and it is the fallback if the
-  validation itself fails.
+  validation itself fails. In `warn` mode a check that raises is left out on its own, the
+  findings of the other checks still count.
 
-Still checked after the inverter exists, to be moved next: `mqtt`/TLS, `evcc`, the solar and
-consumption providers and unique Fronius addresses.
+The tariff, solar and consumption providers check their own sections, some of them by
+connecting to their source. `Batcontrol.__init__` therefore creates all providers before the
+inverter. The connections to the MQTT and evcc brokers still come after the inverter; if one
+fails, the core restores the inverter settings before it stops.
 
 ### Stage 2 — decide after one release
 
