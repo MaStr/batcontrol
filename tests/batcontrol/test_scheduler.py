@@ -141,6 +141,9 @@ def test_quiet_jobs_log_their_runs_only_at_debug(caplog):
     """Frequent jobs must not write two INFO lines per run."""
     registry = scheduler.reset_scheduler()
     scheduler.schedule_hourly_at(":00", _noop, "quiet-job")
+    # Scheduling logs one INFO line, only the runs have to be quiet. It is
+    # captured when pytest runs with --log-cli-level (run_tests.sh).
+    caplog.clear()
     with caplog.at_level(logging.INFO, logger="batcontrol.scheduler"):
         registry.run_all()
     assert "quiet-job" not in caplog.text
