@@ -277,7 +277,20 @@ class FroniusWR(InverterBaseclass):
             )
         self.max_soc = self.previous_battery_config['BAT_M0_SOC_MAX']
         self.backup_time_of_use()  # save timesofuse
-        self.set_allow_grid_charging(True)
+        try:
+            self.set_allow_grid_charging(True)
+        except BaseException:
+            # The inverter may have applied the setting although the reply
+            # was lost or the wait for it was interrupted (Ctrl-C). Nobody
+            # else can restore it: the caller does not get this object.
+            logger.error('Enabling grid charging failed on %s, restoring the '
+                         'inverter settings', self.address)
+            try:
+                self.shutdown()
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                logger.error('Inverter settings may not have been restored: '
+                             '%s', exc)
+            raise
 
     def get_firmware_version(self) -> version:
         """ Get the firmware version of the inverter."""

@@ -434,6 +434,22 @@ class TestCreateInverters:
         with pytest.raises(RuntimeError, match="entry 1 must be a mapping"):
             Inverter.create_inverters([self._dummy(), "dummy"])
 
+    def test_interrupt_shuts_down_already_created_inverters(
+            self, mocker, caplog):
+        """Ctrl-C while the last inverter waits for its connection. A failed
+        restore of one inverter is logged and does not skip the next."""
+        first, second = mocker.MagicMock(), mocker.MagicMock()
+        first.shutdown.side_effect = RuntimeError("offline")
+        mocker.patch.object(Inverter, "create_inverter", side_effect=[
+            first, second, KeyboardInterrupt])
+
+        with pytest.raises(KeyboardInterrupt):
+            Inverter.create_inverters([self._dummy()] * 3)
+
+        first.shutdown.assert_called_once()
+        second.shutdown.assert_called_once()
+        assert "offline" in caplog.text
+
     def test_already_created_inverters_are_shut_down_on_failure(self, mocker):
         """A broken second entry must not leak the first inverter."""
         shutdown = mocker.patch(

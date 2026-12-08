@@ -18,6 +18,7 @@ from .inverter_interface import InverterInterface
 from .resilient_wrapper import (
     ResilientInverterWrapper,
     DEFAULT_OUTAGE_TOLERANCE_SECONDS,
+    log_shutdown_failure,
 )
 
 logger = logging.getLogger(__name__)
@@ -78,11 +79,15 @@ class Inverter:
                     Inverter.create_inverter(
                         entry, inverter_num=num,
                         data_directory=data_directory))
-        except Exception:
-            # Release whatever was already opened before re-raising.
+        except BaseException:
+            # Release whatever was already opened before re-raising, also on
+            # Ctrl-C: the next inverter may wait minutes for its connection.
             for created in inverters:
-                with suppress(Exception):
+                try:
                     created.shutdown()
+                except Exception as exc:  # pylint: disable=broad-exception-caught
+                    log_shutdown_failure(
+                        logger, created, exc, 'after startup failure')
             raise
 
         return InverterGroup(inverters)
