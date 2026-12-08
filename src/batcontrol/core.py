@@ -255,6 +255,12 @@ class Batcontrol:
 
         self.last_logic_instance = None
 
+        # Set here, so shutdown() can run after a startup that failed early
+        self.mqtt_api = None
+        self.evcc_api = None
+        # Read-only web API, dashboard and MCP server
+        self.web_server = None
+
         # Decision history and status change endpoint (see decision_journal.py).
         # The pending trace carries the steps of the decision that is currently
         # being applied to __set_mode. It is kept per thread, because the
@@ -348,6 +354,25 @@ class Batcontrol:
         self.inverter = inverter_factory.create_inverters(
             config['inverter'], data_directory=data_directory)
 
+        # From here on the inverter runs on batcontrol's settings (e.g.
+        # Fronius: grid charging enabled). The caller gets no object to shut
+        # down if __init__ raises, so it is done here. BaseException: also
+        # on Ctrl-C and SIGTERM, e.g. while waiting for a broker.
+        try:
+            self.__init_with_inverter(config)
+        except BaseException as exc:
+            logger.error(
+                'Startup failed (%s), restoring the inverter settings',
+                type(exc).__name__)
+            self.shutdown()
+            raise
+
+    def __init_with_inverter(self, config: dict) -> None:
+        """ The part of __init__ that runs after the inverter was created.
+
+        May raise anywhere: __init__ then calls shutdown(), which has to
+        cope with everything below being only partly set up.
+        """
         self.max_pv_charge_rate, self.min_pv_charge_rate = (
             self._aggregate_pv_charge_rates(config['inverter'], self.inverter)
         )
@@ -521,7 +546,6 @@ class Batcontrol:
         )
         self.configured_parameters = self.__capture_configured_parameters()
 
-        self.mqtt_api = None
         if config.get('mqtt', None) is not None:
             if config.get('mqtt').get('enabled', False):
                 logger.info('MQTT Connection enabled')
@@ -608,18 +632,16 @@ class Batcontrol:
                 # Inverter Callbacks
                 self.inverter.activate_mqtt(self.mqtt_api)
 
-        self.evcc_api = None
         if config.get('evcc', None) is not None:
             if config.get('evcc').get('enabled', False):
                 logger.info('evcc Connection enabled')
                 self.__start_evcc_api(config['evcc'])
                 logger.info('evcc Connection ready')
 
-        # Read-only web API, dashboard and MCP server. Started last, so a
-        # failure here cannot stop the control loop from coming up - which
-        # has to include parsing its configuration: a typo in an optional
-        # read-only accessory must not stop the battery being controlled.
-        self.web_server = None
+        # The web API is started last, so a failure here cannot stop the
+        # control loop from coming up - which has to include parsing its
+        # configuration: a typo in an optional read-only accessory must not
+        # stop the battery being controlled.
         try:
             self.api_config = web_config.from_config(config)
         except ValueError as exc:
@@ -706,32 +728,23 @@ class Batcontrol:
                 logger.error("Refresh of %s failed: %s", name, exc)
 
     def __start_mqtt_api(self, mqtt_config: dict) -> None:
-        """ Connect to the MQTT broker or stop batcontrol.
-
-        The inverter is already set up at this point (e.g. Fronius changed
-        its settings and wrote backups), so it is shut down - restoring its
-        settings - before the error is raised.
+        """ Connect to the MQTT broker or stop batcontrol: __init__ restores
+        the inverter settings on any error raised here.
 
         Raises:
             MqttConnectionError: if the broker is not reachable or does not
                 accept the connection.
             ValueError: on invalid mqtt settings (e.g. port, TLS).
         """
-        try:
-            self.mqtt_api = MqttApi(
-                mqtt_config, interval_minutes=self.time_resolution,
-                currency=self.currency)
-            if not self.mqtt_api.wait_ready():
-                raise MqttConnectionError(
-                    'MQTT broker '
-                    f"{mqtt_config.get('broker')}:{mqtt_config.get('port')} "
-                    'did not accept the connection (check credentials and TLS)'
-                )
-        except Exception:
-            # Any startup failure here (unreachable broker, invalid mqtt
-            # settings) ends batcontrol: restore the inverter first.
-            self.__abort_broker_startup('MQTT')
-            raise
+        self.mqtt_api = MqttApi(
+            mqtt_config, interval_minutes=self.time_resolution,
+            currency=self.currency)
+        if not self.mqtt_api.wait_ready():
+            raise MqttConnectionError(
+                'MQTT broker '
+                f"{mqtt_config.get('broker')}:{mqtt_config.get('port')} "
+                'did not accept the connection (check credentials and TLS)'
+            )
 
     def __start_evcc_api(self, evcc_config: dict) -> None:
         """ Set up evcc and connect to its broker or stop batcontrol, like
@@ -741,36 +754,18 @@ class Batcontrol:
             MqttConnectionError: if the evcc broker is not reachable.
             ValueError: on invalid evcc settings.
         """
-        try:
-            self.evcc_api = EvccApi(evcc_config)
-            self.evcc_api.register_block_function(
-                self.set_discharge_blocked)
-            self.evcc_api.register_always_allow_discharge_limit(
-                self.set_always_allow_discharge_limit,
-                self.get_always_allow_discharge_limit
-            )
-            self.evcc_api.register_max_charge_limit(
-                self.set_max_charging_from_grid_limit,
-                self.get_max_charging_from_grid_limit
-            )
-            self.evcc_api.start()
-        except Exception:
-            self.__abort_broker_startup('evcc')
-            raise
-
-    def __abort_broker_startup(self, what: str) -> None:
-        """ Undo what __init__ started before a broker connection failed:
-        disconnect the MQTT clients and restore the inverter settings. """
-        if self._command_executor is not None:
-            self._command_executor.shutdown()
-            self._command_executor = None
-        for attr in ('evcc_api', 'mqtt_api'):
-            api = getattr(self, attr, None)
-            if api is not None:
-                with contextlib.suppress(Exception):
-                    api.shutdown()
-                setattr(self, attr, None)
-        self.__shutdown_inverter(f'after {what} startup failure')
+        self.evcc_api = EvccApi(evcc_config)
+        self.evcc_api.register_block_function(
+            self.set_discharge_blocked)
+        self.evcc_api.register_always_allow_discharge_limit(
+            self.set_always_allow_discharge_limit,
+            self.get_always_allow_discharge_limit
+        )
+        self.evcc_api.register_max_charge_limit(
+            self.set_max_charging_from_grid_limit,
+            self.get_max_charging_from_grid_limit
+        )
+        self.evcc_api.start()
 
     def __shutdown_inverter(self, context: str) -> None:
         """ Restore the inverter settings, never raise.
@@ -791,6 +786,9 @@ class Batcontrol:
 
     def shutdown(self):
         """ Shutdown Batcontrol and dependent modules (inverter..)
+
+        Also called by __init__ if startup fails after the inverter was
+        created, so the parts set up after it may be missing.
 
         Idempotent: a second call (e.g. from a signal handler and the main
         loop's cleanup) returns without touching the already removed
@@ -827,19 +825,17 @@ class Batcontrol:
             with self._control_lock:
                 self.__shutdown_inverter('during shutdown')
                 del self.inverter
-            if self.evcc_api is not None:
-                self.evcc_api.shutdown()
-                del self.evcc_api
-            if self.mqtt_api is not None:
-                self.mqtt_api.shutdown()
-                del self.mqtt_api
-            # getattr, like the scheduler guard above: __init__ can raise
-            # before web_server is assigned, and shutdown() is still called.
-            # An AttributeError here would replace the real startup error in
-            # the log with a misleading one.
-            if getattr(self, 'web_server', None) is not None:
-                self.web_server.shutdown()
-                self.web_server = None
+            # One by one: a client that fails to stop must not keep the
+            # others running.
+            for attr in ('evcc_api', 'mqtt_api', 'web_server'):
+                service = getattr(self, attr, None)
+                if service is None:
+                    continue
+                try:
+                    service.shutdown()
+                except Exception as exc:  # pylint: disable=broad-exception-caught
+                    logger.error('Shutdown of %s failed: %s', attr, exc)
+                setattr(self, attr, None)
         except Exception as exc:
             logger.exception("Error during Batcontrol shutdown: %s", exc)
 

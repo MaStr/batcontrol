@@ -145,3 +145,20 @@ def test_invalid_configuration_exits_with_error(runtime, caplog):
 
     assert cli.main() == 1
     assert 'Configuration invalid. Terminating batcontrol' in caplog.text
+
+
+def test_sigterm_during_startup_interrupts_the_constructor(runtime, caplog):
+    """The handler is installed before Batcontrol() is called, so the core
+    can restore the inverter; the process ends without a traceback."""
+    caplog.set_level('INFO')
+
+    def construct(*_args, **_kwargs):
+        handlers = {args[0]: args[1]
+                    for args, _ in cli.signal.signal.call_args_list}
+        handlers[cli.signal.SIGTERM](cli.signal.SIGTERM, None)
+
+    runtime.side_effect = construct
+
+    assert cli.main() == 0
+    assert 'Stopped during startup' in caplog.text
+    runtime.return_value.run.assert_not_called()

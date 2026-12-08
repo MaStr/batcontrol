@@ -402,8 +402,9 @@ point and the first step of `Batcontrol.__init__`:
 
 The tariff, solar and consumption providers check their own sections, some of them by
 connecting to their source. `Batcontrol.__init__` therefore creates all providers before the
-inverter. The connections to the MQTT and evcc brokers still come after the inverter; if one
-fails, the core restores the inverter settings before it stops.
+inverter. Reading the battery capacity and the connections to the MQTT and evcc brokers still
+come after the inverter; if anything fails there, the core restores the inverter settings
+before it stops (if the inverter can still be reached).
 
 ### Stage 2 — decide after one release
 
