@@ -5,6 +5,7 @@ evcc (Electric Vehicle Charging Controller) via MQTT.
 import time
 import re
 import logging
+import threading
 import paho.mqtt.client as mqtt
 
 from .mqtt_api import (
@@ -13,6 +14,12 @@ from .mqtt_api import (
 
 logger = logging.getLogger(__name__)
 logger.info('Loading module')
+
+# evcc repeats charging and connected on every update of a loadpoint, also
+# without a change: one loadpoint per evcc interval (30 s by default), in turn.
+# A 'true' that is not repeated for this long is dropped. Long enough for a
+# broker restart and the reconnect (up to 120 s between attempts).
+CONFIRMATION_TIMEOUT_SECONDS = 600
 
 
 def evcc_config_errors(config: dict) -> list:
@@ -109,6 +116,9 @@ class EvccApi():
         handle_battery_halt_soc(message):
             Handles incoming evcc config messages from the MQTT broker.
 
+        expire_unconfirmed() -> bool:
+            Drops charging/connected states that evcc no longer repeats.
+
         _handle_message(client, userdata, message):
             Internal callback function to handle incoming MQTT messages.
     """
@@ -126,6 +136,13 @@ class EvccApi():
         self.evcc_loadpoint_connected = {}  # topic_root -> bool
         self.list_topics_mode = []          # derived mode topics
         self.list_topics_connected = []     # derived connected topics
+        # charging/connected topic -> monotonic time of its last 'true'.
+        # Holds only topics that are currently 'true'.
+        self._last_confirmed = {}
+        # Held while a message is handled, which may wait for the control lock
+        # of the core. The control cycle therefore must never wait for it,
+        # see expire_unconfirmed().
+        self._state_lock = threading.Lock()
 
         self.block_function = None
         self.set_always_allow_discharge_limit_function = None
@@ -319,24 +336,27 @@ class EvccApi():
     def set_evcc_online(self, online: bool):
         """ Set the evcc online status and handle state changes.
             If the evcc goes offline while charging, we remove an existing block.
+            This does not depend on a previous 'online', it may have been missed.
         """
         if self.evcc_is_online != online:
             if online is False:
                 logger.error('evcc went offline')
-                if self.evcc_is_charging is True:
-                    # We remove the block, that we set to not end endless in block mode
-                    logger.error('evcc was charging, remove block')
-                    self.evcc_is_charging = False
-                    self.block_function(False)
-                    self.__restore_old_limits()
-                    self.__reset_loadpoint_status()
-                # Reset mode/connected state to prevent stale values
-                for root in list(self.evcc_loadpoint_mode.keys()):
-                    self.evcc_loadpoint_mode[root] = None
-                    self.evcc_loadpoint_connected[root] = False
             else:
                 logger.info('evcc is online')
             self.evcc_is_online = online
+        if online is False:
+            self._last_confirmed.clear()
+            self.__reset_loadpoint_status()
+            # Reset mode/connected state to prevent stale values
+            for root in list(self.evcc_loadpoint_mode.keys()):
+                self.evcc_loadpoint_mode[root] = None
+                self.evcc_loadpoint_connected[root] = False
+            if self.evcc_is_charging is True:
+                # We remove the block, that we set to not end endless in block mode
+                logger.error('evcc was charging, remove block')
+                self.evcc_is_charging = False
+                self.__do_block_battery(False)
+                self.__restore_old_limits()
 
     def __do_block_battery(self, block: bool):
         """ Block or unblock the battery if configured to do so """
@@ -385,6 +405,57 @@ class EvccApi():
         for topic in self.list_topics_loadpoint:
             self.evcc_loadpoint_status[topic] = False
 
+    def __confirm(self, topic: str, active: bool):
+        """ Remember when a charging/connected topic was last 'true' """
+        if active:
+            self._last_confirmed[topic] = time.monotonic()
+        else:
+            self._last_confirmed.pop(topic, None)
+
+    def expire_unconfirmed(self) -> bool:
+        """ Drop charging and connected states that evcc no longer repeats.
+
+        Without this, a block stays forever if evcc disappears without an
+        'offline' (GitHub issue #534). Called by the control cycle, which
+        holds the control lock. A message being handled may be waiting for
+        that lock, so this never waits for the message: evcc is alive then
+        and the next cycle checks again.
+
+        The limits changed for charging are restored here. The block itself
+        is left to the caller: block_function would command the inverter,
+        while the running cycle is about to decide the mode anyway.
+
+        Returns:
+            True if evcc counted as charging and no longer does.
+        """
+        if not self._state_lock.acquire(blocking=False):
+            return False
+        try:
+            now = time.monotonic()
+            for topic, confirmed in list(self._last_confirmed.items()):
+                age = now - confirmed
+                if age < CONFIRMATION_TIMEOUT_SECONDS:
+                    continue
+                logger.warning(
+                    'evcc has not confirmed %s for %.0f s, ignoring its last '
+                    'value', topic, age)
+                del self._last_confirmed[topic]
+                if topic in self.list_topics_connected:
+                    root = topic[:-len('/connected')]
+                    self.evcc_loadpoint_connected[root] = False
+                else:
+                    self.__store_loadpoint_status(topic, False)
+
+            if not self.evcc_is_charging or \
+                    any(self.evcc_loadpoint_status.values()):
+                return False
+            logger.warning('evcc no longer confirms charging, remove block')
+            self.evcc_is_charging = False
+            self.__restore_old_limits()
+            return True
+        finally:
+            self._state_lock.release()
+
     def handle_status_messages(self, message):
         """ Handle incoming status messages from the MQTT broker """
         # logger.debug('Received status message: %s', message.payload)
@@ -431,8 +502,10 @@ class EvccApi():
             # Initial Messages from evcc on restart.
             return
         if re.match(b'true', message.payload, re.IGNORECASE):
+            self.__confirm(message.topic, True)
             self.__store_loadpoint_status(message.topic, True)
         elif re.match(b'false', message.payload, re.IGNORECASE):
+            self.__confirm(message.topic, False)
             self.__store_loadpoint_status(message.topic, False)
 
         self.evaluate_charging_status()
@@ -450,6 +523,7 @@ class EvccApi():
         """Handle incoming loadpoint connected messages."""
         root = message.topic[:-len('/connected')]
         connected = re.match(b'true', message.payload, re.IGNORECASE) is not None
+        self.__confirm(message.topic, connected)
         old_connected = self.evcc_loadpoint_connected.get(root, False)
         if old_connected != connected:
             logger.info('Loadpoint %s connected: %s', root, connected)
@@ -475,6 +549,11 @@ class EvccApi():
         self.set_evcc_charging(False)
 
     def _handle_message(self, client, userdata, message):  # pylint: disable=unused-argument
+        """ Callback of the MQTT client, runs on its network thread """
+        with self._state_lock:
+            self.__dispatch_message(message)
+
+    def __dispatch_message(self, message):
         """ Message dispatching function """
         # logger.debug('Received message on %s', message.topic)
         if message.topic == self.topic_status:

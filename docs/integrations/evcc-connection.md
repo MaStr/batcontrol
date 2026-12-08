@@ -162,6 +162,20 @@ The battery is not released at that moment. The end of the block does not tell b
 2. **Limit Restoration**: Original settings are restored
 3. **Logging**: Batcontrol logs: `"evcc went offline"` and `"evcc was charging, remove block"`
 
+### When evcc Stops Sending Updates
+evcc repeats `charging` and `connected` on every update of a loadpoint, also when nothing changed: every 30 seconds with the default evcc `interval`. evcc updates one loadpoint per interval, so with two loadpoints each one is repeated every 60 seconds. Batcontrol relies on these updates.
+
+If a `true` is not repeated for **10 minutes**, batcontrol no longer trusts it. This covers the case that evcc disappears without an `offline` message, for example because the broker went down at the same time:
+
+1. **Check in every evaluation**: The evaluation (every 3 minutes) drops the outdated value, so a block ends 10 to 13 minutes after the last update
+2. **Block and Limits**: If no other loadpoint is charging, the discharge block is removed and the original limits are restored. The same evaluation decides the new mode
+3. **Peak Shaving**: An outdated `connected` no longer suspends [peak shaving](../features/peak-shaving.md)
+4. **Logging**: Batcontrol logs: `"evcc has not confirmed evcc/loadpoints/1/charging for 612 s, ignoring its last value"` and `"evcc no longer confirms charging, remove block"`
+
+The next `true` sets the block again. A connection that is interrupted for less than 10 minutes does not lift the block. After a reconnect, the values retained by the broker apply immediately.
+
+If something other than evcc publishes the `charging` topic, it has to repeat the value regularly as well.
+
 ## Example Configurations
 
 ### Single Loadpoint Setup
@@ -261,6 +275,7 @@ evcc:
 - `"evcc is charging, set block"` - battery blocking activated
 - `"Enabling battery threshold management"` - buffer SOC feature active
 - `"New battery_halt value: 50"` - buffer SOC updated
+- `"evcc has not confirmed ... for ... s, ignoring its last value"` - no update from evcc for 10 minutes, see [When evcc Stops Sending Updates](#when-evcc-stops-sending-updates)
 
 ## Integration with Home Assistant
 

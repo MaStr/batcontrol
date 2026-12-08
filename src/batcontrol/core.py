@@ -1085,6 +1085,9 @@ class Batcontrol:
         # Reset some values
         self.__reset_run_data()
 
+        # Before the limits are read and before any early return
+        self.__expire_evcc_block()
+
         # always_allow_discharge needs to be above max_charging from grid.
         # If not, it will oscillate between discharging and charging.
         self.__update_effective_grid_charge_limit()
@@ -1877,6 +1880,24 @@ class Batcontrol:
         self.max_charging_from_grid_limit = effective
         return True
 
+    def __store_discharge_blocked(self, discharge_blocked: bool) -> None:
+        """ Keep and publish the external block, without an inverter command """
+        logger.info('Discharge block: %s', discharge_blocked)
+        self.discharge_blocked = discharge_blocked
+        if self.mqtt_api is not None:
+            self.mqtt_api.publish_discharge_blocked(discharge_blocked)
+
+    def __expire_evcc_block(self) -> None:
+        """ Lift the external block if evcc stopped confirming it.
+
+            Only the flag changes: the running cycle decides the mode, and an
+            active API override keeps its mode.
+        """
+        if self.evcc_api is None:
+            return
+        if self.evcc_api.expire_unconfirmed() and self.discharge_blocked:
+            self.__store_discharge_blocked(False)
+
     @_serialized
     @_tolerate_inverter_outage
     def set_discharge_blocked(self, discharge_blocked) -> None:
@@ -1891,10 +1912,7 @@ class Batcontrol:
         """
         if discharge_blocked == self.discharge_blocked:
             return
-        logger.info('Discharge block: %s', {discharge_blocked})
-        if self.mqtt_api is not None:
-            self.mqtt_api.publish_discharge_blocked(discharge_blocked)
-        self.discharge_blocked = discharge_blocked
+        self.__store_discharge_blocked(discharge_blocked)
 
         if not self.general_logic.is_discharge_always_allowed_soc(
             self.get_SOC()
