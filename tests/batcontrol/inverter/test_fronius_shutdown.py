@@ -206,10 +206,19 @@ class TestFailureWhileEnablingGridCharging:
         assert excinfo.value is error
         return device
 
-    @pytest.mark.parametrize('error', [
-        RuntimeError('reply lost'), KeyboardInterrupt()])
-    def test_settings_are_restored(self, mocker, tmp_path, error):
+    @pytest.mark.parametrize('error, logged_errors', [
+        (RuntimeError('reply lost'), ['RuntimeError: reply lost']),
+        (KeyboardInterrupt(), []),  # a normal stop is no error
+    ])
+    def test_settings_are_restored(
+            self, mocker, tmp_path, caplog, error, logged_errors):
         device = self._start(mocker, tmp_path, error)
+
+        errors = [rec.getMessage() for rec in caplog.records
+                  if rec.levelno >= logging.ERROR]
+        assert len(errors) == len(logged_errors)
+        assert all(text in message
+                   for text, message in zip(logged_errors, errors))
 
         assert device['HYB_EVU_CHARGEFROMGRID'] is False
         # Backups are removed after a successful restore
