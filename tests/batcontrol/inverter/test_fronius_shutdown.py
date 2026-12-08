@@ -5,10 +5,12 @@ time-of-use schedule was only logged at debug level by the
 ResilientInverterWrapper, and a failed battery config restore also skipped
 the time-of-use restore and the logout.
 """
+import json
 import logging
 from unittest.mock import Mock
 
 import pytest
+from packaging import version
 
 from batcontrol.inverter.fronius import FroniusWR
 from batcontrol.inverter.group import InverterGroup
@@ -158,3 +160,75 @@ class TestRestoreTimeOfUseBackup:
         with pytest.raises(RuntimeError, match='time of use restore: .*not valid JSON'):
             inverter.shutdown()
         inverter.logout.assert_called_once()
+
+
+class TestFailureWhileEnablingGridCharging:
+    """The last step of the constructor: the inverter may have applied the
+    setting although the caller only sees an error."""
+
+    BATTERY_CONFIG = {
+        'BAT_M0_SOC_MAX': 95, 'BAT_M0_SOC_MIN': 5, 'BAT_M0_SOC_MODE': 'auto',
+        'HYB_BM_CHARGEFROMAC': False, 'HYB_EM_MODE': 0, 'HYB_EM_POWER': 0,
+        'HYB_EVU_CHARGEFROMGRID': False, 'HYB_BACKUP_RESERVED': 10,
+    }
+
+    def _start(self, mocker, tmp_path, error, restore_error=None):
+        """Run the real constructor against a simulated device, whose reply
+        to enabling grid charging is lost. Returns the device settings."""
+        device = dict(self.BATTERY_CONFIG)
+
+        def send_request(_self, path, method='GET', payload='', **_kwargs):
+            if method == 'GET':
+                reply = {'timeofuse': []} if 'timeofuse' in path else device
+                return Mock(text=json.dumps(reply), status_code=200)
+            settings = json.loads(payload)
+            if 'timeofuse' not in path:
+                if len(settings) > 1 and restore_error:
+                    raise restore_error
+                device.update(settings)
+                if settings == {'HYB_EVU_CHARGEFROMGRID': True}:
+                    raise error
+            return Mock(text=json.dumps({'writeSuccess': list(settings)}),
+                        status_code=200)
+
+        mocker.patch.object(FroniusWR, 'get_firmware_version',
+                            return_value=version.parse('1.38.6-1'))
+        mocker.patch.object(FroniusWR, '_verify_fronius_ids')
+        mocker.patch.object(FroniusWR, 'get_powerunit_config', return_value={
+            'backuppower': {'DEVICE_MODE_BACKUPMODE_TYPE_U16': 0}})
+        mocker.patch.object(FroniusWR, 'send_request', autospec=True,
+                            side_effect=send_request)
+        with pytest.raises(type(error)) as excinfo:
+            FroniusWR({
+                'address': '192.0.2.1', 'user': 'customer',
+                'password': 'secret', 'max_grid_charge_rate': 5000,
+                'max_pv_charge_rate': 0, 'backup_directory': str(tmp_path)})
+        assert excinfo.value is error
+        return device
+
+    @pytest.mark.parametrize('error, logged_errors', [
+        (RuntimeError('reply lost'), ['RuntimeError: reply lost']),
+        (KeyboardInterrupt(), []),  # a normal stop is no error
+    ])
+    def test_settings_are_restored(
+            self, mocker, tmp_path, caplog, error, logged_errors):
+        device = self._start(mocker, tmp_path, error)
+
+        errors = [rec.getMessage() for rec in caplog.records
+                  if rec.levelno >= logging.ERROR]
+        assert len(errors) == len(logged_errors)
+        assert all(text in message
+                   for text, message in zip(logged_errors, errors))
+
+        assert device['HYB_EVU_CHARGEFROMGRID'] is False
+        # Backups are removed after a successful restore
+        assert not list(tmp_path.iterdir())
+
+    def test_failed_restore_is_logged_and_keeps_the_error(
+            self, mocker, tmp_path, caplog):
+        self._start(mocker, tmp_path, RuntimeError('reply lost'),
+                    restore_error=RuntimeError('still offline'))
+
+        assert 'may not have been restored' in caplog.text
+        assert 'still offline' in caplog.text
+        assert '192.0.2.1' in caplog.text
