@@ -361,9 +361,14 @@ class Batcontrol:
         try:
             self.__init_with_inverter(config)
         except BaseException as exc:
-            logger.error(
-                'Startup failed (%s), restoring the inverter settings',
-                type(exc).__name__)
+            if isinstance(exc, KeyboardInterrupt):
+                # A normal stop, no error
+                logger.info(
+                    'Startup interrupted, restoring the inverter settings')
+            else:
+                logger.error(
+                    'Startup failed, restoring the inverter settings: %s: %s',
+                    type(exc).__name__, exc)
             self.shutdown()
             raise
 

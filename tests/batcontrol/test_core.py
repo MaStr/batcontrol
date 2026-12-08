@@ -2451,7 +2451,7 @@ class TestStartupFailureRestoresInverter:
 
         inverter.shutdown.assert_called_once()
         mqtt_class.assert_not_called()
-        assert 'Startup failed (ConnectionError)' in caplog.text
+        assert 'settings: ConnectionError: lost' in caplog.text
         assert 'Error during Batcontrol shutdown' not in caplog.text
 
     def test_failed_restore_keeps_the_startup_error(self, mocker, caplog):
@@ -2506,7 +2506,9 @@ class TestStartupFailureRestoresInverter:
         mqtt_api.shutdown.assert_called_once()
         inverter.shutdown.assert_called_once()
 
-    def test_ctrl_c_while_waiting_for_the_broker(self, mocker):
+    def test_ctrl_c_while_waiting_for_the_broker(self, mocker, caplog):
+        """Also SIGTERM. A normal stop, so nothing is logged as an error."""
+        caplog.set_level(logging.INFO)
         inverter = self._patch_core(mocker)
         mqtt_api = self._patch_mqtt(mocker)
         mqtt_api.wait_ready.side_effect = KeyboardInterrupt
@@ -2514,6 +2516,9 @@ class TestStartupFailureRestoresInverter:
         with pytest.raises(KeyboardInterrupt):
             Batcontrol(dict(self.CONFIG))
 
+        assert 'Startup interrupted' in caplog.text
+        assert not [rec for rec in caplog.records
+                    if rec.levelno >= logging.ERROR]
         mqtt_api.shutdown.assert_called_once()
         inverter.shutdown.assert_called_once()
 
