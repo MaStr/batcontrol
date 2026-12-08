@@ -17,6 +17,7 @@ logger.info('Loading module')
 
 # evcc repeats charging and connected on every update of a loadpoint, also
 # without a change: one loadpoint per evcc interval (30 s by default), in turn.
+# An update is skipped while evcc cannot read its meters or the charger.
 # A 'true' that is not repeated for this long is dropped. Long enough for a
 # broker restart and the reconnect (up to 120 s between attempts).
 CONFIRMATION_TIMEOUT_SECONDS = 600
@@ -354,9 +355,7 @@ class EvccApi():
             if self.evcc_is_charging is True:
                 # We remove the block, that we set to not end endless in block mode
                 logger.error('evcc was charging, remove block')
-                self.evcc_is_charging = False
-                self.__do_block_battery(False)
-                self.__restore_old_limits()
+                self.__end_charging()
 
     def __do_block_battery(self, block: bool):
         """ Block or unblock the battery if configured to do so """
@@ -365,6 +364,14 @@ class EvccApi():
             self.block_function(block)
         else:
             logger.debug('Not blocking battery, block_battery_while_charging is False')
+
+    def __end_charging(self):
+        """ Remove the block and restore the limits, also if unblocking fails """
+        self.evcc_is_charging = False
+        try:
+            self.__do_block_battery(False)
+        finally:
+            self.__restore_old_limits()
 
     def set_evcc_charging(self, charging: bool):
         """ Set the evcc charging status and handle state changes """
@@ -379,9 +386,7 @@ class EvccApi():
                     self.set_evcc_discharge_limit_on_batcontrol()
             else:
                 logger.info('evcc is not charging, remove block')
-                self.evcc_is_charging = False
-                self.__do_block_battery(False)
-                self.__restore_old_limits()
+                self.__end_charging()
         self.evcc_is_charging = charging
 
     def __store_loadpoint_status(self, topic: str, is_charging: bool):
@@ -440,11 +445,13 @@ class EvccApi():
                     'evcc has not confirmed %s for %.0f s, ignoring its last '
                     'value', topic, age)
                 del self._last_confirmed[topic]
-                if topic in self.list_topics_connected:
+                # Same order as __dispatch_message: a .../connected topic may
+                # be configured as loadpoint topic and counts as charging then
+                if topic in self.list_topics_loadpoint:
+                    self.__store_loadpoint_status(topic, False)
+                else:
                     root = topic[:-len('/connected')]
                     self.evcc_loadpoint_connected[root] = False
-                else:
-                    self.__store_loadpoint_status(topic, False)
 
             if not self.evcc_is_charging or \
                     any(self.evcc_loadpoint_status.values()):
@@ -549,9 +556,17 @@ class EvccApi():
         self.set_evcc_charging(False)
 
     def _handle_message(self, client, userdata, message):  # pylint: disable=unused-argument
-        """ Callback of the MQTT client, runs on its network thread """
-        with self._state_lock:
-            self.__dispatch_message(message)
+        """ Callback of the MQTT client, runs on its network thread.
+
+        An exception would end that thread, and with it everything batcontrol
+        receives from evcc.
+        """
+        try:
+            with self._state_lock:
+                self.__dispatch_message(message)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception(
+                'Handling the evcc message on %s failed', message.topic)
 
     def __dispatch_message(self, message):
         """ Message dispatching function """

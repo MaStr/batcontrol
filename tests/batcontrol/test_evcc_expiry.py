@@ -134,6 +134,29 @@ class TestExpireUnconfirmed:
         _send(api, CONNECTED, b'true')
         assert api.evcc_ev_expects_pv_surplus is True
 
+    def test_connected_topic_as_loadpoint_topic_expires(self, clock):
+        """Config 'block while a car is plugged in': the topic is a loadpoint
+        topic and a derived connected topic at the same time."""
+        api = _make_api(loadpoint_topic=[LP1, CONNECTED])
+        api.register_block_function(Mock())
+        _send(api, CONNECTED, b'true')
+        assert api.evcc_is_charging is True
+
+        clock.now += CONFIRMATION_TIMEOUT_SECONDS
+        assert api.expire_unconfirmed() is True
+        assert api.evcc_is_charging is False
+
+    def test_failing_callback_does_not_end_the_network_thread(
+            self, api, caplog):
+        api.register_block_function(Mock(side_effect=RuntimeError('boom')))
+        _send(api, LP1, b'true')  # must not raise
+        assert f'Handling the evcc message on {LP1} failed' in caplog.text
+
+        # The lock is free again and later messages are handled
+        api.register_block_function(Mock())
+        _send(api, LP1, b'false')
+        api.block_function.assert_called_once_with(False)
+
     def test_does_not_wait_for_a_message_being_handled(self, api, clock):
         """The message may wait for the control lock the cycle holds."""
         control_lock = threading.Lock()
@@ -278,6 +301,37 @@ class TestControlCycle:
 
         assert bc.get_always_allow_discharge_limit() == before
         assert bc.get_max_charging_from_grid_limit() == 0.8
+
+    @pytest.mark.parametrize('topic, payload', [
+        (STATUS, b'offline'), (LP1, b'false')])
+    def test_limits_are_restored_if_unblocking_fails(
+            self, setup, topic, payload):
+        bc, api, _inverter, _tariff = setup
+        before = bc.get_always_allow_discharge_limit()
+        _send(api, BUFFER_SOC, b'70')
+        _send(api, LP1, b'true')
+        api.register_block_function(Mock(side_effect=RuntimeError('boom')))
+
+        _send(api, topic, payload)
+
+        assert bc.get_always_allow_discharge_limit() == before
+
+    def test_limits_expire_without_blocking(self, setup, clock):
+        """block_battery_while_charging: false still changes the limits."""
+        bc, api, _inverter, _tariff = setup
+        api.block_battery_while_charging = False
+        before = bc.get_always_allow_discharge_limit()
+        _send(api, BUFFER_SOC, b'70')
+        _send(api, LP1, b'true')
+        assert bc.discharge_blocked is False
+
+        clock.now += CONFIRMATION_TIMEOUT_SECONDS
+        bc.run()
+        assert bc.get_always_allow_discharge_limit() == before
+
+        # bufferSoc alone must not change the limit after the expiry
+        _send(api, BUFFER_SOC, b'60')
+        assert bc.get_always_allow_discharge_limit() == before
 
     def test_expires_during_a_forecast_error(self, setup, clock):
         bc, api, _inverter, tariff = setup
