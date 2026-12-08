@@ -137,8 +137,19 @@ def main() -> int:
             return 1
         logger.info('Cleared persisted provider caches')
 
+    # Installed before the startup: Batcontrol changes inverter settings in
+    # its constructor and restores them if it is interrupted there, e.g. when
+    # the service is stopped while batcontrol waits for the broker.
+    def _on_sigterm(_signum, _frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, _on_sigterm)
+
     try:
         bc = Batcontrol(config, data_directory=args.data_dir)
+    except KeyboardInterrupt:
+        logger.info('Stopped during startup')
+        return 0
     except MqttConnectionError as e:
         # Clean exit: a supervisor (Docker, HA add-on, systemd) restarts
         # batcontrol; running without the configured broker is not supported.
@@ -162,11 +173,6 @@ def main() -> int:
 
     if hasattr(signal, 'SIGHUP'):
         signal.signal(signal.SIGHUP, _on_sighup)
-
-    def _on_sigterm(_signum, _frame):
-        raise KeyboardInterrupt
-
-    signal.signal(signal.SIGTERM, _on_sigterm)
 
     try:
         while True:

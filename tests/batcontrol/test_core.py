@@ -5,6 +5,7 @@ import pytest
 from unittest.mock import MagicMock, call, patch
 
 from batcontrol.core import (
+    inverter_factory,
     Batcontrol,
     CONTROL_SOURCE_API,
     CONTROL_SOURCE_OPTIMIZER,
@@ -2419,6 +2420,124 @@ class TestMqttBrokerUnreachable:
             Batcontrol(config)
 
         mock_mqtt_api.shutdown.assert_called_once()
+        inverter.shutdown.assert_called_once()
+
+
+class TestStartupFailureRestoresInverter:
+    """R-L22 follow-up: any failure after the inverter was created restores
+    its settings, not only an unreachable broker."""
+
+    CONFIG = TestMqttBrokerUnreachable.CONFIG
+    _patch_core = TestMqttBrokerUnreachable._patch_core
+
+    def _patch_mqtt(self, mocker):
+        mqtt_api = mocker.MagicMock()
+        mqtt_api.wait_ready.return_value = True
+        mocker.patch('batcontrol.core.MqttApi', return_value=mqtt_api)
+        return mqtt_api
+
+    @pytest.mark.parametrize('wrapped', [False, True])
+    def test_capacity_read_failure(self, mocker, caplog, wrapped):
+        """Connection lost between creating the inverter and reading it."""
+        inverter = self._patch_core(mocker)
+        inverter.get_max_capacity.side_effect = ConnectionError('lost')
+        if wrapped:
+            inverter_factory.create_inverter.return_value = (
+                ResilientInverterWrapper(inverter))
+        mqtt_class = mocker.patch('batcontrol.core.MqttApi')
+
+        with pytest.raises(ConnectionError, match='lost'):
+            Batcontrol(dict(self.CONFIG))
+
+        inverter.shutdown.assert_called_once()
+        mqtt_class.assert_not_called()
+        assert 'settings: ConnectionError: lost' in caplog.text
+        assert 'Error during Batcontrol shutdown' not in caplog.text
+
+    def test_failed_restore_keeps_the_startup_error(self, mocker, caplog):
+        inverter = self._patch_core(mocker)
+        inverter.get_max_capacity.side_effect = ConnectionError('lost')
+        inverter.shutdown.side_effect = RuntimeError('fronius offline')
+
+        with pytest.raises(ConnectionError, match='lost'):
+            Batcontrol(dict(self.CONFIG))
+
+        assert 'fronius offline' in caplog.text
+
+    def test_failure_after_mqtt_connected(self, mocker):
+        inverter = self._patch_core(mocker)
+        inverter.activate_mqtt.side_effect = RuntimeError('discovery')
+        mqtt_api = self._patch_mqtt(mocker)
+        executor = mocker.patch(
+            'batcontrol.core.SerialExecutor').return_value
+
+        with pytest.raises(RuntimeError, match='discovery'):
+            Batcontrol(dict(self.CONFIG))
+
+        executor.shutdown.assert_called_once()
+        mqtt_api.shutdown.assert_called_once()
+        inverter.shutdown.assert_called_once()
+
+    def test_inverter_is_restored_before_mqtt_disconnects(self, mocker):
+        """An MQTT inverter still needs the client for its shutdown."""
+        inverter = self._patch_core(mocker)
+        inverter.activate_mqtt.side_effect = RuntimeError('discovery')
+        mqtt_api = self._patch_mqtt(mocker)
+        order = []
+        inverter.shutdown.side_effect = lambda: order.append('inverter')
+        mqtt_api.shutdown.side_effect = lambda: order.append('mqtt')
+
+        with pytest.raises(RuntimeError, match='discovery'):
+            Batcontrol(dict(self.CONFIG))
+
+        assert order == ['inverter', 'mqtt']
+
+    def test_failure_in_scheduler_setup_stops_the_scheduler(self, mocker):
+        inverter = self._patch_core(mocker)
+        mqtt_api = self._patch_mqtt(mocker)
+        scheduler = mocker.patch(
+            'batcontrol.core.SchedulerThread').return_value
+        scheduler.schedule_at.side_effect = RuntimeError('bad job')
+
+        with pytest.raises(RuntimeError, match='bad job'):
+            Batcontrol(dict(self.CONFIG))
+
+        scheduler.stop.assert_called_once()
+        mqtt_api.shutdown.assert_called_once()
+        inverter.shutdown.assert_called_once()
+
+    def test_ctrl_c_while_waiting_for_the_broker(self, mocker, caplog):
+        """Also SIGTERM. A normal stop, so nothing is logged as an error."""
+        caplog.set_level(logging.INFO)
+        inverter = self._patch_core(mocker)
+        mqtt_api = self._patch_mqtt(mocker)
+        mqtt_api.wait_ready.side_effect = KeyboardInterrupt
+
+        with pytest.raises(KeyboardInterrupt):
+            Batcontrol(dict(self.CONFIG))
+
+        assert 'Startup interrupted' in caplog.text
+        assert not [rec for rec in caplog.records
+                    if rec.levelno >= logging.ERROR]
+        mqtt_api.shutdown.assert_called_once()
+        inverter.shutdown.assert_called_once()
+
+    def test_failing_evcc_shutdown_still_disconnects_mqtt(self, mocker):
+        inverter = self._patch_core(mocker)
+        mqtt_api = self._patch_mqtt(mocker)
+        evcc = mocker.patch('batcontrol.core.EvccApi').return_value
+        evcc.start.side_effect = MqttConnectionError('evcc unreachable')
+        evcc.shutdown.side_effect = RuntimeError('not connected')
+        config = dict(self.CONFIG, evcc={
+            'enabled': True, 'broker': 'evcc.lan', 'port': 1883,
+            'status_topic': 'evcc/status',
+            'loadpoint_topic': ['evcc/loadpoints/1/charging'],
+        })
+
+        with pytest.raises(MqttConnectionError, match='evcc unreachable'):
+            Batcontrol(config)
+
+        mqtt_api.shutdown.assert_called_once()
         inverter.shutdown.assert_called_once()
 
 
