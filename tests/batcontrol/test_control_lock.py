@@ -314,6 +314,10 @@ def test_peak_shaving_config_is_read_once_per_cycle(setup, mocker):
         def shutdown(self):
             """Called by Batcontrol.shutdown()"""
 
+        def expire_unconfirmed(self):
+            """Called at the start of every cycle"""
+            return False
+
         @property
         def evcc_is_charging(self):
             bc.peak_shaving_config = replaced

@@ -98,6 +98,17 @@ the broker may drop the evcc connection. paho reconnects, resubscribes, and
 evcc's retained topics restore the state; the evcc block reaches the inverter
 only after the wait.
 
+### Expiring the evcc state
+
+A `charging` or `connected` that evcc no longer repeats is dropped by the
+control cycle (`EvccApi.expire_unconfirmed()`), not by a thread of its own.
+`EvccApi` has a lock, `_state_lock`, which the network thread holds while it
+handles a message - also while that message waits for the control lock. The
+cycle already holds the control lock, so it only **tries** to get
+`_state_lock` and skips the check if a message is being handled. Waiting there
+would be a deadlock. The cycle then clears `discharge_blocked` without an
+inverter command and decides the mode itself.
+
 ## Rules for new code
 
 - A new external entry point that changes control state or calls the inverter
