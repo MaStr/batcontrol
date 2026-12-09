@@ -316,6 +316,22 @@ class TestControlCycle:
 
         assert bc.get_always_allow_discharge_limit() == before
 
+    def test_limits_are_set_if_blocking_fails(self, setup):
+        """Review of PR #535: the bufferSoc limit must not be skipped."""
+        bc, api, _inverter, _tariff = setup
+        before = bc.get_always_allow_discharge_limit()
+        _send(api, BUFFER_SOC, b'70')
+        api.register_block_function(Mock(side_effect=RuntimeError('boom')))
+
+        _send(api, LP1, b'true')
+
+        assert api.evcc_is_charging is True
+        assert bc.get_always_allow_discharge_limit() == 0.7
+
+        api.register_block_function(bc.set_discharge_blocked)
+        _send(api, LP1, b'false')
+        assert bc.get_always_allow_discharge_limit() == before
+
     def test_limits_expire_without_blocking(self, setup, clock):
         """block_battery_while_charging: false still changes the limits."""
         bc, api, _inverter, _tariff = setup

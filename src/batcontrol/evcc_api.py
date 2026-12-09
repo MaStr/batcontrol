@@ -380,10 +380,15 @@ class EvccApi():
                 # We set the block, so we do not discharge the battery
                 logger.info('evcc is charging, set block')
                 self.evcc_is_charging = True
-                self.__do_block_battery(True)
-                if self.topic_battery_halt_soc is not None:
-                    self.__save_old_limits()
-                    self.set_evcc_discharge_limit_on_batcontrol()
+                # Stays True if blocking fails: the core keeps its block flag
+                # and the next cycle applies it, while 'false' and the expiry
+                # can still end it. Only the limits must not be skipped.
+                try:
+                    self.__do_block_battery(True)
+                finally:
+                    if self.topic_battery_halt_soc is not None:
+                        self.__save_old_limits()
+                        self.set_evcc_discharge_limit_on_batcontrol()
             else:
                 logger.info('evcc is not charging, remove block')
                 self.__end_charging()
