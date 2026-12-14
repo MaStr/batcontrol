@@ -54,11 +54,13 @@ paths to messages; solver errors are 500.
 | `strategy.discharging_strategy` | enum | `none`, `discharge_before_import` (evcc always sends the latter) |
 | `uncertainty` | 0..1 / count | `ft_dev`, `gt_dev`, `budget`: robust hedging, optional |
 | `eta_c`, `eta_d` | 0..1 | evcc sends 0.9 for both (schema default 0.95) |
+| `circuits[]` | W | `{p_max, batteries[]}`: hard limit on the summed charging of the listed batteries (added after the first analysis) |
 
 Per battery: `s_min`, `s_max`, `s_initial`, `s_capacity` (Wh), `c_min`, `c_max`, `d_max` (W),
 `c_active`, `charge_from_grid`, `discharge_to_grid` (bool, default false), `p_a`
 (currency/Wh, value of stored energy at the horizon end), `s_goal[]` (Wh target per slot),
-`p_demand[]` (Wh minimum charge per slot), `c_priority` (0..2).
+`p_demand[]` (Wh minimum charge per slot), `s_cap[]` (Wh soft upper SoC per slot, newer
+schema), `c_priority` (0..2).
 
 evcc computes `p_a = min(p_N) * eta * 0.99` (home batteries additionally
 `max(pa, min(p_E) / eta * 1.01)`). Both live requests below confirm this to 5 digits.
@@ -109,7 +111,7 @@ is **not** part of the request.
 
 ## Observations from a live evcc instance
 
-Three requests captured from a real installation (battery controlled by batcontrol, evcc has
+Five requests captured from a real installation (battery controlled by batcontrol, evcc has
 the battery meter without a controller):
 
 1. **Vehicle only, manual plan.** One entry: `c_min` 1840 W, `c_max` 11040 W, `d_max` 0,
@@ -131,6 +133,57 @@ the battery meter without a controller):
    efficiency of 0.81 that spread (0.357 / 0.81 = 0.44 < 0.51) is profitable - batcontrol,
    which knows it may grid-charge, would charge at night and discharge in the evening.
 
+4. **Vehicle and home battery, automatic off** (request and upstream response).
+   - Order confirmed: vehicle at index 0, home battery at index 1. The vehicle has **no**
+     `s_capacity`, the home battery has one.
+   - Vehicle: `c_min` 1380 W (6 A, 1 phase), `c_max` 3680 W (16 A, 1 phase), `s_initial` 0,
+     `s_max` 6500 Wh (looks like a session energy limit, vehicle capacity unknown), `p_demand`
+     in slots 41, 43, 46, 50, 55 - exactly the cheapest slots of the night (0.349-0.351 EUR/kWh),
+     so this is again evcc's own plan.
+   - `p_demand` is **grid-side energy before efficiency**: 1022.22 = 920 / 0.9 and
+     355.56 = 320 / 0.9. The upstream optimizer charged `min(p_demand, c_max * dt)` =
+     920 Wh (3680 W x 0.25 h) and 355.56 Wh, and the SoC rose by `charging_power * eta_c`
+     (920 x 0.9 = 828; 355.56 x 0.9 = 320). evcc asks for more than `c_max` allows in a slot;
+     `p_demand` is soft and silently capped.
+   - Grid import = `gt - ft + charging - discharging` (slot 41: 126.76 + 920 = 1046.76).
+   - New top-level field **`circuits`**: `[{"batteries": [0], "p_max": 11040}]` - a power
+     limit (W) for the sum of the listed batteries (here the loadpoint's circuit). It is not in
+     the openapi version analysed above, so the schema keeps evolving.
+   - `p_a` is identical for both batteries: min(p_N) 0.000348979 x 0.891 = 0.00031094.
+   - Home battery again idle at `s_min` 590 Wh for all slots (`charge_from_grid` false), while
+     the vehicle charges from the grid at night - batcontrol would charge the home battery in
+     the same cheap window.
+5. **Vehicle with known capacity (46 kWh) and home battery, automatic off.**
+   - Vehicle: `s_initial` 39100, `s_max` 41400 (90 %), `c_min` 1380 W, `c_max` 11040 W,
+     `p_demand` 50.11 Wh in slot 41 and 2505.45 Wh in slot 50. Sum 2555.56 Wh x 0.9 = 2300 Wh
+     = `s_max - s_initial`: evcc grosses its plan up by 1/eta.
+   - Upstream result: 1260.22 Wh in slot 41, 1295.34 Wh in slot 50 (same sum), grid import
+     equalised at 1386.98 Wh in both slots; SoC 40234.19 after slot 41 and 41400 = `s_max`
+     after slot 50.
+   - Slot 50 may stay below its demand only because the vehicle is full there (see
+     `p_demand` semantics below). Moving energy to slot 41 is slightly more expensive
+     (0.350443 vs 0.348979 EUR/kWh, about 0.2 ct in total); presumably the
+     `attenuate_demand_peaks` preference or the hedging term - not verified.
+
+### `p_demand`, `circuits` and `s_cap` in the optimizer source
+
+Verified verbatim in `src/optimizer/optimizer.py` (evcc-io/optimizer `main`):
+
+- **`p_demand` is a soft minimum per slot**, not cumulative:
+  `c[t] + pen[t] >= (1 - z_s_max_reached[t]) * min(c_max * dt / 3600, p_demand[t])`.
+  It is clipped to what the slot can deliver; the excess is dropped, not moved. A shortfall is
+  allowed only when the battery is full in that slot (`z_s_max_reached = 1` forces
+  `s[t] >= s_max`); otherwise it costs `100 * penalty_base` per Wh, weighted
+  `1 + (T - t) / T`. This explains observation 4 (1022.22 capped to 920) and 5 (slot 50 short
+  because the vehicle is full).
+- **`circuits[]`** is a hard limit per slot: the sum of `c` over the listed battery indices
+  `<= p_max * dt / 3600`. Discharging does not count. Nested circuits are expressed by a parent
+  entry listing all child batteries.
+- **`s_cap[]`** (new, Wh): soft upper SoC per slot below `s_max` to hold charge back, e.g. to
+  charge the rest of a goal right before departure; 0 means none.
+- Current properties - top level: `strategy`, `uncertainty`, `grid`, `batteries`,
+  `time_series`, `circuits`, `eta_c`, `eta_d`; battery: the fields listed above plus `s_cap`.
+
 Consequences:
 
 - batcontrol cannot rely on evcc to send the home battery, and when it does, evcc's
@@ -146,7 +199,7 @@ Consequences:
 
 | # | Gap | batcontrol today | Needed |
 |---|---|---|---|
-| G1 | Battery type not in request | - | Classification: vehicles first, home batteries last; heuristics (`d_max` 0, `s_min` 0, no `s_capacity`) are unsafe (a held battery also has `d_max` 0). Robust: config value for the number of home batteries, or an upstream PR adding an optional `type` field |
+| G1 | Battery type not in request | - | Classification: vehicles first, home batteries last (confirmed live). Best heuristic: `s_capacity` is set only for home batteries (confirmed live); `d_max` 0 alone is unsafe (a held battery also has it). Robust: config value for the number of home batteries, or an upstream PR adding an optional `type` field |
 | G2 | Logic decides only "now" | `InverterControlSettings` for slot 0 | A schedule for every slot: rolling simulation (below) |
 | G3 | No vehicles in the logic | `evcc_api.py` reads charging/mode/connected only | New `ev_planner`: honour `p_demand`, plan `s_goal` into the cheapest slots |
 | G4 | No feed-in price | Import prices only (`dynamictariff_interface.py`) | Use `p_E` in objective and vehicle planning; the core still never exports from the battery |
@@ -159,6 +212,8 @@ Consequences:
 | G11 | Decision trace | Overrides recorded in core/logic | New overrides in the simulation (evcc constraints, vehicle lock) need `DecisionRecord`s and reason codes |
 | G12 | Variable slot length | Fixed 15/60 min | Slot 0 partial is compatible with the existing factorisation; hourly slots split into 4 x 900 s and merged back |
 | G13 | No solver dependency | numpy heuristic | None needed - intentionally the batcontrol core, not a MILP |
+| G14 | Schema drift: `circuits`, `s_cap` | - | Request models must ignore unknown fields instead of rejecting them; enforce `circuits[].p_max` (hard, W, charging only) in `ev_planner` and the slot physics; respect `s_cap` (soft); contract tests with captured evcc requests |
+| G15 | `p_demand` semantics | - | Soft minimum per slot: charge `min(p_demand, c_max * dt, circuit share)` in that slot, stop when `s_max` is reached, never shift to other slots; SoC += `charging * eta_c` |
 
 What fits already: 15-minute grid, Wh per slot, slot 0 as the remaining part of the current
 interval (`core.py` factorisation), prices including fees (only x1000 for EUR/Wh to EUR/kWh).
@@ -210,7 +265,9 @@ Reuse instead of duplicating:
    *config override > evcc value > config default*. In particular `charge_from_grid` is true
    when batcontrol controls the battery, and evcc's 6000 W placeholders are replaced by
    batcontrol's known limits (`max_grid_charge_rate`, inverter limits).
-5. **Vehicles** (`ev_planner`): `p_demand` is mandatory per slot; `s_goal` needs
+5. **Vehicles** (`ev_planner`): `p_demand` is a soft minimum per slot, capped at
+   `c_max * dt` and at the vehicle's share of `circuits[].p_max`, stopping at `s_max`, never
+   shifted (G15); `s_goal` needs
    `(goal - SoC) / eta_c` before its deadline, placed into the cheapest slots (PV surplus valued
    at `p_E`, otherwise `p_N`), per slot 0 or within `[c_min, c_max] * dt`, staggered goals,
    soft (miss rather than fail). Optional PV-surplus charging for `charge_before_export`.
@@ -265,7 +322,9 @@ Afterwards: one-line comments in `config/batcontrol_config_dummy.yaml`, a page u
 - Tests: schema round trip; slot 0 of the simulation equals the core decision for the same
   data; energy balance per slot (`ft + import + discharge = gt + ev + charge + export`);
   SoC never outside `[s_min, s_max]`; response lengths and order; live fixture 3 produces a
-  night grid charge and an evening discharge.
+  night grid charge and an evening discharge; live fixture 4 reproduces the upstream vehicle
+  schedule (920 / 355.56 Wh in slots 41, 43, 46, 50, 55) and accepts the `circuits` field;
+  live fixture 5 charges 2555.56 Wh by slot 50 and ends at `s_max` 41400 Wh.
 - End to end: `curl -X POST :7050/optimize/charge-schedule -d @request.json`, then evcc with
   `OPTIMIZER_URI=http://batcontrol:7050` and `OPTIMIZER_COARSEN_AFTER=0` (sponsor required),
   checking the plan in the evcc UI.
