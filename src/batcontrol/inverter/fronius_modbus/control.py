@@ -23,10 +23,13 @@ class FroniusModbusControl:
         self,
         transport: FroniusModbusTransport,
         max_charge_rate: float,
+        storage_start: int,
         revert_seconds: int = 0,
         grid_status_reader=None,
     ):
         self.transport = transport
+        # First register of SunSpec model 124 on this inverter
+        self.storage_start = storage_start
         # Configured max_grid_charge_rate: batcontrol-side upper limit only.
         self.max_charge_rate = max_charge_rate
         # WChaMax reported by the inverter. InWRte/OutWRte are percentages
@@ -85,6 +88,7 @@ class FroniusModbusControl:
         self._write_restrictive_mode(
             "force_charge",
             build_force_charge_register_writes(
+                self.storage_start,
                 self._limit_rate(rate_watts),
                 self._rate_reference(),
                 revert_seconds=self.revert_seconds,
@@ -95,17 +99,20 @@ class FroniusModbusControl:
         self._write_restrictive_mode(
             "avoid_discharge",
             build_avoid_discharge_register_writes(
+                self.storage_start,
                 revert_seconds=self.revert_seconds,
             )
         )
 
     def set_mode_allow_discharge(self):
-        self.transport.write_registers(build_allow_discharge_register_writes())
+        self.transport.write_registers(
+            build_allow_discharge_register_writes(self.storage_start))
 
     def set_mode_limit_battery_charge(self, rate_watts: float):
         self._write_restrictive_mode(
             "limit_battery_charge",
             build_limit_battery_charge_register_writes(
+                self.storage_start,
                 self._limit_rate(rate_watts),
                 self._rate_reference(),
                 revert_seconds=self.revert_seconds,
@@ -117,7 +124,8 @@ class FroniusModbusControl:
             self.transport.write_registers(writes)
             return
 
-        self.transport.write_registers(build_allow_discharge_register_writes())
+        self.transport.write_registers(
+            build_allow_discharge_register_writes(self.storage_start))
 
     def _is_restrictive_mode_allowed(self, mode_name: str) -> bool:
         if self.grid_status_reader is None:

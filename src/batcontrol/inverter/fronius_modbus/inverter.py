@@ -14,6 +14,7 @@ class FroniusModbusInverter(InverterBaseclass):
         self,
         transport: FroniusModbusTransport,
         max_charge_rate: float,
+        storage_start: int,
         capacity: float = -1,
         min_soc: float = DEFAULT_MIN_SOC,
         max_soc: float = DEFAULT_MAX_SOC,
@@ -30,10 +31,12 @@ class FroniusModbusInverter(InverterBaseclass):
         self.control = FroniusModbusControl(
             transport,
             max_charge_rate=max_charge_rate,
+            storage_start=storage_start,
             revert_seconds=revert_seconds,
             grid_status_reader=grid_status_reader,
         )
-        self.storage_reader = FroniusModbusStorageReader(transport)
+        self.storage_reader = FroniusModbusStorageReader(
+            transport, storage_start)
         self.extra_transports = extra_transports or []
         # Set once a storage read happened or was tried, so a write never
         # triggers more than one extra read for WChaMax.

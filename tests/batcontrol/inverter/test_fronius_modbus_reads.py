@@ -24,18 +24,18 @@ def test_decode_scaled_percent_supports_zero_scale_factor():
 
 def test_decode_storage_status_decodes_known_storage_register_block():
     registers = {
-        40345: 10240,
-        40348: 2,
-        40350: 1000,
-        40351: 9700,
-        40354: 3,
-        40355: 10000,
-        40356: 10000,
-        40358: 0,
-        40360: 1,
-        40361: 0,
-        40365: 65534,
-        40368: 65534,
+        0: 10240,
+        3: 2,
+        5: 1000,
+        6: 9700,
+        9: 3,
+        10: 10000,
+        11: 10000,
+        13: 0,
+        15: 1,
+        16: 0,
+        20: 65534,
+        23: 65534,
     }
 
     status = decode_storage_status(registers)
@@ -57,18 +57,18 @@ def test_decode_storage_status_decodes_known_storage_register_block():
 
 def test_decode_storage_status_decodes_negative_discharge_rate():
     registers = {
-        40345: 5000,
-        40348: 2,
-        40350: 500,
-        40351: 5000,
-        40354: 4,
-        40355: 59536,
-        40356: 10000,
-        40358: 900,
-        40360: 1,
-        40361: 0,
-        40365: 65534,
-        40368: 65534,
+        0: 5000,
+        3: 2,
+        5: 500,
+        6: 5000,
+        9: 4,
+        10: 59536,
+        11: 10000,
+        13: 900,
+        15: 1,
+        16: 0,
+        20: 65534,
+        23: 65534,
     }
 
     status = decode_storage_status(registers)
@@ -81,44 +81,44 @@ def test_decode_storage_status_decodes_negative_discharge_rate():
 
 def test_decode_storage_status_raises_for_missing_required_register():
     registers = {
-        40345: 10240,
-        40348: 2,
+        0: 10240,
+        3: 2,
     }
 
     try:
         decode_storage_status(registers)
     except KeyError as exc:
-        assert str(exc) == "'Missing required register 40350'"
+        assert str(exc) == "'Missing required register offset 5'"
     else:
         raise AssertionError('Expected decode_storage_status to raise for missing register')
 
 
 def _storage_registers(overrides):
     registers = {
-        40345: 10240,
-        40348: 0,
-        40350: 0,
-        40351: 5000,
-        40354: 3,
-        40355: 10000,
-        40356: 10000,
-        40358: 0,
-        40360: 1,
-        40361: 0,
-        40365: 65534,
-        40368: 65534,
+        0: 10240,
+        3: 0,
+        5: 0,
+        6: 5000,
+        9: 3,
+        10: 10000,
+        11: 10000,
+        13: 0,
+        15: 1,
+        16: 0,
+        20: 65534,
+        23: 65534,
     }
     registers.update(overrides)
     return registers
 
 
 def test_decode_storage_status_applies_wchamax_scale_factor():
-    status = decode_storage_status(_storage_registers({40345: 1792, 40361: 1}))
+    status = decode_storage_status(_storage_registers({0: 1792, 16: 1}))
 
     assert status.max_charge_rate_w == 17920
 
 
 def test_decode_storage_status_treats_unimplemented_wchamax_scale_factor_as_zero():
-    status = decode_storage_status(_storage_registers({40361: 0x8000}))
+    status = decode_storage_status(_storage_registers({16: 0x8000}))
 
     assert status.max_charge_rate_w == 10240

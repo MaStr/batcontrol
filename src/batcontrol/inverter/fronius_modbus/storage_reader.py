@@ -1,22 +1,17 @@
 from .reads import decode_storage_status
+from .sunspec import STORAGE_MODEL_LENGTH
 from .types import FroniusModbusTransport
 
 
-REG_STORAGE_START = 40345
-REG_STORAGE_COUNT = 24
-
-
 class FroniusModbusStorageReader:
-    def __init__(self, transport: FroniusModbusTransport):
+    def __init__(self, transport: FroniusModbusTransport, storage_start: int):
         self.transport = transport
+        # First register of SunSpec model 124 on this inverter
+        self.storage_start = storage_start
 
     def read_storage_status(self):
         register_read = self.transport.read_registers(
-            REG_STORAGE_START,
-            REG_STORAGE_COUNT,
+            self.storage_start,
+            STORAGE_MODEL_LENGTH,
         )
-        registers = {
-            register_read.start_register + offset: value
-            for offset, value in enumerate(register_read.values)
-        }
-        return decode_storage_status(registers)
+        return decode_storage_status(dict(enumerate(register_read.values)))

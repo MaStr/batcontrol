@@ -69,6 +69,7 @@ def test_inverter_reads_soc_via_storage_reader():
     inverter = FroniusModbusInverter(
         transport,
         max_charge_rate=5000,
+        storage_start=40345,
         min_soc=10,
         max_soc=95,
     )
@@ -81,6 +82,7 @@ def test_inverter_delegates_force_charge_to_control_layer():
     inverter = FroniusModbusInverter(
         transport,
         max_charge_rate=5000,
+        storage_start=40345,
         revert_seconds=900,
     )
 
@@ -102,6 +104,7 @@ def test_inverter_exposes_configured_capacity_limits_for_baseclass_math():
     inverter = FroniusModbusInverter(
         transport,
         max_charge_rate=5000,
+        storage_start=40345,
         capacity=10000,
         min_soc=10,
         max_soc=95,
@@ -117,6 +120,7 @@ def test_inverter_exposes_configured_max_grid_charge_rate():
     inverter = FroniusModbusInverter(
         transport,
         max_charge_rate=5000,
+        storage_start=40345,
     )
 
     assert inverter.max_grid_charge_rate == 5000
@@ -127,6 +131,7 @@ def test_inverter_defaults_to_common_soc_limits():
     inverter = FroniusModbusInverter(
         transport,
         max_charge_rate=5000,
+        storage_start=40345,
         capacity=10000,
     )
 
@@ -171,6 +176,7 @@ def test_inverter_uses_default_soc_limits_in_baseclass_math():
     inverter = FroniusModbusInverter(
         transport,
         max_charge_rate=5000,
+        storage_start=40345,
         capacity=10000,
     )
 
@@ -213,7 +219,7 @@ def test_inverter_exposes_decoded_storage_status():
             )
         }
     )
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     status = inverter.read_storage_status()
 
@@ -256,7 +262,7 @@ def test_inverter_reads_max_charge_rate_from_storage_status():
             )
         }
     )
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     assert inverter.get_max_charge_rate() == 10240
 
@@ -295,7 +301,7 @@ def test_inverter_reports_grid_charging_enabled_from_storage_status():
             )
         }
     )
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     assert inverter.is_grid_charging_enabled() is True
 
@@ -334,7 +340,7 @@ def test_inverter_reads_min_reserve_soc_from_storage_status():
             )
         }
     )
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     assert inverter.get_min_reserve_soc() == 10.0
 
@@ -373,7 +379,7 @@ def test_inverter_reads_charge_status_from_storage_status():
             )
         }
     )
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     assert inverter.get_charge_status() == 3
 
@@ -381,7 +387,7 @@ def test_inverter_reads_charge_status_from_storage_status():
 
 def test_shutdown_restores_automatic_mode_before_closing_transport():
     transport = RecordingModbusTransport()
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.shutdown()
 
@@ -398,7 +404,7 @@ def test_shutdown_restores_automatic_mode_before_closing_transport():
 
 def test_shutdown_closes_transport_even_if_reset_to_auto_fails():
     transport = RecordingModbusTransport(write_error=RuntimeError("write failed"))
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.shutdown()
 
@@ -413,6 +419,7 @@ def test_inverter_passes_grid_status_reader_to_control_layer():
     inverter = FroniusModbusInverter(
         transport,
         max_charge_rate=5000,
+        storage_start=40345,
         grid_status_reader=grid_status_reader,
     )
 
@@ -425,6 +432,7 @@ def test_shutdown_closes_extra_transports():
     inverter = FroniusModbusInverter(
         transport,
         max_charge_rate=5000,
+        storage_start=40345,
         extra_transports=[meter_transport],
     )
 
@@ -446,7 +454,7 @@ def _storage_read(wchamax=10240):
 
 def test_storage_read_caches_wchamax_for_rate_conversion():
     transport = RecordingModbusTransport(reads={(40345, 24): _storage_read()})
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.get_SOC()
     inverter.set_mode_force_charge(2500)
@@ -457,7 +465,7 @@ def test_storage_read_caches_wchamax_for_rate_conversion():
 
 def test_force_charge_reads_wchamax_when_not_cached():
     transport = RecordingModbusTransport(reads={(40345, 24): _storage_read()})
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.set_mode_limit_battery_charge(2500)
 
@@ -467,7 +475,7 @@ def test_force_charge_reads_wchamax_when_not_cached():
 
 def test_force_charge_falls_back_to_config_when_wchamax_unreadable():
     transport = RecordingModbusTransport()  # every read raises KeyError
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.set_mode_force_charge(2500)
 
@@ -476,7 +484,7 @@ def test_force_charge_falls_back_to_config_when_wchamax_unreadable():
 
 def test_writes_do_not_reread_storage_when_wchamax_is_zero():
     transport = RecordingModbusTransport(reads={(40345, 24): _storage_read(wchamax=0)})
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.set_mode_force_charge(2500)
     inverter.set_mode_force_charge(2500)
@@ -488,7 +496,7 @@ def test_writes_do_not_reread_storage_when_wchamax_is_zero():
 
 def test_writes_do_not_retry_failed_wchamax_read():
     transport = RecordingModbusTransport()  # every read raises KeyError
-    inverter = FroniusModbusInverter(transport, max_charge_rate=5000)
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.set_mode_force_charge(2500)
     inverter.set_mode_force_charge(2500)

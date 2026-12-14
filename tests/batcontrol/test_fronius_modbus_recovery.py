@@ -6,6 +6,8 @@ from batcontrol.core import Batcontrol
 from batcontrol.inverter import InverterCommunicationError, InverterOutageError
 from batcontrol.inverter.resilient_wrapper import ResilientInverterWrapper
 
+from .inverter.sunspec_device import INT_SF_CHAIN, register_map
+
 
 @pytest.fixture
 def modbus_loop(mocker):
@@ -20,6 +22,10 @@ def modbus_loop(mocker):
     registers[6] = 5000
     registers[20] = 65534  # SOC scale factor -2: 50 percent
     client.read_holding_registers.return_value = registers
+    chain = register_map(INT_SF_CHAIN)
+    # Two registers: SunSpec marker and model headers, read once at startup
+    client.read_holding_registers.side_effect = lambda address, count: (
+        [chain[address], chain[address + 1]] if count == 2 else mocker.DEFAULT)
     mocker.patch(
         'batcontrol.inverter.fronius_modbus.tcp_transport.ModbusTCPClient',
         return_value=client,

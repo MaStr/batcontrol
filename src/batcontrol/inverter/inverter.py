@@ -12,6 +12,11 @@ from .baseclass import (
 from .fronius_modbus import FroniusModbusGridStatusReader
 from .fronius_modbus import FroniusModbusInverter
 from .fronius_modbus import FroniusModbusTcpTransport
+from .fronius_modbus import (
+    find_storage_model,
+    format_model_chain,
+    read_model_chain,
+)
 from ..mqtt_api import is_topic_filter
 from .group import InverterGroup
 from .inverter_interface import InverterInterface
@@ -469,6 +474,12 @@ class Inverter:
                 port=config.get('port', 502),
                 unit_id=config.get('unit_id', 1),
             )
+            models = read_model_chain(transport)
+            storage_start = find_storage_model(models).start
+            logger.info(
+                'Fronius Modbus storage model 124 starts at register %d, '
+                'SunSpec models: %s',
+                storage_start, format_model_chain(models))
             grid_status_reader = None
             if config.get('backup_mode_safety_enabled', False):
                 meter_transport = FroniusModbusTcpTransport(
@@ -480,10 +491,12 @@ class Inverter:
                 grid_status_reader = FroniusModbusGridStatusReader(
                     transport,
                     meter_transport,
+                    models,
                 )
             return FroniusModbusInverter(
                 transport,
                 max_charge_rate=config['max_grid_charge_rate'],
+                storage_start=storage_start,
                 capacity=config['capacity'],
                 min_soc=config.get('min_soc', DEFAULT_MIN_SOC),
                 max_soc=config.get('max_soc', DEFAULT_MAX_SOC),

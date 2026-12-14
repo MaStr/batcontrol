@@ -47,7 +47,7 @@ def test_reader_reads_storage_status_from_known_block():
             )
         }
     )
-    reader = FroniusModbusStorageReader(transport)
+    reader = FroniusModbusStorageReader(transport, storage_start=40345)
 
     status = reader.read_storage_status()
 
@@ -75,14 +75,14 @@ def test_reader_requests_expected_storage_register_block():
             )
         }
     )
-    reader = FroniusModbusStorageReader(transport)
+    reader = FroniusModbusStorageReader(transport, storage_start=40345)
 
     reader.read_storage_status()
 
     assert transport.read_requests == [(40345, 24)]
 
 
-def test_reader_maps_register_block_by_absolute_register_number():
+def test_reader_decodes_register_block_by_offset():
     transport = RecordingModbusTransport(
         reads={
             (40345, 24): RegisterRead(
@@ -116,7 +116,7 @@ def test_reader_maps_register_block_by_absolute_register_number():
             )
         }
     )
-    reader = FroniusModbusStorageReader(transport)
+    reader = FroniusModbusStorageReader(transport, storage_start=40345)
 
     status = reader.read_storage_status()
 
