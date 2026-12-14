@@ -2,6 +2,7 @@
 *batcontrol_config.yaml
 *.log
 *.json
+!tests/batcontrol/evopt/fixtures/**/*.json
 *__pycache__*
 *.vscode*
 *venv*

@@ -1,8 +1,96 @@
 # evcc Optimizer Compatibility - Development Plan
 
-Status: **plan, not implemented.** This page collects the analysis of the evcc optimizer
-interface, what batcontrol is missing to serve it, and a proposed implementation. Decisions
-marked *maintainer decision* must be settled before any code is written.
+Status: **implemented** (`src/batcontrol/evopt/`). User documentation:
+[evcc Optimizer](../integrations/evcc-optimizer.md). This page keeps the analysis, the settled
+decisions and the corrections that the implementation work found. Sections below that still
+describe the plan are marked where the implementation differs.
+
+## Settled maintainer decisions
+
+- **Separate entry point (revision 2).** `python -m batcontrol.evopt [--config PATH]` is its own
+  program. It is not started by `python -m batcontrol`, and batcontrol's control loop is not
+  involved: there is no embedded mode, the core knows nothing about the optimizer. There is no
+  console script because `pyproject.toml` defines none for batcontrol either.
+- **Own port.** Own FastAPI app in its own uvicorn thread (`batcontrol-evopt`, default port
+  7050). `web/` stays untouched and GET-only (G8).
+- **Own, self-contained settings file (revision 2).** `evcc_optimizer.yaml`
+  (default `config/evcc_optimizer.yaml`, `--config` for another path); `batcontrol_config.yaml` is
+  never read. Every key is optional and an empty file runs on defaults: `timezone` (as in the
+  main config; missing -> warning, `Europe/Berlin`), `host`, `port`, `loglevel`, `max_grid_charge_rate`, `block_battery_while_charging`, `ignore_charge_from_grid`
+  and the logic sections `battery_control`, `battery_control_expert`, `peak_shaving` with the
+  same names as the main config, parsed by `logic/parameters.py`. Only keys with an
+  effect on the result are accepted (`evopt/config.py: TOP_LEVEL_KEYS`, `SECTION_KEYS`); others
+  are ignored with a warning, `enabled` and `battery_control.type` (`next` is a pure alias)
+  included. The `battery_control` numbers are validated at load time. Template
+  `config/evcc_optimizer_dummy.yaml`: every key commented out with its default; a test uncomments each
+  line and compares with the code default. Nothing is added to `batcontrol_config_dummy.yaml`.
+  The HA add-on starts only batcontrol and publishes no port, so the feature is not offered there
+  (G9). The proposed `home_batteries` and `overrides` keys were dropped: the request supplies
+  them.
+- **Optimizer keys replace what the core used to know.** `max_grid_charge_rate` (inverter grid
+  charge rate), `ignore_charge_from_grid` (batcontrol, not evcc, controls the battery: grid
+  charging regardless of evcc's flag) and `block_battery_while_charging` (batcontrol's evcc guard,
+  default true like `evcc.block_battery_while_charging`). The inverter's `max_pv_charge_rate` /
+  `min_pv_charge_rate` were dropped: they only clamp the mode-8 PV limit of a specific inverter.
+- **Own Docker image.** `Dockerfile.evcc-optimizer` + `entrypoint_evcc_optimizer.sh`, published
+  by `docker-image.yml` as `<THIS_REGISTRY_IMAGE>-evcc-optimizer` (`mastr950/batcontrol-evcc-optimizer`),
+  same triggers, platforms and tags as the main image. No dashboard stage (the wheel builds
+  without `web/static`), no load profile, volume `/app/config` only, EXPOSE 7050, health check
+  against `/optimize/health` with the port read from the config file. The main image neither
+  exposes 7050 nor documents the optimizer; its `config_template` still contains
+  `evcc_optimizer_dummy.yaml` because `COPY config` takes the whole folder (harmless).
+- **Classification by `s_capacity`.** `s_capacity > 0` is a home battery, anything else a vehicle.
+  That is evcc's own rule (`batteryForecastSocExtremes`); no configuration (G1).
+- **No token.** Stock evcc sends no `Authorization` header to a custom `OPTIMIZER_URI`, so a token
+  could never be satisfied. Protection is at network level.
+- **No new reason codes, no journal writes.** The simulation is hypothetical and does not write
+  to the live decision journal (G11 is not needed).
+- **Always `Feasible`.** The answer is a heuristic and claims no optimality.
+
+## Corrections from the analysis
+
+The first version of this plan was written from the openapi file and a few live captures. Reading
+the upstream code (evcc-io/optimizer `8278ca3`) and the evcc client disproved these statements,
+which are fixed in the sections below:
+
+| Plan said | Fact |
+|---|---|
+| `objective_value = sum(...) + sum(s_T * p_a)` | `sum((s_T - s_initial) * p_a)`: the initial energy is not credited |
+| `limit_violations` is `{}` without grid limits | both booleans (`grid_import_limit_exceeded`, `grid_export_limit_hit`) are always present, `false` without limits |
+| overshoot arrays are omitted without limits | always present, `[]` |
+| solver errors are HTTP 500 | `Infeasible`, `Unbounded`, `Undefined`, `Not Solved` are HTTP **200** with the status in the body (`objective_value: null`, empty arrays); only exceptions are 500 |
+| validation errors are 400 | schema errors are 400 with `details`; a length mismatch is 400 with `lengths` and no `details`; a wrong content type is **415** and not logged |
+| discharge reduces the SoC one to one | `discharging_power` is load side: `s[t] = s[t-1] + eta_c*c[t] - d[t]/eta_d` |
+| `s_min` and `s_max` are limits | soft upstream: the solver may leave them against a penalty, `state_of_charge` can sit outside |
+| many schema bounds are enforced | `eta_c`/`eta_d` 0..1, `s_min <= s_initial <= s_max`, price minimums, `c_priority`, `grid.*` are **not** enforced; empty `batteries` is accepted |
+| a bearer token could protect the service | upstream auth is `JWT_TOKEN_SECRET` (no `OPTIMIZER_` prefix, HS256), but evcc sends a header only to the hosted URI |
+| `GET /optimize/health` is used by evcc | evcc never calls it; it never calls `/optimize/explain` on a custom URI either |
+| sponsor / trial | evcc needs `IsAuthorized()` also with a custom URI, which needs an outbound check against evcc's cloud at start. The trial token on docs.evcc.io is one shared, regularly renewed token with a visible expiry date, not a per-user 14 day key. Without sponsorship evcc stays completely silent |
+| `OPTIMIZER_COARSEN_AFTER` | process environment, integer hours, only for a custom URI, `0` keeps 15-minute slots |
+
+Other facts the implementation relies on: evcc sends `"grid":{}`, `"strategy"` and
+`"uncertainty"` objects even when empty, `dt` as integers, `eta_c = eta_d = 0.9`; `flow_direction`
+must be JSON integers (a `1.0` breaks evcc's decoder) and a 200 response needs a JSON content type
+(otherwise evcc dereferences nil).
+
+## What the implementation does differently from the proposal
+
+- Separate program with its own settings file, see above (the proposed `evcc_optimizer:` block
+  with `token`, `home_batteries` and `overrides` does not exist).
+- `status` is always `Feasible`; no `/optimize/explain` from the decision trace (it answers 503
+  like an unconfigured upstream).
+- The `LogicContext` is built once at startup from `evcc_optimizer.yaml`
+  (`EvoptConfig.logic_context()`), with `logic/parameters.py`. The core is unchanged: it neither
+  starts the optimizer nor publishes a context, and it keeps its own parsing of the same keys
+  (the refactor of `core.py` onto that module was dropped when the branch was rebased onto the
+  Pydantic config work). A change to the parsing or a default in `core.py` goes into
+  `logic/parameters.py` as well.
+- `max_forecast_hours` defaults to `0` (unlimited) here, unlike the control loop's 24 h.
+- The core's PV charge limit clamps are not applied in the simulation.
+- Not modelled: `uncertainty`, charging and discharging strategies, `c_priority`, `c_active` of
+  home batteries, `discharge_to_grid`. Peak shaving is switched off in slots where a vehicle charges.
+- Home battery goals are met just in time, without a price comparison.
+- `ev_planner` raises a tiny `p_demand` to `c_min * dt` (evcc's `c_min` rule).
 
 ## Goal
 
@@ -36,8 +124,9 @@ of evcc `master` (read November 2026).
 
 JSON only, no version in the path. Upstream runs Flask + flask_restx on port 7050, optional
 HS256 bearer JWT (`JWT_TOKEN_SECRET`). evcc sends its sponsor token **only** to the hosted
-default URI, never to a custom one. Validation errors are 400 with `details` mapping field
-paths to messages; solver errors are 500.
+default URI, never to a custom one. Schema errors are 400 with `details` mapping field
+paths to messages, a wrong content type is 415, a non-optimal solve is HTTP 200 with the status
+in the body, exceptions are 500.
 
 ### Request (`OptimizationInput`)
 
@@ -70,14 +159,14 @@ evcc computes `p_a = min(p_N) * eta * 0.99` (home batteries additionally
 | Field | Unit | Notes |
 |---|---|---|
 | `status` | enum | evcc accepts only `Optimal` and `Feasible` |
-| `objective_value` | currency | `sum(-import*p_N + export*p_E) + sum(s_T*p_a)` |
-| `limit_violations` | object | `{}` when no grid limits were sent |
+| `objective_value` | currency | `sum(-import*p_N + export*p_E) + sum((s_T - s_initial)*p_a)` |
+| `limit_violations` | object | both booleans always present, `false` without grid limits |
 | `batteries[].charging_power[]` | **Wh per slot** | Named "power", but energy |
 | `batteries[].discharging_power[]` | Wh per slot | |
 | `batteries[].state_of_charge[]` | Wh | End of each slot |
 | `grid_import[]`, `grid_export[]` | Wh per slot | |
 | `flow_direction[]` | 0/1 | 0 import, 1 export |
-| `grid_import_overshoot[]`, `grid_export_overshoot[]` | Wh per slot | Omitted when no limits were sent |
+| `grid_import_overshoot[]`, `grid_export_overshoot[]` | Wh per slot | `[]` when no limits were sent |
 
 The number and order of `batteries` in the response must match the request; evcc rejects a
 mismatch. Tiny numerical noise (`-1.1e-11`) is tolerated.
@@ -199,18 +288,18 @@ Consequences:
 
 | # | Gap | batcontrol today | Needed |
 |---|---|---|---|
-| G1 | Battery type not in request | - | Classification: vehicles first, home batteries last (confirmed live). Best heuristic: `s_capacity` is set only for home batteries (confirmed live); `d_max` 0 alone is unsafe (a held battery also has it). Robust: config value for the number of home batteries, or an upstream PR adding an optional `type` field |
+| G1 | Battery type not in request | - | Decided: `s_capacity > 0` = home battery. Original analysis: vehicles first, home batteries last (confirmed live). Best heuristic: `s_capacity` is set only for home batteries (confirmed live); `d_max` 0 alone is unsafe (a held battery also has it). Robust: config value for the number of home batteries, or an upstream PR adding an optional `type` field |
 | G2 | Logic decides only "now" | `InverterControlSettings` for slot 0 | A schedule for every slot: rolling simulation (below) |
 | G3 | No vehicles in the logic | `evcc_api.py` reads charging/mode/connected only | New `ev_planner`: honour `p_demand`, plan `s_goal` into the cheapest slots |
 | G4 | No feed-in price | Import prices only (`dynamictariff_interface.py`) | Use `p_E` in objective and vehicle planning; the core still never exports from the battery |
 | G5 | Efficiency, `d_max`, import limit | Not modelled | Applied in the slot physics of the simulation only |
 | G6 | Strategies, uncertainty | Peak shaving / solar cap only | `attenuate_feedin_peaks` ~ solar cap with `p_max_exp`; `ft_dev` may damp `ft`; rest ignored and documented |
 | G7 | Several home batteries | Inverter group sums capacities | Aggregate, split results by capacity |
-| G8 | POST endpoint | `web/` is GET-only by design (`test_readonly.py`) | Separate app and port, `web/` unchanged - *maintainer decision* |
-| G9 | New config keys | - | See below - *maintainer decision* (CLAUDE.md checklist 1) |
+| G8 | POST endpoint | `web/` is GET-only by design (`test_readonly.py`) | Separate app and port, `web/` unchanged - decided |
+| G9 | New config keys | - | Own file, three keys - decided |
 | G10 | evcc control granularity | batcontrol sets charge power and PV limits | evcc has modes only; peak shaving and charge power are lost if evcc switches the battery - document |
-| G11 | Decision trace | Overrides recorded in core/logic | New overrides in the simulation (evcc constraints, vehicle lock) need `DecisionRecord`s and reason codes |
-| G12 | Variable slot length | Fixed 15/60 min | Slot 0 partial is compatible with the existing factorisation; hourly slots split into 4 x 900 s and merged back |
+| G11 | Decision trace | Overrides recorded in core/logic | Decided: none, the simulation is hypothetical. Original idea: new overrides in the simulation (evcc constraints, vehicle lock) need `DecisionRecord`s and reason codes |
+| G12 | Variable slot length | Fixed 15/60 min | Slot 0 partial is compatible with the existing factorisation; hourly slots split into 4 x 900 s and merged back; consecutive slots below 900 s merged into ~900 s internal slots (results split back by time share); timestamps from the cumulative duration after slot 0 |
 | G13 | No solver dependency | numpy heuristic | None needed - intentionally the batcontrol core, not a MILP |
 | G14 | Schema drift: `circuits`, `s_cap` | - | Request models must ignore unknown fields instead of rejecting them; enforce `circuits[].p_max` (hard, W, charging only) in `ev_planner` and the slot physics; respect `s_cap` (soft); contract tests with captured evcc requests |
 | G15 | `p_demand` semantics | - | Soft minimum per slot: charge `min(p_demand, c_max * dt, circuit share)` in that slot, stop when `s_max` is reached, never shift to other slots; SoC += `charging * eta_c` |
@@ -220,16 +309,21 @@ interval (`core.py` factorisation), prices including fees (only x1000 for EUR/Wh
 
 ## Proposed design
 
-### Operating modes
+### Operating modes (superseded by revision 2)
 
-1. **Embedded (recommended, matches the observed setup).** The optimizer endpoint runs inside
+Both modes below were implemented first and then replaced: the optimizer is now only its own
+program (`python -m batcontrol.evopt`), configured by its own file. The setup "batcontrol controls
+the battery" runs that program next to batcontrol with `ignore_charge_from_grid: true`.
+
+1. **Embedded (removed).** The optimizer endpoint runs inside
    the normal batcontrol process. The core keeps controlling the inverter. The endpoint uses
    evcc's request for prices, PV, demand and vehicles; the home battery state comes from the
-   request when present (with config overrides) or from the cached per-cycle state
-   (`runtime_state.BatteryState`) - never from the inverter accessors, for the same reason
-   the web layer must not call them. Slot 0 of the answer equals the decision the core
-   actually applies.
-2. **Standalone.** `python -m batcontrol --evcc-optimizer`: no core, no inverter, no providers,
+   request, with no config overrides (settled). The logic parameters are built from the core's
+   live attributes at request time (`Batcontrol.current_logic_context`) - never from the
+   inverter accessors, for the same reason the web layer must not call them. Slot 0 of the
+   answer equals the decision the core applies when the request carries the real battery state.
+2. **Standalone (now the only mode, own entry point).** `python -m batcontrol.evopt [--config PATH]`
+   with its own configuration file `evcc_optimizer.yaml`: no core, no inverter, no providers,
    no MQTT. Everything comes from the request plus configuration. Meant for setups where evcc
    switches the battery (`automatic: battery`). The classic batcontrol must not control the
    same battery at the same time.
@@ -250,7 +344,8 @@ Reuse instead of duplicating:
 
 - Extract the parameter construction from `core.py` (constructor block reading
   `battery_control*`, and the `CalculationParameters(...)` call in the cycle) into one shared
-  builder, e.g. `logic/parameters.py`, used by core and `evopt`.
+  builder, e.g. `logic/parameters.py`, used by core and `evopt`. (Done for `evopt` only;
+  `core.py` keeps its own parsing.)
 - `Logic.create_logic()` (`logic/logic.py`), `CommonLogic.get_instance()`,
   `PeakShavingConfig.from_config`, `GridChargeTargetConfig`, `parse_logic_expert_settings`,
   `interval_utils` for resampling.
@@ -283,14 +378,15 @@ Reuse instead of duplicating:
      the existing `block_battery_while_charging` in vehicle charging slots;
    - update SoC with `eta_c`/`eta_d`.
    Runtime target below 2 s for about 200 slots (evcc timeout 90 s).
-7. **Response** in request order, grid flows from the energy balance, `limit_violations {}`
-   and no overshoot arrays without limits, objective as upstream, `status: "Feasible"`
-   (usable, no optimality claim). `/optimize/explain` can answer from the decision trace and
-   `_REASON_EXPLANATIONS` without an LLM.
+7. **Response** in request order, grid flows from the energy balance, `limit_violations` with
+   both booleans and `[]` overshoot arrays without limits, objective as upstream, `status: "Feasible"`
+   (usable, no optimality claim). `/optimize/explain` answers 503 for a valid body (not
+   implemented) and 400 for an invalid one, like upstream.
 
-### Configuration (proposal - *maintainer decision*)
+### Configuration (superseded - see Settled maintainer decisions)
 
-No key is added before approval. Proposed section:
+The original proposal, kept for the record. The implementation uses its own
+`evcc_optimizer.yaml`, see the settled decisions:
 
 ```yaml
 evcc_optimizer:
@@ -301,25 +397,28 @@ evcc_optimizer:
   overrides: {}           # capacity, min_soc, max_soc, max_charge_rate, max_discharge_rate, efficiency
 ```
 
-Afterwards: one-line comments in `config/batcontrol_config_dummy.yaml`, a page under
-`docs/integrations/`, and the mirror in the HA add-on.
+Superseded as well: no comments in `config/batcontrol_config_dummy.yaml` and no HA add-on
+mirror; only the page under `docs/integrations/`.
 
-## Implementation steps
+## Implementation steps (done)
 
 1. Settle the maintainer decisions: G1 approach, G8 POST endpoint, G9 config keys.
-2. Extract the shared parameter builder from `core.py` (pure refactor, tests stay green).
+2. Parameter builder `logic/parameters.py` for `evopt` (`core.py` keeps its own parsing).
 3. `evopt/models.py` with tests against the upstream examples (`openapi.yaml`, `test_cases/`)
    and the three live requests above (anonymised fixtures).
 4. Mapping + simulation for the home battery only; first working endpoint (embedded mode).
 5. `ev_planner` and battery classification.
 6. Standalone CLI mode.
-7. Config section, docs (`docs/integrations/evcc-optimizer.md`, `mkdocs.yml`), decision
-   records and reason codes.
+7. Own settings file `evcc_optimizer.yaml`, docs (`docs/integrations/evcc-optimizer.md`,
+   `mkdocs.yml`); no decision records or reason codes (hypothetical simulation).
+8. Revision 2: embedded mode and the `--evcc-optimizer` flag removed; own entry point
+   `python -m batcontrol.evopt`; self-contained `evcc_optimizer.yaml` with the logic sections and
+   the optimizer keys; `core.py` untouched.
 
 ## Verification
 
 - `./run_tests.sh`, `uv run pylint src/batcontrol` (>= 9.0).
-- Tests: schema round trip; slot 0 of the simulation equals the core decision for the same
+- Tests: schema round trip; the isolated logic decides like the factory logic for the same
   data; energy balance per slot (`ft + import + discharge = gt + ev + charge + export`);
   SoC never outside `[s_min, s_max]`; response lengths and order; live fixture 3 produces a
   night grid charge and an evening discharge; live fixture 4 reproduces the upstream vehicle
@@ -329,7 +428,7 @@ Afterwards: one-line comments in `config/batcontrol_config_dummy.yaml`, a page u
   `OPTIMIZER_URI=http://batcontrol:7050` and `OPTIMIZER_COARSEN_AFTER=0` (sponsor required),
   checking the plan in the evcc UI.
 
-## Open points
+## Open points (still open)
 
 - Whether evcc's `currentSlotSuggestion` maps batcontrol's slot-0 energies to the intended
   battery mode (needs a test against evcc).

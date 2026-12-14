@@ -14,6 +14,7 @@ uv pip install -e '.[test]' pylint autopep8     # lint tools are not part of the
 uv run pytest tests/ -k <name>                  # single test / subset
 uv run pylint src/batcontrol                    # target score >= 9.0 (10 if achievable)
 uv run autopep8 --in-place <file>               # PEP8 formatting
+docker build -f Dockerfile.evcc-optimizer -t evcc-optimizer .   # separate evcc optimizer image
 ```
 
 Dashboard (`frontend/`, only needed when touching the web UI):
@@ -44,6 +45,8 @@ src/batcontrol/
   runtime_state.py        # Frozen per-cycle state groups shared by MQTT and the web API
   evcc_api.py             # evcc integration
   modes.py                # Inverter mode constants (core re-exports them)
+  evopt/                  # evcc optimizer API: own entry point `python -m batcontrol.evopt`,
+                          #   own port and config file, simulates the logic for evcc's request
   web/                    # Read-only HTTP API, dashboard and MCP server
     snapshot.py           #   immutable per-cycle forecast snapshot
     service.py            #   the single read path, shared by REST and MCP
@@ -94,6 +97,24 @@ tmp/                      # Throwaway experiments — NEVER committed
   a REST counterpart (table in `dashboard-spec.md`). Anything a second client would have to
   re-implement belongs in the service layer or the core, not in the dashboard.
   Specs: `docs/development/mcp-spec.md`, `docs/development/dashboard-spec.md`.
+- **evcc optimizer API:** a separate program, `python -m batcontrol.evopt [--config PATH]`
+  (`evopt/__main__.py`), never started by `python -m batcontrol` and independent of the control
+  loop - `core.py` knows nothing about it. It answers evcc's `POST /optimize/charge-schedule` with
+  the real logic run as a hypothetical rolling simulation (one frozen `LogicContext` built at
+  startup, vehicles planned in `ev_planner.py`, home battery = entries with `s_capacity > 0`,
+  status always `Feasible`). Own FastAPI app, own port 7050, own self-contained file
+  `config/evcc_optimizer.yaml` (template `config/evcc_optimizer_dummy.yaml`; `timezone` plus the
+  logic sections under their main-config names and a few optimizer keys, accepted keys listed in
+  `evopt/config.py`); it never reads `batcontrol_config.yaml`. A new optimizer key goes into the
+  loader allow-list and the template - `tests/batcontrol/evopt/test_config.py` fails otherwise.
+  `web/` stays GET-only. The simulation never touches an inverter, the `CommonLogic` singleton or
+  the `DecisionJournal`. Own Docker image: `Dockerfile.evcc-optimizer` +
+  `entrypoint_evcc_optimizer.sh` (no dashboard stage, port 7050, volume `/app/config`), pushed by
+  `docker-image.yml` as `<registry image>-evcc-optimizer`; the main image does not contain or
+  expose it. `Dockerfile.evcc-optimizer` copies the builder stage, uv pin, install line, labels
+  and ENV of `Dockerfile` - a change to one of those in `Dockerfile` goes into both files.
+  Docs: `docs/integrations/evcc-optimizer.md`,
+  `docs/development/evcc-optimizer-plan.md`.
 
 ## Change Checklist
 
@@ -154,7 +175,8 @@ python -m batcontrol [--config PATH] [--one-shot]
 
 - ASCII-only in source code — no umlauts, special chars, emoji, even in log messages. Does not
   apply to documentation in `docs/`.
-- Peak shaving config is nested inside calculation parameters (not top-level).
+- `peak_shaving` is a top-level section of the config, like `battery_control` and
+  `battery_control_expert` (not nested); `evcc_optimizer.yaml` uses the same names and nesting.
 - `§14a EnWG` dynamic network fees live in `dynamictariff/network_fees.py`.
 - `resilient_wrapper.py` wraps inverter calls — test with the wrapper, not the raw backend.
 - Never commit anything from `tmp/`.

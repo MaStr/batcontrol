@@ -81,6 +81,7 @@ plugins:
           - features/dashboard.md: The built-in web dashboard and how to read it
         Integrations:
           - integrations/rest-api.md: Read-only HTTP API, conventions, authentication and the OpenAPI reference
+          - integrations/evcc-optimizer.md: Separate program python -m batcontrol.evopt serving evcc's optimizer API, own config file, evcc setup and limits
           - integrations/mcp-server.md: MCP server for AI assistants, tools and client setup
           - integrations/mqtt-api.md: MQTT state publishing, runtime overrides, and Home Assistant auto-discovery
           - integrations/mqtt-inverter.md: Integrating any battery system via MQTT bridge
@@ -119,6 +120,7 @@ nav:
       - Dashboard: features/dashboard.md
   - Integrations:
       - REST API: integrations/rest-api.md
+      - evcc Optimizer: integrations/evcc-optimizer.md
       - MCP Server: integrations/mcp-server.md
       - MQTT API: integrations/mqtt-api.md
       - Forecast Metrics: integrations/forecast-metrics.md
