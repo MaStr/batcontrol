@@ -103,7 +103,7 @@ def test_invalid_file_exits_1(tmp_path, monkeypatch):
 
 
 def test_decimal_comma_exits_1_naming_the_key(tmp_path, monkeypatch, caplog):
-    """ Regression (R2-1): used to start and answer every request with
+    """ Regression: used to start and answer every request with
     HTTP 500, or crash with a raw TypeError for the SoC limits. """
     monkeypatch.setattr(entry, 'setup_logging', lambda **k: None)
     monkeypatch.setattr(entry, 'serve', lambda config: pytest.fail('served'))

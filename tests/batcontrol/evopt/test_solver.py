@@ -531,10 +531,10 @@ class TestPerformance:
 
 
 class TestReviewRegressions:
-    """ PH-1, PH-4, PH-6 and PH-7 of the review """
+    """ Import limit, short slots, s_cap and planner run time """
 
     def test_vehicle_goal_stays_within_the_import_limit(self):
-        """ PH-1: a plan within p_max_imp exists, so no overshoot. """
+        """ a plan within p_max_imp exists, so no overshoot. """
         n_steps = 8
         body = {'batteries': [{
             's_min': 0, 's_max': 30000, 's_initial': 10000, 'c_min': 4140,
@@ -553,7 +553,7 @@ class TestReviewRegressions:
         check_invariants(request(body), res)
 
     def test_vehicle_goal_above_the_import_limit_is_still_met(self):
-        """ PH-1: soft, a goal that needs more is met with an overshoot. """
+        """ soft, a goal that needs more is met with an overshoot. """
         n_steps = 4
         body = {'batteries': [{
             's_min': 0, 's_max': 30000, 's_initial': 10000, 'c_min': 0,
@@ -570,7 +570,7 @@ class TestReviewRegressions:
         assert res.limit_violations.grid_import_limit_exceeded is True
 
     def test_five_minute_slots_charge_like_fifteen_minute_slots(self):
-        """ PH-4: same energies and timeline, same grid charge. """
+        """ same energies and timeline, same grid charge. """
         results = {}
         for step in (900, 300):
             factor = 900 // step
@@ -594,7 +594,7 @@ class TestReviewRegressions:
         assert results[900][1] > 5000
 
     def test_home_battery_soc_cap_is_respected_ahead(self):
-        """ PH-6: charging before the capped slot must not overshoot it. """
+        """ charging before the capped slot must not overshoot it. """
         n_steps = 8
         body = {'batteries': [{
             's_min': 500, 's_max': 10000, 's_initial': 2000,
@@ -610,7 +610,7 @@ class TestReviewRegressions:
         assert soc[-1] > 3000   # the cap applies to slot 5 only
 
     def test_staggered_goals_are_fast(self):
-        """ PH-7: was cubic (n=400 took 22 s). Budget 10 s for 600. """
+        """ was cubic (n=400 took 22 s). Budget 10 s for 600. """
         n_steps = 600
         goal = [0.0] + [1000.0 + 50.0 * t for t in range(1, n_steps)]
         vehicle = {'s_min': 0, 's_max': 1e6, 's_initial': 0, 'c_min': 0,

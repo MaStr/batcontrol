@@ -1,8 +1,8 @@
 """ Hostile or oversized requests: bounded cost, always a JSON answer
 
-Regression tests for the review findings HT-1 (no limits), HT-2 (nested
-JSON gave a text/plain 500), HT-3 (validation answer amplification),
-PH-2 (one huge dt pinned a CPU core) and F8 (key order of error bodies).
+Regression tests: missing limits, nested JSON gave a text/plain 500,
+validation answer amplification, one huge dt pinned a CPU core, and the key
+order of error bodies.
 """
 # pylint: disable=missing-function-docstring
 import json
@@ -39,7 +39,7 @@ def _assert_json(resp, status):
 
 
 class TestErrorKeyOrder:
-    """ F8: flask_restx abort() puts the keyword fields before message """
+    """ flask_restx abort() puts the keyword fields before message """
 
     def test_lengths_before_message(self, client):
         body = minimal()
@@ -64,7 +64,7 @@ class TestErrorKeyOrder:
 
 
 class TestNestedJson:
-    """ HT-2 """
+    """ Deeply nested JSON gets a JSON 400 """
 
     @pytest.mark.parametrize('path', [PATH, '/optimize/explain',
                                       '/optimize/explain/feedback'])
@@ -84,7 +84,7 @@ class TestNestedJson:
 
 
 class TestBodySize:
-    """ HT-1: oversized bodies are refused before they are buffered """
+    """ oversized bodies are refused before they are buffered """
 
     def test_announced_size(self, client):
         raw = b' ' * (app_module.MAX_BODY_BYTES + 1)
@@ -117,7 +117,7 @@ class TestBodySize:
 
 
 class TestRequestSize:
-    """ HT-1 / PH-2: slot, horizon, battery and circuit limits """
+    """ slot, horizon, battery and circuit limits """
 
     @staticmethod
     def _series(dt):
@@ -159,7 +159,7 @@ class TestRequestSize:
 
 
 class TestValidationAmplification:
-    """ HT-3: the 400 answer stays small for a huge invalid request """
+    """ the 400 answer stays small for a huge invalid request """
 
     def test_details_are_capped(self, client):
         n_steps = 200000
@@ -190,7 +190,7 @@ class TestValidationAmplification:
 
 
 class TestOneSolveAtATime:
-    """ HT-1: a second request waits briefly, then gets a JSON 503 """
+    """ a second request waits briefly, then gets a JSON 503 """
 
     def test_busy(self, monkeypatch):
         monkeypatch.setattr(app_module, 'BUSY_WAIT_SECONDS', 0.2)

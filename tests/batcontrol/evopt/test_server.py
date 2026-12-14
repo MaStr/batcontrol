@@ -115,7 +115,7 @@ def test_an_occupied_port_is_reported_not_hidden(caplog):
 
 
 def test_is_alive_and_restart_after_a_dead_thread():
-    """ HT-5: start() must not report success for a thread that died. """
+    """ start() must not report success for a thread that died. """
     server = EvoptServer(solver, server_config(
         host='127.0.0.1', port=free_port()))
     assert server.is_alive() is False

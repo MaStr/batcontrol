@@ -139,10 +139,10 @@ class TestTimeBase:
 
 
 class TestReviewRegressions:
-    """ PH-2, PH-3 and PH-4 of the review """
+    """ Slot mapping and the limit on internal slots """
 
     def test_boundary_race_keeps_the_clock(self):
-        """ PH-3 (b): evcc built the request at 16:14:58 (dt[0] = 2 s), the
+        """ evcc built the request at 16:14:58 (dt[0] = 2 s), the
         server solves it just after 16:15. """
         now = BERLIN.localize(
             datetime.datetime(2026, 12, 14, 16, 15, 0, 200000))
@@ -151,7 +151,7 @@ class TestReviewRegressions:
             '16:14:58', '16:15:00', '16:30:00']
 
     def test_long_odd_first_slot(self):
-        """ PH-3 (a): dt[0] = 1944 s from 16:27:36 ends at 17:00. """
+        """ dt[0] = 1944 s from 16:27:36 ends at 17:00. """
         now = BERLIN.localize(datetime.datetime(2026, 12, 14, 16, 27, 36))
         grid = TimeGrid.build([1944, 3600, 3600], now, BERLIN)
         assert grid.counts.tolist() == [2, 4, 4]
@@ -166,7 +166,7 @@ class TestReviewRegressions:
             '18:00:00', '18:15:00', '18:30:00']
 
     def test_short_slots_are_merged(self):
-        """ PH-4: 5-minute slots become 15-minute internal slots. """
+        """ 5-minute slots become 15-minute internal slots. """
         grid = TimeGrid.build([437] + [300] * 6, NOW, BERLIN)
         assert grid.size == 3
         assert grid.dt_s.tolist() == [437, 900, 900]
@@ -213,7 +213,7 @@ class TestReviewRegressions:
         assert internal_slot_count([1e9]) > MAX_INTERNAL_SLOTS
 
     def test_huge_grid_is_refused_without_building_it(self):
-        """ PH-2 """
+        """ The number of internal slots is limited """
         with pytest.raises(ValueError):
             TimeGrid.build([1e9], NOW, BERLIN)
         with pytest.raises(ValueError):

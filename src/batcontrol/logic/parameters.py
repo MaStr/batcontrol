@@ -8,12 +8,12 @@ The control loop (core.py) does not use this module: it parses the same keys
 in its constructor. Both have to read a key the same way, so a change to the
 parsing or to a default of battery_control, battery_control_expert or
 peak_shaving in core.py goes in here as well. The one intended difference is
-DEFAULT_MAX_FORECAST_HOURS.
+DEFAULT_MAX_FORECAST_HOURS. Keys without an effect on a simulation
+(production_offset_percent, market_price_refresh_time) are not read.
 
 Nothing here reads the inverter or keeps state: the functions take values and
 return values.
 """
-import datetime
 import logging
 import dataclasses
 import types
@@ -41,8 +41,6 @@ DEFAULT_ALWAYS_ALLOW_DISCHARGE_LIMIT = 0.9
 DEFAULT_MIN_RECHARGE_AMOUNT = 100.0
 DEFAULT_CHARGE_RATE_MULTIPLIER = 1.1
 DEFAULT_ROUND_PRICE_DIGITS = 4
-DEFAULT_PRODUCTION_OFFSET_PERCENT = 1.0
-DEFAULT_MARKET_PRICE_REFRESH_TIME = '12:30'
 # 0: unlimited. Maintainer decision: the evcc optimizer looks at the whole
 # request by default, unlike the control loop (24 h, core.py).
 DEFAULT_MAX_FORECAST_HOURS = 0.0
@@ -69,22 +67,9 @@ class LogicSettings:  # pylint: disable=too-many-instance-attributes
     always_allow_discharge_limit: float    # ratio 0..1 (real SoC)
     min_charge_energy: float               # Wh, battery_control.min_recharge_amount
     round_price_digits: int                # decimal digits of the prices
-    production_offset_percent: float       # factor on the PV forecast
     max_forecast_hours: float              # h, 0: unlimited
-    market_price_refresh_time: str         # HH:MM, UTC
     # Expert attributes set directly on the logic instance (read-only view)
     expert_attributes: Mapping[str, Any]
-
-
-def validate_market_price_refresh_time(value: str) -> None:
-    """ Raise ValueError if value is not a valid HH:MM time string. """
-    try:
-        datetime.datetime.strptime(value, "%H:%M")
-    except (ValueError, TypeError) as exc:
-        raise ValueError(
-            f"battery_control_expert.market_price_refresh_time must be "
-            f"a valid HH:MM time string (e.g. '12:30'), got: {value!r}"
-        ) from exc
 
 
 def _expert_section(config: dict) -> dict:
@@ -176,15 +161,9 @@ def parse_logic_settings(config: dict) -> LogicSettings:
     # calculation. The logic factory applies the same parsed values.
     expert_attributes = parse_logic_expert_settings(battery_control_expert)
 
-    production_offset_percent = DEFAULT_PRODUCTION_OFFSET_PERCENT
     preserve_min_grid_charge_soc = False
     max_forecast_hours = DEFAULT_MAX_FORECAST_HOURS
-    market_price_refresh_time = DEFAULT_MARKET_PRICE_REFRESH_TIME
     if battery_control_expert:
-        if 'production_offset_percent' in battery_control_expert:
-            production_offset_percent = parse_non_negative_number(
-                battery_control_expert['production_offset_percent'],
-                'battery_control_expert.production_offset_percent')
         if 'preserve_min_grid_charge_soc' in battery_control_expert:
             preserve_min_grid_charge_soc = parse_bool_config(
                 battery_control_expert['preserve_min_grid_charge_soc'],
@@ -193,9 +172,6 @@ def parse_logic_settings(config: dict) -> LogicSettings:
             max_forecast_hours = parse_non_negative_number(
                 battery_control_expert['max_forecast_hours'],
                 'battery_control_expert.max_forecast_hours')
-        market_price_refresh_time = battery_control_expert.get(
-            'market_price_refresh_time', market_price_refresh_time)
-        validate_market_price_refresh_time(market_price_refresh_time)
 
     return LogicSettings(
         logic_type=logic_type,
@@ -217,9 +193,7 @@ def parse_logic_settings(config: dict) -> LogicSettings:
             'min_recharge_amount', DEFAULT_MIN_RECHARGE_AMOUNT),
         round_price_digits=expert_attributes.get(
             'round_price_digits', DEFAULT_ROUND_PRICE_DIGITS),
-        production_offset_percent=production_offset_percent,
         max_forecast_hours=max_forecast_hours,
-        market_price_refresh_time=market_price_refresh_time,
         expert_attributes=types.MappingProxyType(dict(expert_attributes)),
     )
 
@@ -235,33 +209,6 @@ def effective_grid_charge_limit(requested: float,
     if always_allow_discharge_limit < requested:
         effective = max(0.0, always_allow_discharge_limit - GRID_CHARGE_LIMIT_GAP)
     return effective
-
-
-def elapsed_fraction(now: datetime.datetime, interval_minutes: int) -> float:
-    """ Part of the current interval that has already passed, 0..1.
-
-    For 15-min: at 10:20:30 we are in 10:15-10:30,
-      elapsed = (20 % 15 + 30/60) / 15 = (5 + 0.5) / 15 = 0.367
-    For 60-min: at 10:20:30 we are in 10:00-11:00,
-      elapsed = (20 + 30/60) / 60 = 20.5 / 60 = 0.342
-    """
-    return (now.minute % interval_minutes +
-            now.second / 60) / interval_minutes
-
-
-def scale_current_slot(production, consumption, now: datetime.datetime,
-                       interval_minutes: int) -> float:
-    """ Scale slot 0 of both forecasts (in place) to the part of the
-    interval that is still ahead. Returns the elapsed fraction.
-
-    The providers return slot 0 as the whole current interval; the logic
-    derives the remaining time of slot 0 from the same timestamp.
-    Prices are not scaled.
-    """
-    elapsed = elapsed_fraction(now, interval_minutes)
-    production[0] *= (1 - elapsed)
-    consumption[0] *= (1 - elapsed)
-    return elapsed
 
 
 def known_rate(value) -> float:
@@ -289,7 +236,6 @@ def build_calculation_parameters(  # pylint: disable=too-many-arguments
         preserve_min_grid_charge_soc: bool,
         peak_shaving: PeakShavingConfig,
         grid_charge_target: GridChargeTargetConfig,
-        peak_shaving_enabled: Optional[bool] = None,
 ) -> CalculationParameters:
     """ The CalculationParameters of one calculation.
 
@@ -304,13 +250,7 @@ def build_calculation_parameters(  # pylint: disable=too-many-arguments
         preserve_min_grid_charge_soc: expert switch.
         peak_shaving: the peak shaving configuration.
         grid_charge_target: the grid charge target strategy.
-        peak_shaving_enabled: overrides peak_shaving.enabled for this
-            calculation only (evcc guard); None keeps it. The configuration
-            object passed in is never changed.
     """
-    if peak_shaving_enabled is not None:
-        peak_shaving = dataclasses.replace(
-            peak_shaving, enabled=peak_shaving_enabled)
     return CalculationParameters(
         max_charging_from_grid_limit,
         min_price_difference,

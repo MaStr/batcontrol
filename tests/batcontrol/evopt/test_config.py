@@ -57,7 +57,7 @@ def test_timezone_only_runs_on_defaults():
 @pytest.mark.parametrize('content', [None, {}, {'timezone': None},
                                      {'timezone': ' '}])
 def test_empty_file_runs_on_defaults(content, caplog):
-    """ REVISION 2: a file containing nothing runs on defaults; the
+    """ A file containing nothing runs on defaults; the
     missing time zone is only a warning. """
     with caplog.at_level(logging.WARNING):
         cfg = parse_evopt_config(content, 'x.yaml')
@@ -209,7 +209,7 @@ def test_logic_sections_use_the_shared_parser():
 
 
 def test_battery_control_numbers_are_parsed_at_load_time():
-    """ Regression (R2-1): the five battery_control numbers used to reach
+    """ Regression: the five battery_control numbers used to reach
     the logic unchecked, so '0,05' failed every request with HTTP 500. A
     number given as a string is converted, a blank value is the default. """
     cfg = parse(battery_control={
@@ -229,7 +229,7 @@ def test_battery_control_numbers_are_parsed_at_load_time():
 
 
 def test_decimal_comma_stops_the_load(tmp_path):
-    """ Regression (R2-1): YAML reads '0,05' as a string. """
+    """ Regression: YAML reads '0,05' as a string. """
     path = tmp_path / 'evcc_optimizer.yaml'
     path.write_text('battery_control:\n  min_price_difference: 0,05\n',
                     encoding='UTF-8')
@@ -242,7 +242,7 @@ def test_decimal_comma_stops_the_load(tmp_path):
 # --- keys without an effect -------------------------------------------------
 
 def test_logic_type_is_ignored_with_a_warning(caplog):
-    """ R2-3: 'next' is only an alias of the default logic, so the key
+    """ 'next' is only an alias of the default logic, so the key
     has no effect in the optimizer. """
     with caplog.at_level(logging.WARNING):
         cfg = parse(battery_control={'type': 'next'})

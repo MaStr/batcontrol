@@ -1,13 +1,11 @@
 """ Tests for logic/parameters.py - the logic configuration for runs outside the loop """
 import dataclasses
-import datetime
 import logging
 import math
 
-import numpy as np
 import pytest
-import pytz
 
+from batcontrol.config.battery_control import BatteryControlSection
 from batcontrol.logic.common import CommonLogic
 from batcontrol.logic.grid_charge_target import GridChargeTargetConfig
 from batcontrol.logic.logic_interface import (
@@ -18,12 +16,9 @@ from batcontrol.logic.parameters import (
     build_calculation_parameters,
     calculation_parameters_from_settings,
     effective_grid_charge_limit,
-    elapsed_fraction,
     known_rate,
     new_common_logic,
     parse_logic_settings,
-    scale_current_slot,
-    validate_market_price_refresh_time,
 )
 
 
@@ -53,9 +48,7 @@ class TestParseLogicSettings:
         assert settings.always_allow_discharge_limit == 0.9
         assert settings.min_charge_energy == 100.0
         assert settings.round_price_digits == 4
-        assert settings.production_offset_percent == 1.0
         assert settings.max_forecast_hours == 0.0
-        assert settings.market_price_refresh_time == '12:30'
         assert dict(settings.expert_attributes) == {}
 
     def test_defaults_match_the_config_models(self):
@@ -63,7 +56,6 @@ class TestParseLogicSettings:
         changed there has to change in parse_logic_settings too. The
         expert defaults are not in the model, max_forecast_hours differs
         on purpose (0 here, 24 h in the control loop). """
-        from batcontrol.config.battery_control import BatteryControlSection
         model = BatteryControlSection()
         settings = parse_logic_settings(_config())
         assert settings.logic_type == model.type
@@ -98,10 +90,8 @@ class TestParseLogicSettings:
             {
                 'charge_rate_multiplier': 1.3,
                 'round_price_digits': 3,
-                'production_offset_percent': 0.8,
                 'preserve_min_grid_charge_soc': True,
                 'max_forecast_hours': '48',
-                'market_price_refresh_time': '13:05',
                 'soften_price_difference_on_charging': True,
                 'soften_price_difference_on_charging_factor': 4,
             },
@@ -118,10 +108,8 @@ class TestParseLogicSettings:
         assert settings.min_charge_energy == 250
         assert settings.charge_rate_multiplier == 1.3
         assert settings.round_price_digits == 3
-        assert settings.production_offset_percent == 0.8
         assert settings.preserve_min_grid_charge_soc is True
         assert settings.max_forecast_hours == 48
-        assert settings.market_price_refresh_time == '13:05'
         assert settings.peak_shaving.enabled is True
         assert settings.peak_shaving.allow_full_battery_after == 15
         assert dict(settings.expert_attributes) == {
@@ -166,11 +154,7 @@ class TestParseLogicSettings:
          'battery_control.min_grid_charge_soc'),
         (_config(expert={'soften_price_difference_on_charging_factor': 0}),
          'soften_price_difference_on_charging_factor'),
-        (_config(expert={'production_offset_percent': -1}),
-         'production_offset_percent'),
         (_config(expert={'max_forecast_hours': 'x'}), 'max_forecast_hours'),
-        (_config(expert={'market_price_refresh_time': '25:00'}),
-         'market_price_refresh_time'),
         (_config(expert={'charge_rate_multiplier': 0}),
          'battery_control_expert.charge_rate_multiplier'),
         (_config({'grid_charge_target_strategy': 'nope'}),
@@ -179,37 +163,6 @@ class TestParseLogicSettings:
     def test_invalid_values_name_the_key(self, config, key):
         with pytest.raises(ValueError, match=key):
             parse_logic_settings(config)
-
-    def test_validate_market_price_refresh_time(self):
-        validate_market_price_refresh_time('00:00')
-        with pytest.raises(ValueError):
-            validate_market_price_refresh_time(None)
-
-
-class TestCurrentSlotScaling:
-    """ The worked examples of the core comment """
-    NOW = datetime.datetime(2026, 3, 1, 10, 20, 30)
-
-    @pytest.mark.parametrize('interval, expected', [(15, 0.367), (60, 0.342)])
-    def test_elapsed_fraction(self, interval, expected):
-        assert elapsed_fraction(self.NOW, interval) == \
-            pytest.approx(expected, abs=1e-3)
-
-    def test_scale_current_slot_in_place(self):
-        production = np.array([600.0, 600.0])
-        consumption = np.array([300.0, 300.0])
-        elapsed = scale_current_slot(production, consumption, self.NOW, 15)
-        assert elapsed == pytest.approx(5.5 / 15)
-        assert production[0] == pytest.approx(600 * (1 - 5.5 / 15))
-        assert consumption[0] == pytest.approx(300 * (1 - 5.5 / 15))
-        assert production[1] == 600.0 and consumption[1] == 300.0
-
-    def test_slot_start_is_not_scaled(self):
-        production = np.array([600.0])
-        consumption = np.array([300.0])
-        now = datetime.datetime(2026, 3, 1, 10, 15, 0)
-        assert scale_current_slot(production, consumption, now, 15) == 0
-        assert production[0] == 600.0 and consumption[0] == 300.0
 
 
 @pytest.mark.parametrize('value, expected', [
@@ -224,6 +177,17 @@ class TestCurrentSlotScaling:
 ])
 def test_known_rate(value, expected):
     assert known_rate(value) == expected
+
+
+@pytest.mark.parametrize('requested, discharge_limit, expected', [
+    (0.8, 0.9, 0.8),      # below the discharge limit: as requested
+    (0.8, 0.8, 0.8),
+    (0.8, 0.5, 0.49),     # kept just below the discharge limit
+    (0.8, 0.0, 0.0),
+])
+def test_effective_grid_charge_limit(requested, discharge_limit, expected):
+    assert effective_grid_charge_limit(requested, discharge_limit) == \
+        pytest.approx(expected)
 
 
 class TestBuildCalculationParameters:
@@ -250,14 +214,6 @@ class TestBuildCalculationParameters:
         kwargs = self._kwargs()
         params = build_calculation_parameters(**kwargs)
         assert params == CalculationParameters(**kwargs)
-
-    def test_peak_shaving_override_leaves_the_config_alone(self):
-        config = PeakShavingConfig(enabled=True, allow_full_battery_after=16)
-        params = build_calculation_parameters(
-            **self._kwargs(peak_shaving=config), peak_shaving_enabled=False)
-        assert params.peak_shaving.enabled is False
-        assert params.peak_shaving.allow_full_battery_after == 16
-        assert config.enabled is True
 
     def test_no_override_keeps_the_config(self):
         config = PeakShavingConfig(enabled=True)
