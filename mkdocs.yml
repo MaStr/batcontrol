@@ -96,6 +96,7 @@ plugins:
           - development/mcp-evaluation.md: Questions for checking the MCP tools against real use
           - development/pydantic-config-migration.md: Plan for moving the configuration to Pydantic models, section by section
           - development/threading.md: Threading model, the control lock and how external commands are serialized
+          - development/evcc-optimizer-plan.md: Plan for serving the evcc optimizer API with the batcontrol logic
 
 nav:
   - Home: index.md
@@ -133,6 +134,7 @@ nav:
       - MCP Evaluation: development/mcp-evaluation.md
       - Pydantic Config Migration: development/pydantic-config-migration.md
       - Threading and Control Lock: development/threading.md
+      - evcc Optimizer Plan: development/evcc-optimizer-plan.md
 
 extra_javascript:
   - assets/js/vendor/chart.umd.js
