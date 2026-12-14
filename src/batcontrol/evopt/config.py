@@ -15,6 +15,7 @@ that has no effect here does not pass silently.
 import dataclasses
 import datetime
 import logging
+import math
 import os
 from typing import Mapping, Tuple
 
@@ -70,6 +71,26 @@ SECTION_KEYS: Mapping[str, Tuple[str, ...]] = {
         'feed_in_limit_headroom',
     ),
 }
+
+# Removed keys that are passed on to the logic parser although they are not
+# part of the file: peak_shaving.mode stops the start like in batcontrol,
+# with the hint to use the switches (dropping it would change the rules).
+LEGACY_KEYS: Mapping[str, Tuple[str, ...]] = {
+    'peak_shaving': ('mode',),
+}
+# Keys that moved: ignored here, the warning names the new location.
+MOVED_KEYS = {
+    ('battery_control', 'charge_rate_multiplier'):
+        'battery_control_expert.charge_rate_multiplier',
+}
+
+PEAK_SHAVING_SWITCHES = ('enabled', 'time_active', 'price_active',
+                         'solar_cap_active')
+PEAK_SHAVING_NUMBERS = ('allow_full_battery_after', 'price_limit',
+                        'feed_in_limit_w', 'feed_in_limit_headroom')
+# Limits of two expert values the simulation computes with directly
+ROUND_PRICE_DIGITS_RANGE = (0, 15)
+MAX_FORECAST_HOURS_LIMIT = 8760.0   # h, one year
 
 
 @dataclasses.dataclass(frozen=True)
@@ -168,6 +189,7 @@ def _known_sections(content: dict, where: str) -> dict:
     """
     sections = {}
     for section, keys in SECTION_KEYS.items():
+        keys = keys + LEGACY_KEYS.get(section, ())
         value = content.get(section)
         if value is None:
             sections[section] = {}
@@ -177,21 +199,68 @@ def _known_sections(content: dict, where: str) -> dict:
                 f'{where}: {section} must be a mapping of key: value'
                 f' settings, got {type(value).__name__}')
         for key in value:
-            if key not in keys:
+            if (section, key) in MOVED_KEYS:
+                logger.warning(
+                    '%s: %s.%s is ignored in the evcc optimizer, set %s'
+                    ' instead', where, section, key,
+                    MOVED_KEYS[(section, key)])
+            elif key not in keys:
                 logger.warning(
                     '%s: %s.%s has no effect in the evcc optimizer and is'
                     ' ignored', where, section, key)
         sections[section] = {k: v for k, v in value.items() if k in keys}
     return sections
 
+
+def _check_simulation_values(checked: dict) -> list:
+    """ Problems batcontrol's validation does not look for, but that would
+    fail every request: it does not cover peak_shaving, and the simulation
+    computes with two expert values without the control loop's limits.
+
+    Parses the peak_shaving switches in place (a quoted "false" would
+    otherwise count as true).
+    """
+    problems = []
+    peak_shaving = checked['peak_shaving']
+    for key in PEAK_SHAVING_SWITCHES:
+        if key in peak_shaving:
+            try:
+                peak_shaving[key] = parse_bool_config(
+                    peak_shaving[key], f'peak_shaving.{key}')
+            except ValueError as exc:
+                problems.append(str(exc))
+    for key in PEAK_SHAVING_NUMBERS:
+        value = peak_shaving.get(key)
+        if isinstance(value, float) and not math.isfinite(value):
+            problems.append(
+                f'peak_shaving.{key} must be a finite number, got {value!r}')
+    expert = checked['battery_control_expert']
+    digits = expert.get('round_price_digits')
+    low, high = ROUND_PRICE_DIGITS_RANGE
+    if isinstance(digits, (int, float)) and not isinstance(digits, bool) \
+            and not low <= digits <= high:
+        problems.append(
+            'battery_control_expert.round_price_digits must be between'
+            f' {low} and {high}, got {digits!r}')
+    hours = expert.get('max_forecast_hours')
+    if isinstance(hours, (int, float)) and not isinstance(hours, bool) \
+            and not hours <= MAX_FORECAST_HOURS_LIMIT:
+        problems.append(
+            'battery_control_expert.max_forecast_hours must be at most'
+            f' {MAX_FORECAST_HOURS_LIMIT:g}, got {hours!r}')
+    return problems
+
+
 def _checked_sections(sections: dict, where: str) -> dict:
     """ The logic sections, checked like batcontrol checks them at startup.
 
-    Uses batcontrol's own validation (batcontrol.config), so a value is
-    accepted, warned about or rejected exactly as in batcontrol_config.yaml.
+    Uses batcontrol's own validation (batcontrol.config) for
+    battery_control and battery_control_expert, so a value is accepted,
+    warned about or rejected as in batcontrol_config.yaml.
     Differences: a blank value counts as not configured (the default
-    applies), and a value batcontrol would only trip over later in a
-    control cycle stops the start here - it would fail every request.
+    applies), and a value that would fail every request stops the start
+    here - what batcontrol only trips over later in a control cycle, and
+    what _check_simulation_values finds.
     A number given as a string is replaced by the number.
     """
     checked = {
@@ -202,7 +271,8 @@ def _checked_sections(sections: dict, where: str) -> dict:
     report = check_battery_control(checked)
     for warning in report.warnings:
         logger.warning('%s: %s', where, warning)
-    problems = report.fatal + report.errors
+    problems = (report.fatal + report.errors
+                + _check_simulation_values(checked))
     if problems:
         raise ValueError(f'{where}: ' + '; '.join(problems))
     return checked

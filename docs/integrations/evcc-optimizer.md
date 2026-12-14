@@ -105,6 +105,10 @@ The logic sections go through the same startup validation as `batcontrol_config.
 that is implausible but usable there (for example `always_allow_discharge_limit: 90` instead of
 `0.9`) is logged as a warning here too, and a value batcontrol cannot compute with stops the
 start. A number written as a string is accepted, an empty value counts as not set.
+Three things differ from batcontrol: the removed `peak_shaving.mode` stops the start (use the
+`*_active` switches), the deprecated `battery_control.charge_rate_multiplier` is ignored (set
+`battery_control_expert.charge_rate_multiplier`), and `round_price_digits` must be between 0 and
+15, `max_forecast_hours` at most 8760.
 A key that has no effect in the optimizer (for example `inverter`, `mqtt` or
 `battery_control_expert.production_offset_percent` copied from the batcontrol configuration) is
 ignored with a warning. There is no `enabled` key: starting the program is the opt-in; an

@@ -138,11 +138,23 @@ def test_describe():
     ({'battery_control': ['x']}, 'battery_control'),
     ({'battery_control_expert': {'round_price_digits': 'x'}},
      'round_price_digits'),
-    ({'peak_shaving': {'mode': 'time'}}, None),
+    ({'peak_shaving': {'mode': 'time'}}, 'peak_shaving.mode was removed'),
+    ({'peak_shaving': {'enabled': 'nope'}}, 'peak_shaving.enabled'),
+    ({'peak_shaving': {'feed_in_limit_headroom': float('inf')}},
+     'peak_shaving.feed_in_limit_headroom'),
+    ({'peak_shaving': {'price_limit': float('nan')}},
+     'peak_shaving.price_limit'),
+    ({'battery_control_expert': {'round_price_digits': 1e30}},
+     'round_price_digits'),
+    ({'battery_control_expert': {'round_price_digits': -1}},
+     'round_price_digits'),
+    ({'battery_control_expert': {'max_forecast_hours': 1e308}},
+     'max_forecast_hours'),
 ])
 def test_invalid_values_name_file_and_key(content, key):
     """ No silent conversion (True -> port 1, 7050.9 -> 7050). A key that
-    has no effect (peak_shaving.mode) is dropped, not an error. """
+    has no effect (battery_control.type) is dropped, not an error; the
+    removed peak_shaving.mode stops the start like in batcontrol. """
     if key is None:
         assert parse(**content) == parse()
         return
@@ -164,6 +176,29 @@ def test_implausible_values_warn_like_batcontrol(section, key, caplog):
     assert any('x.yaml' in record.getMessage()
                and f'battery_control.{key}' in record.getMessage()
                for record in caplog.records)
+
+
+@pytest.mark.parametrize('value, expected', [
+    ('false', False), ('no', False), ('true', True), (0, False)])
+def test_peak_shaving_switches_are_parsed(value, expected):
+    """ A quoted "false" must not count as a truthy string. """
+    cfg = parse(peak_shaving={'enabled': value, 'time_active': value,
+                              'price_active': value,
+                              'solar_cap_active': value})
+    peak_shaving = cfg.logic.peak_shaving
+    assert (peak_shaving.enabled, peak_shaving.time_active,
+            peak_shaving.price_active, peak_shaving.solar_cap_active) == \
+        (expected,) * 4
+
+
+def test_legacy_charge_rate_multiplier_names_the_new_key(caplog):
+    """ batcontrol still reads the deprecated location; here it is ignored
+    and the warning says where the value belongs. """
+    with caplog.at_level(logging.WARNING):
+        cfg = parse(battery_control={'charge_rate_multiplier': 1.5})
+    assert cfg.logic.charge_rate_multiplier == 1.1
+    assert any('battery_control_expert.charge_rate_multiplier' in message
+               for message in caplog.messages)
 
 
 @pytest.mark.parametrize('limit', [0, -0.1])
