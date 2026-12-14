@@ -77,7 +77,7 @@ docker compose up -d
 
 ### evcc optimizer image
 
-The evcc optimizer API is not part of this image. It has its own image,
+The **experimental** evcc optimizer API is not part of this image. It has its own image,
 `mastr950/batcontrol-evcc-optimizer`, see [evcc Optimizer](../integrations/evcc-optimizer.md#docker).
 
 ### Dashboard and API

@@ -5,7 +5,8 @@ own, self-contained file ``evcc_optimizer.yaml``. It never reads the
 batcontrol configuration. The logic sections use the same names as the
 batcontrol configuration (``timezone``, ``battery_control``,
 ``battery_control_expert``, ``peak_shaving``), so values can be copied
-over, and they are parsed by the same code (logic/parameters.py).
+over. They are checked with the startup validation of batcontrol
+(batcontrol.config) and parsed by logic/parameters.py.
 
 Only keys that change the optimizer's result are accepted. Anything else is
 ignored with a warning, so a key copied from the batcontrol configuration
@@ -19,12 +20,10 @@ from typing import Mapping, Tuple
 
 import yaml
 
-from ..logic.parameters import LogicSettings, parse_logic_settings, parse_timezone
-from ..value_utils import (
-    parse_bool_config,
-    parse_non_negative_number,
-    parse_optional_ratio,
-)
+from ..config import check_battery_control, parse_timezone
+from ..config.battery_control import coerce_numeric_strings
+from ..logic.parameters import LogicSettings, parse_logic_settings
+from ..value_utils import parse_bool_config, parse_non_negative_number
 from .context import LogicContext
 
 logger = logging.getLogger(__name__)
@@ -185,34 +184,27 @@ def _known_sections(content: dict, where: str) -> dict:
         sections[section] = {k: v for k, v in value.items() if k in keys}
     return sections
 
-# battery_control numbers the logic parser takes as they are: checked here,
-# so a typo (e.g. a decimal comma) stops the start instead of failing every
-# request. The SoC limits are ratios 0..1, the others numbers >= 0.
-_NON_NEGATIVE_KEYS = ('min_price_difference', 'min_price_difference_rel',
-                      'min_recharge_amount')
-_RATIO_KEYS = ('always_allow_discharge_limit', 'max_charging_from_grid_limit')
+def _checked_sections(sections: dict, where: str) -> dict:
+    """ The logic sections, checked like batcontrol checks them at startup.
 
-
-def _checked_battery_control(section: dict, where: str) -> dict:
-    """ The battery_control section with its numbers parsed to float.
-
-    A blank value counts as not configured (the default applies).
+    Uses batcontrol's own validation (batcontrol.config), so a value is
+    accepted, warned about or rejected exactly as in batcontrol_config.yaml.
+    Differences: a blank value counts as not configured (the default
+    applies), and a value batcontrol would only trip over later in a
+    control cycle stops the start here - it would fail every request.
+    A number given as a string is replaced by the number.
     """
-    checked = dict(section)
-    for key in _NON_NEGATIVE_KEYS + _RATIO_KEYS:
-        if key not in checked:
-            continue
-        if _unset(checked[key]):
-            del checked[key]
-            continue
-        name = f'battery_control.{key}'
-        try:
-            if key in _RATIO_KEYS:
-                checked[key] = parse_optional_ratio(checked[key], name)
-            else:
-                checked[key] = parse_non_negative_number(checked[key], name)
-        except ValueError as exc:
-            raise ValueError(f'{where}: {exc}') from exc
+    checked = {
+        name: {key: value for key, value in section.items()
+               if not _unset(value)}
+        for name, section in sections.items()}
+    coerce_numeric_strings(checked)
+    report = check_battery_control(checked)
+    for warning in report.warnings:
+        logger.warning('%s: %s', where, warning)
+    problems = report.fatal + report.errors
+    if problems:
+        raise ValueError(f'{where}: ' + '; '.join(problems))
     return checked
 
 
@@ -225,8 +217,8 @@ def _timezone(content: dict, where: str) -> datetime.tzinfo:
             ' zone, it places the peak shaving hour', where, DEFAULT_TIMEZONE)
         value = DEFAULT_TIMEZONE
     try:
-        return parse_timezone({'timezone': value})
-    except RuntimeError as exc:
+        return parse_timezone(value)
+    except ValueError as exc:
         raise ValueError(f'{where}: {exc}') from exc
 
 
@@ -252,9 +244,7 @@ def parse_evopt_config(content, source: str = 'evcc_optimizer.yaml'
         elif key not in TOP_LEVEL_KEYS:
             logger.warning('%s: unknown key %s is ignored', source, key)
 
-    sections = _known_sections(content, source)
-    sections['battery_control'] = _checked_battery_control(
-        sections['battery_control'], source)
+    sections = _checked_sections(_known_sections(content, source), source)
     timezone = _timezone(content, source)
     try:
         logic = parse_logic_settings(sections)

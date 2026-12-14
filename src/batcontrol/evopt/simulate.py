@@ -22,12 +22,14 @@ import contextlib
 import dataclasses
 import logging
 import math
+import pkgutil
 import threading
 from dataclasses import dataclass
 from typing import Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .. import logic as logic_package
 from ..logic.logic_interface import (
     CalculationInput,
     CalculationParameters,
@@ -50,20 +52,11 @@ _EPS = 1e-9
 
 _SUPPRESS = threading.local()
 
-_LOGIC_LOGGERS = (
-    'batcontrol.logic',
-    'batcontrol.logic.cheaper_slot_shortfall',
-    'batcontrol.logic.common',
-    'batcontrol.logic.decision_records',
-    'batcontrol.logic.decision_trace',
-    'batcontrol.logic.default',
-    'batcontrol.logic.grid_charge_target',
-    'batcontrol.logic.logic',
-    'batcontrol.logic.logic_interface',
-    'batcontrol.logic.next',
-    'batcontrol.logic.parameters',
-    'batcontrol.logic.solar_limit',
-)
+# Every module logger of the logic package: a filter on a logger does not
+# apply to its children.
+_LOGIC_LOGGERS = (logic_package.__name__,) + tuple(
+    f'{logic_package.__name__}.{module.name}'
+    for module in pkgutil.iter_modules(logic_package.__path__))
 
 
 class _SimulationLogFilter(logging.Filter):  # pylint: disable=too-few-public-methods

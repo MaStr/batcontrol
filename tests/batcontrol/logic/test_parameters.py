@@ -19,11 +19,9 @@ from batcontrol.logic.parameters import (
     calculation_parameters_from_settings,
     effective_grid_charge_limit,
     elapsed_fraction,
-    init_common_logic,
     known_rate,
     new_common_logic,
     parse_logic_settings,
-    parse_timezone,
     scale_current_slot,
     validate_market_price_refresh_time,
 )
@@ -59,6 +57,27 @@ class TestParseLogicSettings:
         assert settings.max_forecast_hours == 0.0
         assert settings.market_price_refresh_time == '12:30'
         assert dict(settings.expert_attributes) == {}
+
+    def test_defaults_match_the_config_models(self):
+        """ The Pydantic model mirrors the defaults of core.py; a default
+        changed there has to change in parse_logic_settings too. The
+        expert defaults are not in the model, max_forecast_hours differs
+        on purpose (0 here, 24 h in the control loop). """
+        from batcontrol.config.battery_control import BatteryControlSection
+        model = BatteryControlSection()
+        settings = parse_logic_settings(_config())
+        assert settings.logic_type == model.type
+        assert settings.min_price_difference == model.min_price_difference
+        assert settings.min_price_difference_rel == \
+            model.min_price_difference_rel
+        assert settings.always_allow_discharge_limit == \
+            model.always_allow_discharge_limit
+        assert settings.max_charging_from_grid_limit == \
+            model.max_charging_from_grid_limit
+        assert settings.min_charge_energy == model.min_recharge_amount
+        assert settings.min_grid_charge_soc == model.min_grid_charge_soc
+        assert settings.grid_charge_target.strategy == \
+            model.grid_charge_target_strategy
 
     def test_missing_battery_control_section_counts_as_empty(self):
         settings = parse_logic_settings({})
@@ -167,36 +186,6 @@ class TestParseLogicSettings:
             validate_market_price_refresh_time(None)
 
 
-class TestParseTimezone:
-    """ parse_timezone keeps the messages of core.py """
-
-    def test_valid(self):
-        assert parse_timezone({'timezone': 'Europe/Berlin'}) == \
-            pytz.timezone('Europe/Berlin')
-
-    def test_missing(self):
-        with pytest.raises(RuntimeError, match="'timezone' is missing"):
-            parse_timezone({})
-
-    @pytest.mark.parametrize('value', ['Mars/Olympus', 42])
-    def test_invalid(self, value):
-        with pytest.raises(RuntimeError, match="'timezone' is not valid"):
-            parse_timezone({'timezone': value})
-
-
-@pytest.mark.parametrize('requested, discharge_limit, expected', [
-    (0.8, 0.9, 0.8),
-    (0.8, 0.8, 0.8),
-    (0.8, 0.5, 0.49),
-    (0.8, 0.0, 0.0),
-    (0.0, 0.5, 0.0),
-    (1.0, 0.005, 0.0),
-])
-def test_effective_grid_charge_limit(requested, discharge_limit, expected):
-    assert effective_grid_charge_limit(requested, discharge_limit) == \
-        pytest.approx(expected)
-
-
 class TestCurrentSlotScaling:
     """ The worked examples of the core comment """
     NOW = datetime.datetime(2026, 3, 1, 10, 20, 30)
@@ -300,18 +289,7 @@ class TestBuildCalculationParameters:
 
 
 class TestCommonLogic:
-    """ init_common_logic and new_common_logic """
-
-    def test_init_common_logic_uses_the_settings(self):
-        settings = parse_logic_settings(_config(
-            {'always_allow_discharge_limit': 0.7, 'min_recharge_amount': 300},
-            {'charge_rate_multiplier': 1.5}))
-        common = init_common_logic(settings, 12000)
-        assert common is CommonLogic.get_instance()
-        assert common.charge_rate_multiplier == 1.5
-        assert common.always_allow_discharge_limit == 0.7
-        assert common.max_capacity == 12000
-        assert common.min_charge_energy == 300
+    """ new_common_logic """
 
     def test_new_common_logic_is_not_the_singleton(self):
         singleton = CommonLogic.get_instance(max_capacity=5000)

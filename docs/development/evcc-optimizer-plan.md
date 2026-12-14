@@ -85,6 +85,12 @@ must be JSON integers (a `1.0` breaks evcc's decoder) and a 200 response needs a
   (the refactor of `core.py` onto that module was dropped when the branch was rebased onto the
   Pydantic config work). A change to the parsing or a default in `core.py` goes into
   `logic/parameters.py` as well.
+- The logic sections are checked with batcontrol's startup validation (`batcontrol.config`:
+  `coerce_numeric_strings`, `check_battery_control`); fatal findings and errors stop the start,
+  warnings are logged. The isolated logic instance gets its private `CommonLogic` through the
+  `common=` argument of the logic classes, like `schedule_simulation.py`. That module's
+  `simulate()` is not reused: it models one ideal battery for the dashboard preview, without
+  efficiencies, vehicles or grid limits.
 - `max_forecast_hours` defaults to `0` (unlimited) here, unlike the control loop's 24 h.
 - The core's PV charge limit clamps are not applied in the simulation.
 - Not modelled: `uncertainty`, charging and discharging strategies, `c_priority`, `c_active` of

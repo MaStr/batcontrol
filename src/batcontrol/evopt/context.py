@@ -12,11 +12,9 @@ singleton.
 """
 import dataclasses
 import datetime
-import threading
 import types
 from typing import Any, Mapping, Optional
 
-from ..logic.common import CommonLogic
 from ..logic.default import DefaultLogic
 from ..logic.next import NextLogic
 from ..logic.logic_interface import CalculationParameters, LogicInterface
@@ -34,10 +32,6 @@ _LOGIC_CLASSES = {
     'default': DefaultLogic,
     'next': NextLogic,
 }
-
-# Serialises the creation of isolated logic instances, see
-# make_isolated_logic.
-_CREATE_LOCK = threading.Lock()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -127,25 +121,16 @@ def make_isolated_logic(
     if always_allow_discharge_limit is None:
         always_allow_discharge_limit = context.always_allow_discharge_limit
 
-    with _CREATE_LOCK:
-        # The logic constructor fetches the singleton and creates it with
-        # hardcoded defaults if nobody did yet. Undo exactly
-        # that creation, so a later CommonLogic.get_instance(config values)
-        # is not silently ignored. An existing singleton is never touched.
-        # pylint: disable=protected-access
-        existed = CommonLogic._instance is not None
-        logic = logic_class(context.timezone,
-                            interval_minutes=context.interval_minutes)
-        if not existed and CommonLogic._instance is logic.common:
-            CommonLogic._instance = None
-        # pylint: enable=protected-access
-
-    logic.common = new_common_logic(
-        charge_rate_multiplier=context.charge_rate_multiplier,
-        always_allow_discharge_limit=always_allow_discharge_limit,
-        max_capacity=calculation_parameters.max_capacity,
-        min_charge_energy=context.min_charge_energy,
-    )
+    # Given a CommonLogic, the logic never fetches or creates the singleton
+    # (the schedule preview of the control loop relies on the same).
+    logic = logic_class(
+        context.timezone, interval_minutes=context.interval_minutes,
+        common=new_common_logic(
+            charge_rate_multiplier=context.charge_rate_multiplier,
+            always_allow_discharge_limit=always_allow_discharge_limit,
+            max_capacity=calculation_parameters.max_capacity,
+            min_charge_energy=context.min_charge_energy,
+        ))
     for attribute, value in context.expert_attributes.items():
         setattr(logic, attribute, value)
     logic.set_calculation_parameters(calculation_parameters)

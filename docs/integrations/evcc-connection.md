@@ -46,7 +46,7 @@ evcc:
 !!! tip "evcc can also ask batcontrol for its plan"
     Besides this MQTT connection, a separate program from the batcontrol package
     (`python -m batcontrol.evopt`, with its own configuration file) can serve evcc's optimizer
-    API, so evcc's plan shows what the battery logic will do. See
+    API, so evcc's plan shows what the battery logic will do. This is experimental. See
     [evcc Optimizer](evcc-optimizer.md).
 
 ## Advanced Configuration

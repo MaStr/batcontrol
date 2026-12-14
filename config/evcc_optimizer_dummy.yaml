@@ -1,5 +1,5 @@
 #--------------------------
-#  evcc optimizer API - settings of `python -m batcontrol.evopt`
+#  evcc optimizer API (EXPERIMENTAL) - settings of `python -m batcontrol.evopt`
 #  Copy to evcc_optimizer.yaml. Self-contained: batcontrol_config.yaml is NOT read.
 #  Sections and keys have the same names as in batcontrol_config.yaml, values can be copied.
 #  Every key is optional; each commented-out line shows its default. Only keys listed here have an effect.

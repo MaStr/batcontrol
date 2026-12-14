@@ -19,8 +19,6 @@ import dataclasses
 import types
 from typing import Any, Mapping, Optional
 
-import pytz
-
 from .common import CommonLogic
 from .logic import parse_logic_expert_settings
 from .logic_interface import CalculationParameters, PeakShavingConfig
@@ -76,27 +74,6 @@ class LogicSettings:  # pylint: disable=too-many-instance-attributes
     market_price_refresh_time: str         # HH:MM, UTC
     # Expert attributes set directly on the logic instance (read-only view)
     expert_attributes: Mapping[str, Any]
-
-
-def parse_timezone(config: dict):
-    """ The configured time zone as a pytz time zone.
-
-    Raises RuntimeError if the entry is missing or not a valid zone.
-    """
-    tzstring = config.get('timezone')
-    if tzstring is None:
-        raise RuntimeError(
-            "Config entry 'timezone' is missing. "
-            "Set it to e.g. 'Europe/Berlin'"
-        )
-    try:
-        return pytz.timezone(tzstring)
-    except (pytz.UnknownTimeZoneError, AttributeError) as exc:
-        # AttributeError: pytz calls .upper() on a non-string value
-        raise RuntimeError(
-            f"Config entry 'timezone' is not valid: {tzstring!r}. "
-            "Try e.g. 'Europe/Berlin'"
-        ) from exc
 
 
 def validate_market_price_refresh_time(value: str) -> None:
@@ -376,21 +353,6 @@ def calculation_parameters_from_settings(
         preserve_min_grid_charge_soc=settings.preserve_min_grid_charge_soc,
         peak_shaving=settings.peak_shaving,
         grid_charge_target=settings.grid_charge_target,
-    )
-
-
-def init_common_logic(settings: LogicSettings,
-                      max_capacity: float) -> CommonLogic:
-    """ The process-wide CommonLogic, created from the settings.
-
-    The arguments only count if this call creates the singleton; an
-    existing instance is returned unchanged.
-    """
-    return CommonLogic.get_instance(
-        charge_rate_multiplier=settings.charge_rate_multiplier,
-        always_allow_discharge_limit=settings.always_allow_discharge_limit,
-        max_capacity=max_capacity,
-        min_charge_energy=settings.min_charge_energy,
     )
 
 

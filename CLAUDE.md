@@ -97,7 +97,7 @@ tmp/                      # Throwaway experiments — NEVER committed
   a REST counterpart (table in `dashboard-spec.md`). Anything a second client would have to
   re-implement belongs in the service layer or the core, not in the dashboard.
   Specs: `docs/development/mcp-spec.md`, `docs/development/dashboard-spec.md`.
-- **evcc optimizer API:** a separate program, `python -m batcontrol.evopt [--config PATH]`
+- **evcc optimizer API (experimental, documented as such):** a separate program, `python -m batcontrol.evopt [--config PATH]`
   (`evopt/__main__.py`), never started by `python -m batcontrol` and independent of the control
   loop - `core.py` knows nothing about it. It answers evcc's `POST /optimize/charge-schedule` with
   the real logic run as a hypothetical rolling simulation (one frozen `LogicContext` built at

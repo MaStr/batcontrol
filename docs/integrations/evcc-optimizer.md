@@ -1,5 +1,13 @@
 # evcc Optimizer
 
+!!! warning "Experimental feature"
+    The evcc optimizer API of batcontrol is **experimental**. Configuration keys, defaults, the
+    Docker image and the planning behaviour can change or be removed in any release without a
+    migration path. It has been tested against few evcc versions and setups, and evcc can change
+    its optimizer interface at any time. Check the plan evcc shows before you let evcc control a
+    battery or a vehicle with it, and report problems in the
+    [issue tracker](https://github.com/MaStr/batcontrol/issues).
+
 batcontrol can answer as the **optimizer service of [evcc](https://evcc.io/)**. evcc then asks
 batcontrol, instead of the hosted `optimizer.evcc.io`, for its energy plan. batcontrol replies
 with the schedule its battery logic would follow, so the plan evcc shows (battery state of
@@ -16,8 +24,8 @@ loop is **not involved**: no inverter, no tariff or forecast providers, no MQTT,
 dashboard. It has its own, self-contained configuration file and **does not read
 `batcontrol_config.yaml`**.
 
-!!! warning "Experimental on the evcc side"
-    The optimizer is an experimental evcc feature and needs an evcc **sponsorship token**, also
+!!! warning "Experimental on the evcc side as well"
+    The optimizer is also an experimental feature of evcc itself and needs an evcc **sponsorship token**, also
     with a custom `OPTIMIZER_URI`. This is evcc's rule, not batcontrol's. Without it evcc stays
     silent and never calls batcontrol.
 
@@ -93,6 +101,10 @@ defaults. Set `timezone` anyway: without it the optimizer logs a warning and use
 
 The optimizer refuses to start (exit code 1, error naming the file and the key) when the file is
 missing, unreadable, not UTF-8, a directory or a dangling symlink, or when a value is invalid.
+The logic sections go through the same startup validation as `batcontrol_config.yaml`: a value
+that is implausible but usable there (for example `always_allow_discharge_limit: 90` instead of
+`0.9`) is logged as a warning here too, and a value batcontrol cannot compute with stops the
+start. A number written as a string is accepted, an empty value counts as not set.
 A key that has no effect in the optimizer (for example `inverter`, `mqtt` or
 `battery_control_expert.production_offset_percent` copied from the batcontrol configuration) is
 ignored with a warning. There is no `enabled` key: starting the program is the opt-in; an

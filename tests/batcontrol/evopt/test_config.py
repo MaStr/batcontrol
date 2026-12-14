@@ -123,21 +123,13 @@ def test_describe():
     ({'ignore_charge_from_grid': 2}, 'ignore_charge_from_grid'),
     ({'battery_control': {'min_price_difference': '0,05'}},
      'battery_control.min_price_difference'),
-    ({'battery_control': {'min_price_difference': -0.01}},
-     'battery_control.min_price_difference'),
     ({'battery_control': {'min_price_difference_rel': '0,1'}},
      'battery_control.min_price_difference_rel'),
     ({'battery_control': {'min_recharge_amount': 'lots'}},
      'battery_control.min_recharge_amount'),
-    ({'battery_control': {'min_recharge_amount': True}},
-     'battery_control.min_recharge_amount'),
     ({'battery_control': {'always_allow_discharge_limit': '0,9'}},
      'battery_control.always_allow_discharge_limit'),
-    ({'battery_control': {'always_allow_discharge_limit': 90}},
-     'battery_control.always_allow_discharge_limit'),
     ({'battery_control': {'max_charging_from_grid_limit': 'x'}},
-     'battery_control.max_charging_from_grid_limit'),
-    ({'battery_control': {'max_charging_from_grid_limit': 1.5}},
      'battery_control.max_charging_from_grid_limit'),
     ({'battery_control': {'max_charging_from_grid_limit': 'x',
                           'min_grid_charge_soc': 0.5}},
@@ -156,6 +148,30 @@ def test_invalid_values_name_file_and_key(content, key):
         return
     with pytest.raises(ValueError, match=rf'x\.yaml.*{re.escape(key)}'):
         parse(**content)
+
+
+@pytest.mark.parametrize('section, key', [
+    ({'min_price_difference': -0.01}, 'min_price_difference'),
+    ({'min_recharge_amount': True}, 'min_recharge_amount'),
+    ({'always_allow_discharge_limit': 90}, 'always_allow_discharge_limit'),
+    ({'max_charging_from_grid_limit': 1.5}, 'max_charging_from_grid_limit'),
+])
+def test_implausible_values_warn_like_batcontrol(section, key, caplog):
+    """ The sections go through batcontrol's own startup validation: what
+    only warns in batcontrol_config.yaml only warns here. """
+    with caplog.at_level(logging.WARNING):
+        parse(battery_control=section)
+    assert any('x.yaml' in record.getMessage()
+               and f'battery_control.{key}' in record.getMessage()
+               for record in caplog.records)
+
+
+@pytest.mark.parametrize('limit', [0, -0.1])
+def test_always_allow_discharge_limit_off_stops_the_start(limit):
+    """ Fatal in batcontrol (it switches the control off), fatal here. """
+    with pytest.raises(ValueError,
+                       match=r'x\.yaml.*always_allow_discharge_limit'):
+        parse(battery_control={'always_allow_discharge_limit': limit})
 
 
 @pytest.mark.parametrize('content', ['text', ['a'], 5])
