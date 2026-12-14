@@ -8,7 +8,7 @@ from batcontrol.inverter.fronius_modbus.commands import (
 )
 from batcontrol.inverter.fronius_modbus.control import FroniusModbusControl
 from batcontrol.inverter.fronius_modbus.grid_status import FroniusModbusGridStatus
-from batcontrol.inverter.fronius_modbus.types import RegisterWrite
+from batcontrol.inverter.fronius_modbus.types import RegisterRead, RegisterWrite
 
 STORAGE_START = 40345
 
@@ -16,6 +16,10 @@ STORAGE_START = 40345
 class RecordingModbusTransport:
     def __init__(self):
         self.writes = []
+
+    def read_registers(self, register: int, count: int) -> RegisterRead:
+        assert (register, count) == (40343, 2)  # header of model 124
+        return RegisterRead(register, [124, 24])
 
     def write_registers(self, writes: list[RegisterWrite]):
         self.writes.append(writes)

@@ -124,7 +124,7 @@ def test_storage_status_is_read_from_the_discovered_model(layout):
 
     status = inverter.read_storage_status()
 
-    assert device.read_requests == [(40345 + shift, 24)]
+    assert device.read_requests == [(40343 + shift, 26)]
     assert status.max_charge_rate_w == 10240
     assert status.storage_control_mode == 0
     assert status.minimum_reserve_pct == pytest.approx(7.0)
@@ -158,7 +158,8 @@ def test_commands_write_to_the_discovered_model(
         (register + shift, value) for register, value in expected]
 
 
-def test_startup_stops_without_storage_model_and_writes_nothing(mocker):
+def test_startup_stops_without_storage_model_and_writes_nothing(
+        mocker, caplog):
     device = SunSpecDevice(register_map(INT_SF_CHAIN[:-1]))
 
     with pytest.raises(SunSpecError, match=r"124 .* not found.*\(160,88\)"):
@@ -166,3 +167,4 @@ def test_startup_stops_without_storage_model_and_writes_nothing(mocker):
 
     assert not device.writes
     assert device.close_count == 1
+    assert "192.0.2.1 cannot be used" in caplog.text

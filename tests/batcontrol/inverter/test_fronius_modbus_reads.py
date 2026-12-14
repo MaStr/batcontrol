@@ -122,3 +122,12 @@ def test_decode_storage_status_treats_unimplemented_wchamax_scale_factor_as_zero
     status = decode_storage_status(_storage_registers({16: 0x8000}))
 
     assert status.max_charge_rate_w == 10240
+
+
+def test_decode_storage_status_uses_separate_scale_factors():
+    status = decode_storage_status(
+        _storage_registers({10: 1000, 11: 500, 20: 65534, 23: 65535}))
+
+    assert status.soc_pct == 50.0
+    assert status.discharge_rate_pct == 100.0
+    assert status.charge_rate_pct == 50.0

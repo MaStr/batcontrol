@@ -18,6 +18,8 @@ class RecordingModbusTransport:
         self.close_count = 0
 
     def read_registers(self, register: int, count: int) -> RegisterRead:
+        if (register, count) == (40343, 2):  # header check before a write
+            return RegisterRead(register, [124, 24])
         self.read_requests.append((register, count))
         return self.reads[(register, count)]
 
@@ -35,9 +37,11 @@ class RecordingModbusTransport:
 def test_inverter_reads_soc_via_storage_reader():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
+            (40343, 26): RegisterRead(
+                start_register=40343,
                 values=[
+                    124,
+                    24,
                     10240,
                     0,
                     0,
@@ -142,9 +146,11 @@ def test_inverter_defaults_to_common_soc_limits():
 def test_inverter_uses_default_soc_limits_in_baseclass_math():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
+            (40343, 26): RegisterRead(
+                start_register=40343,
                 values=[
+                    124,
+                    24,
                     10240,
                     0,
                     0,
@@ -188,9 +194,11 @@ def test_inverter_uses_default_soc_limits_in_baseclass_math():
 def test_inverter_exposes_decoded_storage_status():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
+            (40343, 26): RegisterRead(
+                start_register=40343,
                 values=[
+                    124,
+                    24,
                     10240,
                     0,
                     0,
@@ -231,9 +239,11 @@ def test_inverter_exposes_decoded_storage_status():
 def test_inverter_reads_max_charge_rate_from_storage_status():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
+            (40343, 26): RegisterRead(
+                start_register=40343,
                 values=[
+                    124,
+                    24,
                     10240,
                     0,
                     0,
@@ -270,9 +280,11 @@ def test_inverter_reads_max_charge_rate_from_storage_status():
 def test_inverter_reports_grid_charging_enabled_from_storage_status():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
+            (40343, 26): RegisterRead(
+                start_register=40343,
                 values=[
+                    124,
+                    24,
                     10240,
                     0,
                     0,
@@ -309,9 +321,11 @@ def test_inverter_reports_grid_charging_enabled_from_storage_status():
 def test_inverter_reads_min_reserve_soc_from_storage_status():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
+            (40343, 26): RegisterRead(
+                start_register=40343,
                 values=[
+                    124,
+                    24,
                     10240,
                     0,
                     0,
@@ -348,9 +362,11 @@ def test_inverter_reads_min_reserve_soc_from_storage_status():
 def test_inverter_reads_charge_status_from_storage_status():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
+            (40343, 26): RegisterRead(
+                start_register=40343,
                 values=[
+                    124,
+                    24,
                     10240,
                     0,
                     0,
@@ -449,27 +465,27 @@ def _storage_read(wchamax=10240):
     values[15] = 1
     values[20] = 65534
     values[23] = 65534
-    return RegisterRead(start_register=40345, values=values)
+    return RegisterRead(start_register=40343, values=[124, 24] + values)
 
 
 def test_storage_read_caches_wchamax_for_rate_conversion():
-    transport = RecordingModbusTransport(reads={(40345, 24): _storage_read()})
+    transport = RecordingModbusTransport(reads={(40343, 26): _storage_read()})
     inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.get_SOC()
     inverter.set_mode_force_charge(2500)
 
-    assert transport.read_requests == [(40345, 24)]
+    assert transport.read_requests == [(40343, 26)]
     assert {w.register: w.value for w in transport.writes[0]}[40355] == (-2441) & 0xFFFF
 
 
 def test_force_charge_reads_wchamax_when_not_cached():
-    transport = RecordingModbusTransport(reads={(40345, 24): _storage_read()})
+    transport = RecordingModbusTransport(reads={(40343, 26): _storage_read()})
     inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.set_mode_limit_battery_charge(2500)
 
-    assert transport.read_requests == [(40345, 24)]
+    assert transport.read_requests == [(40343, 26)]
     assert {w.register: w.value for w in transport.writes[0]}[40356] == 2441
 
 
@@ -483,14 +499,14 @@ def test_force_charge_falls_back_to_config_when_wchamax_unreadable():
 
 
 def test_writes_do_not_reread_storage_when_wchamax_is_zero():
-    transport = RecordingModbusTransport(reads={(40345, 24): _storage_read(wchamax=0)})
+    transport = RecordingModbusTransport(reads={(40343, 26): _storage_read(wchamax=0)})
     inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
 
     inverter.set_mode_force_charge(2500)
     inverter.set_mode_force_charge(2500)
     inverter.set_mode_limit_battery_charge(2500)
 
-    assert transport.read_requests == [(40345, 24)]
+    assert transport.read_requests == [(40343, 26)]
     assert {w.register: w.value for w in transport.writes[0]}[40355] == (-5000) & 0xFFFF
 
 
@@ -501,4 +517,4 @@ def test_writes_do_not_retry_failed_wchamax_read():
     inverter.set_mode_force_charge(2500)
     inverter.set_mode_force_charge(2500)
 
-    assert transport.read_requests == [(40345, 24)]
+    assert transport.read_requests == [(40343, 26)]

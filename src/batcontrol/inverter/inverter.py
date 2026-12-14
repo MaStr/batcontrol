@@ -13,6 +13,7 @@ from .fronius_modbus import FroniusModbusGridStatusReader
 from .fronius_modbus import FroniusModbusInverter
 from .fronius_modbus import FroniusModbusTcpTransport
 from .fronius_modbus import (
+    SunSpecError,
     find_storage_model,
     format_model_chain,
     read_model_chain,
@@ -504,7 +505,10 @@ class Inverter:
                 grid_status_reader=grid_status_reader,
                 extra_transports=extra_transports,
             )
-        except Exception:  # pylint: disable=broad-exception-caught
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            if isinstance(exc, SunSpecError):
+                logger.error('Fronius Modbus inverter %s cannot be used: %s',
+                             config['address'], exc)
             for opened_transport in [transport, *extra_transports]:
                 close = getattr(opened_transport, 'close', None)
                 if close is not None:

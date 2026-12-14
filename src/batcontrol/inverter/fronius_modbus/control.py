@@ -8,6 +8,7 @@ from .commands import (
     build_limit_battery_charge_register_writes,
 )
 from .grid_status import FroniusModbusGridStatus
+from .sunspec import MODEL_HEADER_LENGTH, check_storage_header
 from .types import FroniusModbusTransport
 
 logger = logging.getLogger(__name__)
@@ -105,7 +106,7 @@ class FroniusModbusControl:
         )
 
     def set_mode_allow_discharge(self):
-        self.transport.write_registers(
+        self._write(
             build_allow_discharge_register_writes(self.storage_start))
 
     def set_mode_limit_battery_charge(self, rate_watts: float):
@@ -119,12 +120,19 @@ class FroniusModbusControl:
             )
         )
 
+    def _write(self, writes):
+        """Write to model 124, but only if it is still where it was found."""
+        header = self.transport.read_registers(
+            self.storage_start - MODEL_HEADER_LENGTH, MODEL_HEADER_LENGTH)
+        check_storage_header(header.values, self.storage_start)
+        self.transport.write_registers(writes)
+
     def _write_restrictive_mode(self, mode_name: str, writes):
         if self._is_restrictive_mode_allowed(mode_name):
-            self.transport.write_registers(writes)
+            self._write(writes)
             return
 
-        self.transport.write_registers(
+        self._write(
             build_allow_discharge_register_writes(self.storage_start))
 
     def _is_restrictive_mode_allowed(self, mode_name: str) -> bool:

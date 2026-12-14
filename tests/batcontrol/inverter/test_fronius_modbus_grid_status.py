@@ -83,13 +83,13 @@ def _float_words(frequency):
 def _device(chain, frequency):
     """Device with a frequency in Hz; None: value not available."""
     model_id = chain[1][0]
-    if model_id in (101, 103, 203):
+    if model_id in (101, 102, 103, 201, 202, 203, 204):
         values = ([0xFFFF, 0x8000] if frequency is None
                   else [round(frequency * 100), 65534])
         offset = 14
     else:
         values = _float_words(math.nan if frequency is None else frequency)
-        offset = 22 if model_id in (111, 113) else 24
+        offset = 22 if model_id in (111, 112, 113) else 24
     return SunSpecDevice(register_map(
         chain, {model_id: {offset: values[0], offset + 1: values[1]}}))
 
@@ -104,9 +104,13 @@ def _reader(inverter, meter):
 @pytest.mark.parametrize("inverter_chain, meter_chain, registers", [
     (INT_SF_CHAIN, INT_SF_METER_CHAIN, (40085, 40085)),
     (FLOAT_CHAIN, FLOAT_METER_CHAIN, (40093, 40095)),
-    # single phase
-    ([(1, 65), (101, 50)], INT_SF_METER_CHAIN, (40085, 40085)),
-    ([(1, 65), (111, 60)], FLOAT_METER_CHAIN, (40093, 40095)),
+    # single and split phase, other meter types
+    ([(1, 65), (101, 50)], [(1, 65), (201, 105)], (40085, 40085)),
+    ([(1, 65), (102, 50)], [(1, 65), (202, 105)], (40085, 40085)),
+    ([(1, 65), (102, 50)], [(1, 65), (204, 105)], (40085, 40085)),
+    ([(1, 65), (111, 60)], [(1, 65), (211, 124)], (40093, 40095)),
+    ([(1, 65), (112, 60)], [(1, 65), (212, 124)], (40093, 40095)),
+    ([(1, 65), (112, 60)], [(1, 65), (214, 124)], (40093, 40095)),
 ])
 def test_grid_status_reader_reads_frequencies_of_both_layouts(
         inverter_chain, meter_chain, registers):

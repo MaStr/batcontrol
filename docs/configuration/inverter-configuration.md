@@ -168,7 +168,9 @@ Fronius Modbus storage model 124 starts at register 40355, SunSpec models: (1,65
 
 If the inverter does not offer storage model 124 with the expected length, batcontrol stops at startup with an error that lists the models it found. It never falls back to fixed addresses, because a write could then change a different inverter setting.
 
-**After changing the model type, restart batcontrol and every other Modbus TCP client of the inverter**, for example evcc with the `fronius-gen24` template. They read the model list only when they connect and use the old, shifted registers until then. Stop batcontrol *before* the change: it writes to the battery-control registers in every control cycle and when it shuts down.
+**After changing the model type, restart batcontrol and every other Modbus TCP client of the inverter**, for example evcc with the `fronius-gen24` template. Such clients usually read the model list only once and use the old, shifted registers until they are restarted. Best stop batcontrol before the change, so that it can still return the battery to automatic mode.
+
+If the register layout changes while batcontrol is running, batcontrol notices it: it checks the position of the storage model with every storage read and before every command. It then writes nothing, logs an error that asks for a restart, and treats the situation like an unreachable inverter.
 
 ### Connection recovery
 
@@ -187,6 +189,8 @@ Optional backup-mode safety settings:
 ```
 
 With backup-mode safety enabled, restrictive battery-control writes are only sent while the grid is detected as available. If grid status is off-grid, unknown, or unreadable, batcontrol restores allow-discharge mode instead.
+
+The grid status comes from the frequency of the inverter (SunSpec models 101-103 or 111-113) and of the meter (models 201-204 or 211-214), so both SunSpec model types work. If the meter offers none of these models, batcontrol logs a warning and always stays in allow-discharge mode.
 
 ### Notes
 - Do not run multiple tools that write Fronius battery-control Modbus registers at the same time.

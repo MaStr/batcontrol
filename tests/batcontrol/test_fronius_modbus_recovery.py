@@ -6,7 +6,12 @@ from batcontrol.core import Batcontrol
 from batcontrol.inverter import InverterCommunicationError, InverterOutageError
 from batcontrol.inverter.resilient_wrapper import ResilientInverterWrapper
 
-from .inverter.sunspec_device import INT_SF_CHAIN, register_map
+from .inverter.sunspec_device import (
+    FLOAT_CHAIN,
+    INT_SF_CHAIN,
+    SunSpecDevice,
+    register_map,
+)
 
 
 @pytest.fixture
@@ -17,15 +22,13 @@ def modbus_loop(mocker):
         return_value=1000.0,
     )
     client = mocker.Mock()
-    registers = [0] * 24
-    registers[0] = 10240
-    registers[6] = 5000
-    registers[20] = 65534  # SOC scale factor -2: 50 percent
-    client.read_holding_registers.return_value = registers
-    chain = register_map(INT_SF_CHAIN)
-    # Two registers: SunSpec marker and model headers, read once at startup
-    client.read_holding_registers.side_effect = lambda address, count: (
-        [chain[address], chain[address + 1]] if count == 2 else mocker.DEFAULT)
+    # SOC 5000 with scale factor -2: 50 percent
+    device = SunSpecDevice(register_map(
+        INT_SF_CHAIN, {124: {0: 10240, 6: 5000, 20: 65534}}))
+    client.registers = device.registers
+    client.answer_read = (
+        lambda address, count: device.read_registers(address, count).values)
+    client.read_holding_registers.side_effect = client.answer_read
     mocker.patch(
         'batcontrol.inverter.fronius_modbus.tcp_transport.ModbusTCPClient',
         return_value=client,
@@ -73,7 +76,7 @@ def modbus_loop(mocker):
         client.write_register.reset_mock()
         yield controller, client, clock
     finally:
-        client.read_holding_registers.side_effect = None
+        client.read_holding_registers.side_effect = client.answer_read
         client.write_register.side_effect = None
         client.connect.side_effect = None
         controller.shutdown()
@@ -97,8 +100,8 @@ def test_failed_read_skips_cycle_then_recovers_without_stale_decision(
         client.write_register.assert_not_called()
 
     # The inverter is back with a different SOC; do not reuse the old reading.
-    client.read_holding_registers.side_effect = None
-    client.read_holding_registers.return_value[6] = 4000
+    client.read_holding_registers.side_effect = client.answer_read
+    client.registers[40351] = 4000
     client.connect.side_effect = None
     clock.return_value = 1540
     controller.run()
@@ -172,7 +175,7 @@ def test_read_recovery_does_not_forget_a_failed_command(modbus_loop):
     with pytest.raises(InverterCommunicationError):
         controller.inverter.set_mode_force_charge(1000)
 
-    client.read_holding_registers.side_effect = None
+    client.read_holding_registers.side_effect = client.answer_read
     assert controller.inverter.get_SOC() == 50
     clock.return_value = 2441
     with pytest.raises(InverterOutageError):
@@ -208,3 +211,23 @@ def test_tolerance_boundary_remains_inclusive(modbus_loop):
 
     with pytest.raises(InverterOutageError):
         controller.run()
+
+
+def test_changed_register_layout_stops_all_writes(modbus_loop):
+    """Issue #538: the model type is switched while batcontrol runs."""
+    controller, client, _clock = modbus_loop
+    last_decision = controller.decision_journal.last_event()
+    # Worst case: the old SOC scale factor register now holds OutWRte of a
+    # force charge, so the SOC would decode to a plausible 0 percent.
+    client.registers.clear()
+    client.registers.update(register_map(FLOAT_CHAIN, {124: {
+        0: 10240, 6: 5000, 10: 63036, 20: 65534}}))
+
+    controller.run()
+    assert controller.decision_journal.last_event() is last_decision
+    for command in ('set_mode_allow_discharge', 'set_mode_avoid_discharge'):
+        with pytest.raises(InverterCommunicationError):
+            getattr(controller.inverter, command)()
+    controller.inverter.shutdown()
+
+    client.write_register.assert_not_called()

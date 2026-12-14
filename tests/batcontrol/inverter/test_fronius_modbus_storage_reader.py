@@ -16,9 +16,11 @@ class RecordingModbusTransport:
 def test_reader_reads_storage_status_from_known_block():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
+            (40343, 26): RegisterRead(
+                start_register=40343,
                 values=[
+                    124,
+                    24,
                     10240,
                     0,
                     0,
@@ -69,9 +71,9 @@ def test_reader_reads_storage_status_from_known_block():
 def test_reader_requests_expected_storage_register_block():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
-                values=[0] * 24,
+            (40343, 26): RegisterRead(
+                start_register=40343,
+                values=[124, 24] + [0] * 24,
             )
         }
     )
@@ -79,15 +81,17 @@ def test_reader_requests_expected_storage_register_block():
 
     reader.read_storage_status()
 
-    assert transport.read_requests == [(40345, 24)]
+    assert transport.read_requests == [(40343, 26)]
 
 
 def test_reader_decodes_register_block_by_offset():
     transport = RecordingModbusTransport(
         reads={
-            (40345, 24): RegisterRead(
-                start_register=40345,
+            (40343, 26): RegisterRead(
+                start_register=40343,
                 values=[
+                    124,
+                    24,
                     5000,
                     0,
                     0,

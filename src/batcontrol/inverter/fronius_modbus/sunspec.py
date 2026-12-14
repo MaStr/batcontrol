@@ -113,3 +113,21 @@ def find_storage_model(models: list[SunSpecModel]) -> SunSpecModel:
             f"Models found: {format_model_chain(models)}"
         )
     return storage
+
+
+def check_storage_header(header: list[int], storage_start: int):
+    """Check that model 124 still starts at the address found at startup.
+
+    The layout changes if the user switches the SunSpec model type, possibly
+    also with a firmware update, while batcontrol runs.
+
+    Raises:
+        SunSpecError: If the two header registers are not those of model 124.
+    """
+    if list(header) != [STORAGE_MODEL_ID, STORAGE_MODEL_LENGTH]:
+        raise SunSpecError(
+            f"SunSpec storage model {STORAGE_MODEL_ID} no longer starts at "
+            f"register {storage_start}, the register layout of the inverter "
+            "has changed. Nothing is written to the old addresses. "
+            "Restart batcontrol to read the new layout."
+        )
