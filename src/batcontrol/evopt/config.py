@@ -88,9 +88,13 @@ PEAK_SHAVING_SWITCHES = ('enabled', 'time_active', 'price_active',
                          'solar_cap_active')
 PEAK_SHAVING_NUMBERS = ('allow_full_battery_after', 'price_limit',
                         'feed_in_limit_w', 'feed_in_limit_headroom')
-# Limits of two expert values the simulation computes with directly
-ROUND_PRICE_DIGITS_RANGE = (0, 15)
-MAX_FORECAST_HOURS_LIMIT = 8760.0   # h, one year
+# Limits of values the simulation computes with directly: (low, high)
+VALUE_LIMITS = {
+    ('battery_control_expert', 'round_price_digits'): (0, 15),
+    ('battery_control_expert', 'max_forecast_hours'): (0, 8760),  # h
+    ('battery_control_expert', 'charge_rate_multiplier'): (0, 100),
+    ('peak_shaving', 'feed_in_limit_headroom'): (0, 100),
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -231,23 +235,24 @@ def _check_simulation_values(checked: dict) -> list:
                 problems.append(str(exc))
     for key in PEAK_SHAVING_NUMBERS:
         value = peak_shaving.get(key)
+        if isinstance(value, str):
+            # "nan" and "inf" are no numeric strings for the coercion, but
+            # the parser would convert them
+            try:
+                value = float(value)
+            except ValueError:
+                continue    # the parser names it
         if isinstance(value, float) and not math.isfinite(value):
             problems.append(
-                f'peak_shaving.{key} must be a finite number, got {value!r}')
-    expert = checked['battery_control_expert']
-    digits = expert.get('round_price_digits')
-    low, high = ROUND_PRICE_DIGITS_RANGE
-    if isinstance(digits, (int, float)) and not isinstance(digits, bool) \
-            and not low <= digits <= high:
-        problems.append(
-            'battery_control_expert.round_price_digits must be between'
-            f' {low} and {high}, got {digits!r}')
-    hours = expert.get('max_forecast_hours')
-    if isinstance(hours, (int, float)) and not isinstance(hours, bool) \
-            and not hours <= MAX_FORECAST_HOURS_LIMIT:
-        problems.append(
-            'battery_control_expert.max_forecast_hours must be at most'
-            f' {MAX_FORECAST_HOURS_LIMIT:g}, got {hours!r}')
+                f'peak_shaving.{key} must be a finite number,'
+                f' got {peak_shaving[key]!r}')
+    for (section, key), (low, high) in VALUE_LIMITS.items():
+        value = checked[section].get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) \
+                and not low <= value <= high:
+            problems.append(
+                f'{section}.{key} must be between {low} and {high},'
+                f' got {value!r}')
     return problems
 
 

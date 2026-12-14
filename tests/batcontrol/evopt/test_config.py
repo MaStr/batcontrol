@@ -150,6 +150,12 @@ def test_describe():
      'round_price_digits'),
     ({'battery_control_expert': {'max_forecast_hours': 1e308}},
      'max_forecast_hours'),
+    ({'battery_control_expert': {'charge_rate_multiplier': 1e308}},
+     'battery_control_expert.charge_rate_multiplier'),
+    ({'peak_shaving': {'feed_in_limit_headroom': 1e308}},
+     'peak_shaving.feed_in_limit_headroom'),
+    ({'peak_shaving': {'price_limit': 'nan'}}, 'peak_shaving.price_limit'),
+    ({'peak_shaving': {'price_limit': 'inf'}}, 'peak_shaving.price_limit'),
 ])
 def test_invalid_values_name_file_and_key(content, key):
     """ No silent conversion (True -> port 1, 7050.9 -> 7050). A key that
