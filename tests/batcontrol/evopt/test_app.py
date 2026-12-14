@@ -228,7 +228,9 @@ def test_solver_exception_is_500(solver):
     client = TestClient(create_app(solver), raise_server_exceptions=False)
     resp = post_json(client, PATH, minimal())
     assert resp.status_code == 500
-    assert resp.json() == {'message': 'Optimization failed: cbc missing'}
+    # the reason stays in the log
+    assert resp.json() == {
+        'message': 'Optimization failed, see the optimizer log'}
 
 
 def test_non_finite_result_is_500(client, solver):

@@ -75,6 +75,28 @@ class TestNestedJson:
         body = _assert_json(resp, 400)
         assert body == {'message': app_module.MALFORMED_JSON}
 
+    @pytest.mark.parametrize('depth, status', [
+        (app_module.MAX_JSON_DEPTH - 1, 400),   # parsed, fails validation
+        (app_module.MAX_JSON_DEPTH + 1, 400),
+    ])
+    def test_depth_limit_does_not_depend_on_the_stack(self, depth, status,
+                                                      client):
+        """ With a large thread stack the parser accepts 100000 levels
+        (seen in CI), so the limit must not rely on a RecursionError. """
+        raw = '{"a":' * depth + '1' + '}' * depth
+        resp = client.post(PATH, content=raw,
+                           headers={'Content-Type': 'application/json'})
+        body = _assert_json(resp, status)
+        too_deep = depth > app_module.MAX_JSON_DEPTH
+        assert (body == {'message': app_module.MALFORMED_JSON}) is too_deep
+
+    def test_too_deep_is_found_without_recursion(self):
+        nested = []
+        for _ in range(200000):
+            nested = [nested]
+        assert app_module._too_deep(nested)  # pylint: disable=protected-access
+        assert not app_module._too_deep({'a': [{'b': [1, 2]}]})  # pylint: disable=protected-access
+
     def test_unexpected_exception_is_a_json_500(self, client, monkeypatch):
         def boom(_req):
             raise RuntimeError('unexpected')

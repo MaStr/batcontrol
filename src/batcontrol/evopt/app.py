@@ -39,6 +39,7 @@ NOT_ALLOWED = 'The method is not allowed for the requested URL.'
 NOT_FOUND = ('The requested URL was not found on the server. If you entered'
              ' the URL manually please check your spelling and try again.')
 INTERNAL_ERROR = 'Internal server error'
+OPTIMIZATION_FAILED = 'Optimization failed, see the optimizer log'
 BUSY = 'Optimizer busy, try again later'
 
 # Hard limits against requests that would pin a CPU core (the port has no
@@ -50,6 +51,7 @@ MAX_BATTERIES = 32                  # 400 above
 MAX_CIRCUITS = 32                   # 400 above
 MAX_DETAILS = 20                    # validation details per 400 answer
 MAX_VALUE_CHARS = 100               # echoed input value in a message
+MAX_JSON_DEPTH = 32                 # nested arrays/objects, 400 above
 BUSY_WAIT_SECONDS = 5.0             # wait for a running solve, then 503
 
 _TYPE_NAMES = {
@@ -228,10 +230,34 @@ def _parse_json(content_type: str, body: bytes):
     if not _is_json_type(content_type):
         return None, _dump(415, {'message': WRONG_CONTENT_TYPE})
     try:
-        return json.loads(body.decode('utf-8')), None
+        payload = json.loads(body.decode('utf-8'))
     except (ValueError, RecursionError):
         # RecursionError: deeply nested arrays/objects
         return None, _dump(400, {'message': MALFORMED_JSON})
+    if _too_deep(payload):
+        return None, _dump(400, {'message': MALFORMED_JSON})
+    return payload, None
+
+
+def _too_deep(payload) -> bool:
+    """ True if arrays/objects are nested deeper than MAX_JSON_DEPTH.
+
+    With a large thread stack the parser accepts any depth; whatever walks
+    the result recursively afterwards (validation, the error answer) would
+    then fail. Iterative on purpose.
+    """
+    level = [payload]
+    for _ in range(MAX_JSON_DEPTH):
+        deeper = []
+        for item in level:
+            if isinstance(item, dict):
+                deeper.extend(item.values())
+            elif isinstance(item, list):
+                deeper.extend(item)
+        level = [item for item in deeper if isinstance(item, (dict, list))]
+        if not level:
+            return False
+    return True
 
 
 def _validate(model, payload):
@@ -271,8 +297,9 @@ def _charge_schedule(solver: SolverFn, lock: threading.Lock,
     try:
         return _serialize(solver(req))
     except Exception as exc:  # pylint: disable=broad-exception-caught
+        # The reason goes to the log only, never to the caller
         logger.error('Optimization failed: %s', exc, exc_info=True)
-        return _dump(500, {'message': f'Optimization failed: {exc}'})
+        return _dump(500, {'message': OPTIMIZATION_FAILED})
     finally:
         lock.release()
 

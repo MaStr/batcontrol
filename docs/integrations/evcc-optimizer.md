@@ -358,7 +358,8 @@ Endpoints, status codes and JSON bodies are the same as the upstream optimizer:
 | POST | `/optimize/explain` | `503` for a valid body (no explanation service); an invalid body gets `400` like charge-schedule |
 | POST | `/optimize/explain/feedback` | the same: `503` for a valid body, `400` for an invalid one |
 
-Every answer, also an unexpected internal error (`500`), is JSON with a `message`.
+Every answer, also an unexpected internal error (`500`), is JSON with a `message`. The reason of an internal error is
+written to the optimizer log only, not into the answer.
 
 ### Request limits
 
@@ -371,6 +372,7 @@ about 500 slots) stays far below all of them:
 | Request slots (`len(dt)`) | 1500 | `400` |
 | Horizon | 1500 internal 15-minute slots (about 15.6 days) | `400` |
 | Batteries / circuits | 32 each | `400` |
+| JSON nesting | 32 levels | `400` |
 | Concurrent solves | 1; a second request waits up to 5 s | `503` `Optimizer busy, try again later` |
 | Validation messages | 20 per answer, echoed values cut to 100 characters | - |
 
