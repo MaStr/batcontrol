@@ -12,6 +12,7 @@ from .baseclass import (
 from .fronius_modbus import FroniusModbusGridStatusReader
 from .fronius_modbus import FroniusModbusInverter
 from .fronius_modbus import FroniusModbusTcpTransport
+from .fronius_modbus.commands import revert_seconds_problem
 from ..mqtt_api import is_topic_filter
 from .group import InverterGroup
 from .inverter_interface import InverterInterface
@@ -234,7 +235,8 @@ class Inverter:
 
     @staticmethod
     def _modbus_problems(config: dict) -> list:
-        """ Connection settings the socket refuses without connecting. """
+        """ Connection settings the socket refuses without connecting and
+        values the inverter would reject with every control command. """
         problems = []
         if 'address' in config and not isinstance(config['address'], str):
             problems.append('address must be a host name or IP address, '
@@ -243,6 +245,10 @@ class Inverter:
         if not isinstance(port, int) or not 0 <= port <= 65535:
             problems.append(
                 f'port must be an integer up to 65535, got {port!r}')
+        revert_problem = revert_seconds_problem(
+            config.get('revert_seconds', 0))
+        if revert_problem is not None:
+            problems.append(revert_problem)
         return problems
 
     @staticmethod

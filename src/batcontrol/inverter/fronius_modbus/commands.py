@@ -8,6 +8,10 @@ REG_INWRTE = 40356
 REG_RVRT_TMS = 40358
 REG_CHAGRISET = 40360
 
+# InOutWRte_RvrtTms (model 124) accepts 0..28800 s; the inverter answers a
+# larger value with Modbus exception 3 (illegal data value).
+MAX_REVERT_SECONDS = 28800
+
 STORCTL_CHARGE_LIMIT = 1
 STORCTL_DISCHARGE_LIMIT = 2
 DEFAULT_RATE_SCALE_FACTOR = -2
@@ -43,10 +47,20 @@ def watts_to_pct_register_value(
 
 
 
+def revert_seconds_problem(revert_seconds) -> str | None:
+    """Why the inverter would reject revert_seconds, None if it is usable."""
+    if isinstance(revert_seconds, bool) or not isinstance(revert_seconds, int) \
+            or not 0 <= revert_seconds <= MAX_REVERT_SECONDS:
+        return (f"revert_seconds must be a whole number between 0 and "
+                f"{MAX_REVERT_SECONDS}, got {revert_seconds!r}")
+    return None
+
+
 def validate_revert_seconds(revert_seconds: int) -> int:
-    """Validate that revert_seconds fits into an unsigned 16-bit register."""
-    if not 0 <= revert_seconds <= 65535:
-        raise ValueError("revert_seconds must be between 0 and 65535")
+    """Validate revert_seconds against the range InOutWRte_RvrtTms accepts."""
+    problem = revert_seconds_problem(revert_seconds)
+    if problem is not None:
+        raise ValueError(problem)
     return revert_seconds
 
 

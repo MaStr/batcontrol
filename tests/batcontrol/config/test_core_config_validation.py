@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from batcontrol.config import (
-    ConfigValidationError, VALIDATION_ENV, check_config)
+    ConfigValidationError, VALIDATION_ENV, check_config, validate_config)
 from batcontrol.core import Batcontrol, tariff_factory
 from batcontrol.inverter.fronius import FroniusWR
 from batcontrol.inverter.fronius_modbus.tcp_transport import ModbusTCPClient
@@ -337,8 +337,9 @@ NEVER_STARTED = [
                  'evcc: tls is enabled but cafile', id='evcc-tls'),
 ]
 
-# Configurations that only fail once the device or the broker answers, so
-# the guard rail test below cannot show it.
+# Configurations that only fail once the device or the broker answers, or
+# with the first command sent to the device, so the guard rail test below
+# cannot show it.
 NEVER_CONNECTED = [
     *[pytest.param({name: {**section, 'broker': ' '}}, f'{name}: broker',
                    id=f'{name}-broker-blank')
@@ -352,6 +353,11 @@ NEVER_CONNECTED = [
       for value in (None, '', 'abc', 12345678)],
     pytest.param({'inverter': {**FRONIUS, 'address': ' '}},
                  'address is required', id='fronius-address-blank'),
+    # Starts, but every restrictive command fails: the inverter takes only
+    # 0..28800 s (issue #541)
+    *[pytest.param({'inverter': {**MODBUS, 'revert_seconds': value}},
+                   'revert_seconds', id=f'modbus-revert_seconds-{value}')
+      for value in (-1, 28801, 70000, 900.5, None, 'abc', True)],
 ]
 
 
@@ -425,6 +431,9 @@ class TestStopsBeforeTheInverter:
                                              'address': '192.0.2.2'}]},
                      id='two-fronius'),
         pytest.param({'inverter': MODBUS}, id='modbus'),
+        *[pytest.param({'inverter': {**MODBUS, 'revert_seconds': value}},
+                       id=f'modbus-revert-seconds-{value}')
+          for value in (0, 900, 28800)],
         pytest.param({'inverter': MQTT_INVERTER, 'mqtt': MQTT},
                      id='mqtt-inverter'),
         pytest.param({'inverter': {**MQTT_INVERTER, 'base_topic': None}},
@@ -552,6 +561,14 @@ class TestStopsBeforeTheInverter:
         assert bc.max_pv_charge_rate == 5000
         assert bc.min_pv_charge_rate == 100
         assert bc.inverter.max_grid_charge_rate == 9000
+
+    def test_revert_seconds_as_text_passes_the_validation(self):
+        """Home Assistant add-on: revert_seconds may arrive as text and is
+        checked as the number it stands for (issue #541)."""
+        config = base_config()
+        config['inverter'] = {**MODBUS, 'revert_seconds': ' 900 '}
+        validate_config(config)
+        assert config['inverter']['revert_seconds'] == 900
 
     def test_all_findings_are_reported_at_once(self):
         config = base_config(min_grid_charge_soc=55)

@@ -147,8 +147,19 @@ inverter:
   max_grid_charge_rate: 5000  # Required: maximum grid charge rate in W
   min_soc: 5                  # Optional, default: 5
   max_soc: 100                # Optional, default: 100
-  revert_seconds: 0           # Optional, default: 0
+  revert_seconds: 0           # Optional, 0..28800 s, default: 0
 ```
+
+### Revert timer (`revert_seconds`)
+
+`revert_seconds` is written to the inverter's revert timer (`InOutWRte_RvrtTms`, SunSpec model 124) together with every force-charge, avoid-discharge and charge-limit command. When the timer runs out, the inverter drops batcontrol's charge/discharge limits and returns to its normal behaviour.
+
+The inverter restarts the timer with every Modbus message it receives. As long as batcontrol talks to the inverter more often than every `revert_seconds`, the timer never runs out; it only takes effect when batcontrol stops, crashes or loses the connection. It is a safety net for that case, not a way to time a mode. A value below the evaluation interval (3 minutes) lets the limits drop between two cycles.
+
+- `0` (default) disables the timer: the limits stay active until batcontrol changes them.
+- Allowed range: `0` to `28800` seconds (8 hours), as a whole number. The inverter rejects larger values, so batcontrol refuses to start with a value outside this range and names the key in the error.
+
+If you set it, choose a value well above the evaluation interval (for example `900` or more), so a short network hiccup does not reset the limits.
 
 ### Charge rate and `WChaMax`
 

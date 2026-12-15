@@ -160,7 +160,7 @@ def test_limit_battery_charge_allows_zero_revert_timer_when_requested():
     ],
 )
 def test_builders_reject_negative_revert_seconds(builder, args):
-    with pytest.raises(ValueError, match="revert_seconds must be between 0 and 65535"):
+    with pytest.raises(ValueError, match="revert_seconds must be a whole number between 0 and 28800"):
         builder(*args, revert_seconds=-1)
 
 
@@ -173,5 +173,11 @@ def test_builders_reject_negative_revert_seconds(builder, args):
     ],
 )
 def test_builders_reject_too_large_revert_seconds(builder, args):
-    with pytest.raises(ValueError, match="revert_seconds must be between 0 and 65535"):
-        builder(*args, revert_seconds=65536)
+    with pytest.raises(ValueError, match="revert_seconds must be a whole number between 0 and 28800"):
+        builder(*args, revert_seconds=28801)
+
+
+def test_max_revert_seconds_is_accepted():
+    write_map = as_write_map(
+        build_avoid_discharge_register_writes(revert_seconds=28800))
+    assert write_map[REG_RVRT_TMS] == 28800
