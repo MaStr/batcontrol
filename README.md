@@ -104,7 +104,7 @@ On first run it enables the Solar.API (local network only) and saves your curren
 
 **Can I run other software that controls the inverter at the same time?**
 
-No. Concurrent inverter control software will cause conflicts. If you have previously used Modbus-based tools, disable Modbus and restart the inverter before starting batcontrol.
+No. Concurrent inverter control software will cause conflicts. With the `fronius_gen24` backend, disable Modbus if you have previously used Modbus-based tools, and restart the inverter before starting batcontrol. With the `fronius-modbus` backend, keep Modbus TCP ("TCP Server" and "Allow Control") enabled, stop other tools that write the battery-control registers, and restart the inverter; see [Inverter Configuration](docs/configuration/inverter-configuration.md#fronius-modbus).
 
 **What if I need to change inverter settings while batcontrol is running?**
 
