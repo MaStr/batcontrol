@@ -237,6 +237,7 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
 
     def _write_restrictive_mode(self, mode_name: str, build_writes):
         """Write the mode, or allow-discharge if the grid status forbids it.
+
         The grid status is read for each attempt of _write(), after the
         header check: if model 124 moved, the grid status reader has already
         forgotten the models of the old layout and the decision is made
@@ -245,9 +246,9 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
         def choose_writes(storage_start):
             if self._is_restrictive_mode_allowed(mode_name):
                 return build_writes(storage_start)
-            return build_allow_discharge_register_writes(storage_start)
-       
-        self._write(self._build_allow_discharge_writes)
+            return self._build_allow_discharge_writes(storage_start)
+
+        self._write(choose_writes)
 
     def _is_restrictive_mode_allowed(self, mode_name: str) -> bool:
         if self.grid_status_reader is None:
