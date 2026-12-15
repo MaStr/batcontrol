@@ -11,6 +11,7 @@ import pytest
 from batcontrol.inverter.fronius_modbus.commands import (
     build_allow_discharge_register_writes,
 )
+from batcontrol.inverter.fronius_modbus.grid_status import FroniusModbusGridStatus
 from batcontrol.inverter.fronius_modbus.inverter import FroniusModbusInverter
 from batcontrol.inverter.fronius_modbus.registers import OFFSET_CHAGRISET
 from batcontrol.inverter.fronius_modbus.types import RegisterWrite
@@ -219,3 +220,35 @@ def test_not_available_startup_value_is_not_taken_for_the_original():
     inverter.set_mode_force_charge(2500)
     inverter.set_mode_allow_discharge()
     assert _chagriset_writes(device) == [1]
+
+
+class ToggleGridStatus:
+    """Grid status reader whose status the test sets."""
+
+    def __init__(self, status):
+        self.status = status
+
+    def read_grid_status(self):
+        return self.status
+
+
+@pytest.mark.parametrize("off_grid", [
+    FroniusModbusGridStatus.OFF_GRID_OPERATING,
+    FroniusModbusGridStatus.UNKNOWN,
+])
+def test_forbidden_force_charge_falls_back_to_allow_discharge_with_restore(
+        off_grid):
+    device = _device(0)
+    grid = ToggleGridStatus(FroniusModbusGridStatus.ON_GRID)
+    inverter = FroniusModbusInverter(
+        device, max_charge_rate=5000, storage_start=STORAGE_START,
+        grid_status_reader=grid)
+    inverter.get_SOC()
+    inverter.set_mode_force_charge(2500)
+    grid.status = off_grid
+
+    inverter.set_mode_force_charge(2500)
+
+    assert _chagriset_writes(device) == [1, 0]
+    # The read-back checks the batch actually written, not force charge
+    assert inverter.control.readback._pending.mode_name == "allow_discharge"

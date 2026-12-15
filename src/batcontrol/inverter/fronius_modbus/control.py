@@ -253,7 +253,6 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
         mode_name, writes = build_command(storage_start)
         self.grid_charge_setting.before_write(storage_start, writes)
         self.transport.write_registers(writes)
-        self.grid_charge_setting.after_write(storage_start, writes)
         try:
             self.location.check_header()
         except StorageLayoutChanged as exc:
@@ -264,6 +263,8 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
                 "settings, e.g. the minimum reserve; please check them",
                 exc, [write.register for write in writes])
             raise
+        # Only a batch that reached model 124 restored ChaGriSet
+        self.grid_charge_setting.after_write(storage_start, writes)
         self.readback.command_written(mode_name, storage_start, writes,
                                       self._rate_scale_factor())
 
