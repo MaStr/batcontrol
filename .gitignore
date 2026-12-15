@@ -1,5 +1,6 @@
 # Batcontrol specific stuff
 *batcontrol_config.yaml
+*evcc_optimizer.yaml
 *.log
 *.json
 !tests/batcontrol/evopt/fixtures/**/*.json

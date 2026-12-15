@@ -168,8 +168,9 @@ port is occupied or the server thread dies, so systemd or Docker can restart it.
 
 The optimizer has its **own image**, separate from the batcontrol image:
 `mastr950/batcontrol-evcc-optimizer` (same tags as `mastr950/batcontrol`: `latest`, the release
-version, `major.minor`). It contains only the optimizer, no dashboard and no load profile, has
-its own entrypoint and starts nothing but `python -m batcontrol.evopt`. Run it as its own
+version, `major.minor`). It has no dashboard and no load profile, has its own entrypoint and
+starts nothing but `python -m batcontrol.evopt`. The batcontrol image never starts the
+optimizer, although the Python package is the same. Run it as its own
 container next to (or without) the batcontrol container.
 
 !!! warning "Two configurations, keep them identical"

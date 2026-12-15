@@ -12,6 +12,7 @@ bounds what one request may cost: the body size, the number of slots,
 batteries and circuits, and one solve at a time.
 """
 import json
+from http import HTTPStatus
 import logging
 import threading
 from typing import Callable, Optional
@@ -333,6 +334,13 @@ async def read_body(request: Request) -> Optional[bytes]:
     return b''.join(chunks)
 
 
+def _status_phrase(status: int) -> str:
+    try:
+        return HTTPStatus(status).phrase
+    except ValueError:
+        return 'Request failed'
+
+
 def _too_large() -> Response:
     return _dump(413, {'message': 'Request body must not exceed'
                                   f' {MAX_BODY_BYTES} bytes'})
@@ -347,8 +355,9 @@ def create_app(solver: SolverFn) -> FastAPI:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_request: Request, exc: StarletteHTTPException):
+        # a fixed text per status, never exc.detail
         text = {404: NOT_FOUND, 405: NOT_ALLOWED}.get(
-            exc.status_code, str(exc.detail))
+            exc.status_code, _status_phrase(exc.status_code))
         return _dump(exc.status_code, {'message': text})
 
     @app.exception_handler(Exception)

@@ -31,6 +31,9 @@ from typing import List, Optional, Tuple
 import numpy as np
 
 _EPS = 1e-9
+# Lowest charging efficiency used: the request schema has no lower bound
+# for eta_c, and the SoC math divides by it (same floor as simulate.py)
+MIN_EFFICIENCY = 1e-9
 
 
 @dataclass(frozen=True)
@@ -81,9 +84,7 @@ class _State:
         self.p_e = np.asarray(p_e, dtype=float)
         self.surplus = np.maximum(np.asarray(surplus_wh, dtype=float), 0.0)
         self.vehicles = vehicles
-        # schema-valid requests may carry eta_c <= 0; same floor as the
-        # simulation, so the divisions below stay finite
-        self.eta = max(float(eta_c), _EPS)
+        self.eta = max(float(eta_c), MIN_EFFICIENCY)
         self.charge = [np.zeros(self.n) for _ in vehicles]
         self.circuits = []
         for circ in circuits:

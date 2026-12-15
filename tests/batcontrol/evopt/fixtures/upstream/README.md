@@ -9,5 +9,7 @@ only `request` is sent to the optimizer by the tests. `expected_response` is ups
 reference result and is not reproduced by batcontrol (the solver is a heuristic, not MILP).
 
 `../upstream_responses/` holds the answers of a live upstream reference server
-(`/optimize/charge-schedule`) for each `request`, recorded for comparison. `index.json` there
-lists per case the HTTP status, the response `status`, slot count and battery count.
+(`/optimize/charge-schedule`) for each `request`. `index.json` there lists per case the HTTP
+status, the response `status`, slot count and battery count. `test_upstream_wire.py` checks
+that batcontrol's answer to each request has the same form (status code, keys, key order,
+array lengths, JSON types); the values are not compared.

@@ -631,3 +631,15 @@ class TestReviewRegressions:
             np.array(res.batteries[1].state_of_charge)
         assert total[-1] <= 750 * n_steps + TOL
         assert res.batteries[0].state_of_charge[10] >= goal[10] - TOL
+
+
+@pytest.mark.parametrize('eta_c', [0, -0.5])
+def test_reported_vehicle_soc_with_efficiency_at_or_below_zero(eta_c):
+    # eta_c has no lower bound in the schema; the reported SoC must use the
+    # same floor as the planner and never fall while the vehicle charges
+    body = load(FIXTURES / 'evcc' / 'obs4_vehicle_and_home.json')
+    body['eta_c'] = eta_c
+    res = solve(request(body), overriding(), NOW)
+    soc = np.asarray(res.batteries[0].state_of_charge)
+    assert np.all(np.isfinite(soc))
+    assert np.all(np.diff(soc) >= -TOL)

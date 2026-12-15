@@ -3,6 +3,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from batcontrol.evopt.app import create_app
 from batcontrol.evopt.models import (BatteryResult, OptimizationInput,
@@ -316,3 +317,19 @@ def test_upstream_cases_round_trip(path):
     assert got['batteries'] == expected['batteries']
     assert got['flow_direction'] == expected['flow_direction']
     assert len(solver.requests) == 1
+
+
+@pytest.mark.parametrize('status, text', [(400, 'Bad Request'),
+                                          (418, "I'm a Teapot"),
+                                          (599, 'Request failed')])
+def test_other_http_errors_answer_a_fixed_text(solver, status, text):
+    """ Never the exception's detail, only a fixed text per status. """
+    app = create_app(solver)
+
+    @app.get('/boom')
+    def _boom():
+        raise StarletteHTTPException(status, detail='internal detail')
+
+    resp = TestClient(app, raise_server_exceptions=False).get('/boom')
+    assert resp.status_code == status
+    assert resp.json() == {'message': text}

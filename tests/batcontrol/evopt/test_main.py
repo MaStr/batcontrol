@@ -202,3 +202,23 @@ def test_main_entry_point_knows_nothing_about_the_optimizer():
     from batcontrol import __main__ as batcontrol_main  # pylint: disable=import-outside-toplevel
     source = pathlib.Path(batcontrol_main.__file__).read_text()
     assert 'evopt' not in source and 'optimizer' not in source
+
+
+def test_never_reads_batcontrol_config(tmp_path, monkeypatch):
+    # a broken batcontrol_config.yaml next to the optimizer's own file
+    monkeypatch.setattr(entry, 'setup_logging', lambda **k: None)
+    seen = {}
+
+    def fake_serve(config):
+        seen['config'] = config
+        return 0
+    monkeypatch.setattr(entry, 'serve', fake_serve)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'config').mkdir()
+    (tmp_path / 'config' / 'batcontrol_config.yaml').write_text(
+        'port: 9999\nbattery_control: [not, a, mapping\n', encoding='UTF-8')
+    assert entry.main([]) == 1      # default path missing: no fallback
+    (tmp_path / 'config' / 'evcc_optimizer.yaml').write_text(
+        'timezone: UTC\nport: 7051\n', encoding='UTF-8')
+    assert entry.main([]) == 0
+    assert seen['config'].port == 7051

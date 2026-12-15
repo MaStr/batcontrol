@@ -19,7 +19,8 @@ from typing import List, Optional, Tuple
 import numpy as np
 
 from .context import LogicContext
-from .ev_planner import CircuitSpec, VehicleSpec, plan_vehicles, soc_trajectory
+from .ev_planner import (
+    MIN_EFFICIENCY, CircuitSpec, VehicleSpec, plan_vehicles, soc_trajectory)
 from .grid import TimeGrid
 from .models import (
     BatteryConfig,
@@ -156,7 +157,7 @@ def solve_with_details(request: OptimizationInput, context: LogicContext,
     ft = grid.split_energy(series.ft)
     p_n = grid.split_value(series.p_N)
     p_e = grid.split_value(series.p_E)
-    eta_c = float(request.eta_c)
+    eta_c = max(float(request.eta_c), MIN_EFFICIENCY)
 
     vehicle_pos, home_pos = {}, {}
     vehicles, homes = [], []
@@ -211,7 +212,7 @@ def _build_result(request: OptimizationInput, grid: TimeGrid,
     """ Merge the internal result back onto the request slots. """
     # pylint: disable=too-many-arguments,too-many-positional-arguments
     # pylint: disable=too-many-locals
-    eta_c = float(request.eta_c)
+    eta_c = max(float(request.eta_c), MIN_EFFICIENCY)
     batteries = []
     objective = 0.0
     for index, bat in enumerate(request.batteries):

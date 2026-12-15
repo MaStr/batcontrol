@@ -110,8 +110,8 @@ tmp/                      # Throwaway experiments — NEVER committed
   `web/` stays GET-only. The simulation never touches an inverter, the `CommonLogic` singleton or
   the `DecisionJournal`. Own Docker image: `Dockerfile.evcc-optimizer` +
   `entrypoint_evcc_optimizer.sh` (no dashboard stage, port 7050, volume `/app/config`), pushed by
-  `docker-image.yml` as `<registry image>-evcc-optimizer`; the main image does not contain or
-  expose it. `Dockerfile.evcc-optimizer` copies the builder stage, uv pin, install line, labels
+  `docker-image.yml` as `<registry image>-evcc-optimizer`; the main image ships the package (it
+  installs the same wheel) but never starts or exposes it. `Dockerfile.evcc-optimizer` copies the builder stage, uv pin, install line, labels
   and ENV of `Dockerfile` - a change to one of those in `Dockerfile` goes into both files.
   Docs: `docs/integrations/evcc-optimizer.md`,
   `docs/development/evcc-optimizer-plan.md`.
