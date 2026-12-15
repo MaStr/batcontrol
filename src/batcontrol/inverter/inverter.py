@@ -478,9 +478,9 @@ class Inverter:
             models = read_model_chain(transport)
             storage_start = find_storage_model(models).start
             logger.info(
-                'Fronius Modbus storage model 124 starts at register %d, '
-                'SunSpec models: %s',
-                storage_start, format_model_chain(models))
+                'Fronius Modbus storage model 124: header at register %d, '
+                'data (WChaMax) from register %d, SunSpec models: %s',
+                storage_start - 2, storage_start, format_model_chain(models))
             grid_status_reader = None
             if config.get('backup_mode_safety_enabled', False):
                 meter_transport = FroniusModbusTcpTransport(
