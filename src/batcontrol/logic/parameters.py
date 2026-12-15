@@ -1,15 +1,15 @@
 """ Logic parameters - from the configuration to what the logic is given
 
 Turns a configuration into the CommonLogic arguments, the expert attributes
-and the CalculationParameters, for logic runs outside the control loop (the
-evcc optimizer simulation, evopt/).
+and the CalculationParameters. The single place that parses and defaults
+battery_control, battery_control_expert and peak_shaving for the logic, used
+by the control loop (core.py) and by the evcc optimizer simulation (evopt/),
+so the optimizer simulates what the loop decides.
 
-The control loop (core.py) does not use this module: it parses the same keys
-in its constructor. Both have to read a key the same way, so a change to the
-parsing or to a default of battery_control, battery_control_expert or
-peak_shaving in core.py goes in here as well. The one intended difference is
-DEFAULT_MAX_FORECAST_HOURS. Keys without an effect on a simulation
-(production_offset_percent, market_price_refresh_time) are not read.
+The one intended difference, the default of max_forecast_hours, is a
+parameter of parse_logic_settings(). Keys without an effect on the logic
+(production_offset_percent, market_price_refresh_time) are not read here;
+the control loop parses them itself.
 
 Nothing here reads the inverter or keeps state: the functions take values and
 return values.
@@ -42,7 +42,8 @@ DEFAULT_MIN_RECHARGE_AMOUNT = 100.0
 DEFAULT_CHARGE_RATE_MULTIPLIER = 1.1
 DEFAULT_ROUND_PRICE_DIGITS = 4
 # 0: unlimited. Maintainer decision: the evcc optimizer looks at the whole
-# request by default, unlike the control loop (24 h, core.py).
+# request by default, unlike the control loop, which passes its own default
+# (24 h, core.DEFAULT_MAX_FORECAST_HOURS) to parse_logic_settings().
 DEFAULT_MAX_FORECAST_HOURS = 0.0
 
 # Gap the grid charge limit keeps below always_allow_discharge_limit
@@ -72,7 +73,7 @@ class LogicSettings:  # pylint: disable=too-many-instance-attributes
     expert_attributes: Mapping[str, Any]
 
 
-def _expert_section(config: dict) -> dict:
+def expert_section(config: dict) -> dict:
     """ The battery_control_expert section, {} if absent. """
     battery_control_expert = config.get('battery_control_expert', None)
     if (battery_control_expert is not None
@@ -85,7 +86,8 @@ def _expert_section(config: dict) -> dict:
 
 
 def _parse_charge_rate_multiplier(batconfig: dict,
-                                  battery_control_expert: dict) -> float:
+                                  battery_control_expert: dict,
+                                  log: logging.Logger) -> float:
     """ charge_rate_multiplier, from battery_control_expert or the
     deprecated battery_control location. """
     # Only parse/validate whichever location will actually be used, so
@@ -102,7 +104,7 @@ def _parse_charge_rate_multiplier(batconfig: dict,
             )
         else:
             deprecation_note = 'Using it as a fallback for now.'
-        logger.warning(
+        log.warning(
             'battery_control.charge_rate_multiplier is deprecated and '
             'will be removed in a future release; use '
             'battery_control_expert.charge_rate_multiplier instead. %s',
@@ -121,13 +123,26 @@ def _parse_charge_rate_multiplier(batconfig: dict,
     return DEFAULT_CHARGE_RATE_MULTIPLIER
 
 
-def parse_logic_settings(config: dict) -> LogicSettings:
+def parse_logic_settings(
+        config: dict, *,
+        default_max_forecast_hours: float = DEFAULT_MAX_FORECAST_HOURS,
+        log: Optional[logging.Logger] = None) -> LogicSettings:
     """ Parse and validate the logic configuration.
 
-    Raises ValueError naming the key for an invalid value and logs the same
-    warnings the control loop logs at startup. A missing
+    Raises ValueError naming the key for an invalid value and logs a
+    warning for a deprecated or contradicting key. A missing
     battery_control section counts as empty.
+
+    Args:
+        config: the configuration, with battery_control,
+            battery_control_expert and peak_shaving at the top level.
+        default_max_forecast_hours: h, used when
+            battery_control_expert.max_forecast_hours is not set.
+        log: logger for the warnings, default: this module's. The control
+            loop passes its own, so its log lines keep their origin.
     """
+    if log is None:
+        log = logger
     peak_shaving = PeakShavingConfig.from_config(config)
     batconfig = config.get('battery_control', {})
 
@@ -145,7 +160,7 @@ def parse_logic_settings(config: dict) -> LogicSettings:
         batconfig)
     if (min_grid_charge_soc is not None
             and min_grid_charge_soc > max_charging_from_grid_limit):
-        logger.warning(
+        log.warning(
             'min_grid_charge_soc (%.2f) is above '
             'max_charging_from_grid_limit (%.2f); grid charging cannot '
             'reach the minimum SoC target. Increase '
@@ -154,7 +169,7 @@ def parse_logic_settings(config: dict) -> LogicSettings:
             max_charging_from_grid_limit
         )
 
-    battery_control_expert = _expert_section(config)
+    battery_control_expert = expert_section(config)
     # Validate the expert values at startup: an invalid one (e.g. a
     # soften factor of 0) must stop batcontrol here with a message that
     # names the key, not fail later in the middle of a grid recharge
@@ -162,7 +177,7 @@ def parse_logic_settings(config: dict) -> LogicSettings:
     expert_attributes = parse_logic_expert_settings(battery_control_expert)
 
     preserve_min_grid_charge_soc = False
-    max_forecast_hours = DEFAULT_MAX_FORECAST_HOURS
+    max_forecast_hours = default_max_forecast_hours
     if battery_control_expert:
         if 'preserve_min_grid_charge_soc' in battery_control_expert:
             preserve_min_grid_charge_soc = parse_bool_config(
@@ -185,7 +200,7 @@ def parse_logic_settings(config: dict) -> LogicSettings:
         preserve_min_grid_charge_soc=preserve_min_grid_charge_soc,
         peak_shaving=peak_shaving,
         charge_rate_multiplier=_parse_charge_rate_multiplier(
-            batconfig, battery_control_expert),
+            batconfig, battery_control_expert, log),
         always_allow_discharge_limit=batconfig.get(
             'always_allow_discharge_limit',
             DEFAULT_ALWAYS_ALLOW_DISCHARGE_LIMIT),
@@ -205,10 +220,9 @@ def effective_grid_charge_limit(requested: float,
     Grid charging has to stop below always_allow_discharge_limit, otherwise
     the battery oscillates between charging and discharging.
     """
-    effective = requested
     if always_allow_discharge_limit < requested:
-        effective = max(0.0, always_allow_discharge_limit - GRID_CHARGE_LIMIT_GAP)
-    return effective
+        return max(0.0, always_allow_discharge_limit - GRID_CHARGE_LIMIT_GAP)
+    return requested
 
 
 def known_rate(value) -> float:

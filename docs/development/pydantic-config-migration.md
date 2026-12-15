@@ -326,7 +326,8 @@ continue.
   code 1 without a traceback. When startup stops, the other errors are logged without the
   `warn` hint "not stopping here".
 - **No change to the accesses.** The models only validate; the core keeps reading the
-  dict exactly as before. Defaults in the models mirror the `.get()` defaults of the core.
+  dict exactly as before. Defaults in the models mirror the defaults of the core (since #554
+  the `DEFAULT_*` constants in `logic/parameters.py`, which parses the logic sections).
 - **New limits are warnings only**, using the ranges the MQTT/API setters already apply:
 
     | Key | Warns when | Setter it mirrors |
@@ -396,7 +397,8 @@ point and the first step of `Batcontrol.__init__`:
 - **Error** (stops only in `strict`): the keys in `NOT_PARSED_AT_STARTUP`, which start and
   fail in the control cycle. `max_charging_from_grid_limit` is fatal if
   `min_grid_charge_soc` is set, because the core compares the two at startup.
-- The core keeps its own parsing. It needs the parsed values, and it is the fallback if the
+- The core keeps its own parsing (for the logic sections `logic/parameters.py`, shared with
+  the evcc optimizer since #554). It needs the parsed values, and it is the fallback if the
   validation itself fails. In `warn` mode a check that raises is left out on its own, the
   findings of the other checks still count.
 

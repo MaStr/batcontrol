@@ -32,11 +32,16 @@ from .scheduler import SchedulerThread
 from .serial_executor import SerialExecutor
 
 from .logic import Logic as LogicFactory
-from .logic.logic import parse_logic_expert_settings
 from .logic import CalculationInput, CalculationParameters
 from .logic import CommonLogic
 from .logic import PeakShavingConfig
-from .logic.grid_charge_target import GridChargeTargetConfig
+from .logic.parameters import (
+    build_calculation_parameters,
+    effective_grid_charge_limit,
+    expert_section,
+    known_rate,
+    parse_logic_settings,
+)
 from .logic.decision_trace import (
     Decision, DecisionRecord, DecisionTrace, Outcome, Reason,
 )
@@ -83,12 +88,9 @@ from .config import (
     warn_unreachable_always_allow,
 )
 from .value_utils import (
-    parse_bool_config,
     parse_bool_flag,
     parse_non_negative_number,
     parse_optional_price,
-    parse_optional_ratio,
-    parse_positive_number,
     parse_switch_payload,
     parse_time_of_day,
 )
@@ -402,7 +404,15 @@ class Batcontrol:
         self.batconfig = config['battery_control']
         self.time_at_forecast_error = -1
 
-        self.peak_shaving_config = PeakShavingConfig.from_config(config)
+        # The logic configuration as configured, without runtime overrides.
+        # Parsed by logic/parameters.py, like the evcc optimizer does, so
+        # both read every key and default the same way.
+        self.logic_settings = parse_logic_settings(
+            config, default_max_forecast_hours=DEFAULT_MAX_FORECAST_HOURS,
+            log=logger)
+        settings = self.logic_settings
+
+        self.peak_shaving_config = settings.peak_shaving
         if self.peak_shaving_config.enabled:
             # Up to 0.10.0 peak shaving only ran with battery_control.type
             # "next" and was documented as having no effect otherwise, so a
@@ -437,117 +447,40 @@ class Batcontrol:
         # The limit as configured or set at runtime. The value in effect is
         # max_charging_from_grid_limit, derived from it by
         # __update_effective_grid_charge_limit().
-        self._requested_max_charging_from_grid_limit = self.batconfig.get(
-            'max_charging_from_grid_limit', 0.8)
+        self._requested_max_charging_from_grid_limit = (
+            settings.max_charging_from_grid_limit)
         self.max_charging_from_grid_limit = (
             self._requested_max_charging_from_grid_limit)
-        self.min_price_difference = self.batconfig.get(
-            'min_price_difference', 0.05)
-        self.min_price_difference_rel = self.batconfig.get(
-            'min_price_difference_rel', 0)
-        self.min_grid_charge_soc = parse_optional_ratio(
-            self.batconfig.get('min_grid_charge_soc', None),
-            'battery_control.min_grid_charge_soc'
-        )
-        self.grid_charge_target_config = (
-            GridChargeTargetConfig.from_battery_control_config(self.batconfig)
-        )
+        self.min_price_difference = settings.min_price_difference
+        self.min_price_difference_rel = settings.min_price_difference_rel
+        self.min_grid_charge_soc = settings.min_grid_charge_soc
+        self.grid_charge_target_config = settings.grid_charge_target
         self.grid_charge_target_strategy = self.grid_charge_target_config.strategy
-        self.preserve_min_grid_charge_soc = False
-        if (self.min_grid_charge_soc is not None
-                and self.min_grid_charge_soc > self.max_charging_from_grid_limit):
-            logger.warning(
-                'min_grid_charge_soc (%.2f) is above '
-                'max_charging_from_grid_limit (%.2f); grid charging cannot '
-                'reach the minimum SoC target. Increase '
-                'max_charging_from_grid_limit or lower min_grid_charge_soc.',
-                self.min_grid_charge_soc,
-                self.max_charging_from_grid_limit
-            )
+        self.preserve_min_grid_charge_soc = settings.preserve_min_grid_charge_soc
+        self.round_price_digits = settings.round_price_digits
+        # Upper bound of the forecast horizon in hours, 0: unlimited
+        self.max_forecast_hours = settings.max_forecast_hours
 
-        battery_control_expert = self.config.get(
-            'battery_control_expert', None)
-        if (battery_control_expert is not None
-                and not isinstance(battery_control_expert, dict)):
-            raise ValueError(
-                'battery_control_expert must be a mapping of key: value '
-                f'settings, got {type(battery_control_expert).__name__}'
-            )
-        battery_control_expert = battery_control_expert or {}
-
-        self.round_price_digits = 4
+        # Expert keys without an effect on the logic, read by the loop only
         self.production_offset_percent = 1.0  # Default: no offset
         self.market_price_refresh_time = "12:30"
-        # Upper bound of the forecast horizon in hours, 0: unlimited
-        self.max_forecast_hours = DEFAULT_MAX_FORECAST_HOURS
-
-        # Validate the expert values at startup: an invalid one (e.g. a
-        # soften factor of 0) must stop batcontrol here with a message that
-        # names the key, not fail later in the middle of a grid recharge
-        # calculation. The logic factory applies the same parsed values.
-        logic_expert_settings = parse_logic_expert_settings(
-            battery_control_expert)
-        self.round_price_digits = logic_expert_settings.get(
-            'round_price_digits', self.round_price_digits)
-
+        battery_control_expert = expert_section(config)
         if battery_control_expert:
             if 'production_offset_percent' in battery_control_expert:
                 self.production_offset_percent = parse_non_negative_number(
                     battery_control_expert['production_offset_percent'],
                     'battery_control_expert.production_offset_percent')
-            if 'preserve_min_grid_charge_soc' in battery_control_expert:
-                self.preserve_min_grid_charge_soc = parse_bool_config(
-                    battery_control_expert['preserve_min_grid_charge_soc'],
-                    'battery_control_expert.preserve_min_grid_charge_soc')
-            if 'max_forecast_hours' in battery_control_expert:
-                self.max_forecast_hours = parse_non_negative_number(
-                    battery_control_expert['max_forecast_hours'],
-                    'battery_control_expert.max_forecast_hours')
             self.market_price_refresh_time = parse_time_of_day(
                 battery_control_expert.get(
                     'market_price_refresh_time',
                     self.market_price_refresh_time),
                 'battery_control_expert.market_price_refresh_time')
 
-        # Only parse/validate whichever location will actually be used, so
-        # an invalid deprecated battery_control value never blocks startup
-        # when battery_control_expert (which takes priority) is valid.
-        legacy_present = 'charge_rate_multiplier' in self.batconfig
-        expert_present = 'charge_rate_multiplier' in battery_control_expert
-        if legacy_present:
-            if expert_present:
-                deprecation_note = (
-                    'It is ignored because '
-                    'battery_control_expert.charge_rate_multiplier is '
-                    'also set.'
-                )
-            else:
-                deprecation_note = 'Using it as a fallback for now.'
-            logger.warning(
-                'battery_control.charge_rate_multiplier is deprecated and '
-                'will be removed in a future release; use '
-                'battery_control_expert.charge_rate_multiplier instead. %s',
-                deprecation_note
-            )
-        if expert_present:
-            charge_rate_multiplier = parse_positive_number(
-                battery_control_expert['charge_rate_multiplier'],
-                'battery_control_expert.charge_rate_multiplier'
-            )
-        elif legacy_present:
-            charge_rate_multiplier = parse_positive_number(
-                self.batconfig['charge_rate_multiplier'],
-                'battery_control.charge_rate_multiplier'
-            )
-        else:
-            charge_rate_multiplier = 1.1
-
         self.general_logic = CommonLogic.get_instance(
-            charge_rate_multiplier=charge_rate_multiplier,
-            always_allow_discharge_limit=self.batconfig.get(
-                'always_allow_discharge_limit', 0.9),
+            charge_rate_multiplier=settings.charge_rate_multiplier,
+            always_allow_discharge_limit=settings.always_allow_discharge_limit,
             max_capacity=self.inverter.get_max_capacity(),
-            min_charge_energy=self.batconfig.get('min_recharge_amount', 100.0)
+            min_charge_energy=settings.min_charge_energy
         )
         self.configured_parameters = self.__capture_configured_parameters()
 
@@ -884,11 +817,7 @@ class Batcontrol:
         reach the logic as a tiny or bogus rate, because the logic would
         then conclude that later cheap slots cannot deliver anything.
         """
-        rate = getattr(self.inverter, 'max_grid_charge_rate', None)
-        if isinstance(rate, bool) or not isinstance(rate, (int, float)):
-            return 0.0
-        rate = as_number(rate, 0.0)
-        return rate if rate > 0 else 0.0
+        return known_rate(getattr(self.inverter, 'max_grid_charge_rate', None))
 
     def _max_forecast_slots(self) -> float:
         """ Number of slots the forecast horizon may cover, the current
@@ -1308,17 +1237,12 @@ class Batcontrol:
             the schedule preview, so the preview cannot drift from what the
             loop decides with. Runs under the control lock (reads the
             battery values cached this cycle). """
-        return CalculationParameters(
-            max_charging_from_grid_limit,
-            self.min_price_difference,
-            self.min_price_difference_rel,
-            self.get_max_capacity(),
-            # Lets the logic check whether a later cheap slot can deliver the
-            # required energy at all. 0 (unknown) keeps the logic from
-            # relying on it.
+        return build_calculation_parameters(
+            max_charging_from_grid_limit=max_charging_from_grid_limit,
+            min_price_difference=self.min_price_difference,
+            min_price_difference_rel=self.min_price_difference_rel,
+            max_capacity=self.get_max_capacity(),
             max_grid_charge_rate=self._known_max_grid_charge_rate(),
-            # always_allow_discharge_limit is a real SoC and refers to the
-            # capacity at 100 % SoC, not to max_capacity.
             gross_capacity=self.__gross_capacity(),
             min_grid_charge_soc=self.min_grid_charge_soc,
             preserve_min_grid_charge_soc=self.preserve_min_grid_charge_soc,
@@ -1353,7 +1277,7 @@ class Batcontrol:
         if (self._grid_charge_locked
                 and self._pre_lock_max_charging_from_grid_limit is not None):
             requested = self._pre_lock_max_charging_from_grid_limit
-        grid_limit = self._effective_grid_charge_limit(
+        grid_limit = effective_grid_charge_limit(
             requested, self.general_logic.get_always_allow_discharge_limit())
 
         self.schedule_inputs = ScheduleInputs(
@@ -1843,16 +1767,6 @@ class Batcontrol:
         """
         return self._requested_max_charging_from_grid_limit
 
-    @staticmethod
-    def _effective_grid_charge_limit(requested: float,
-                                     discharge_limit: float) -> float:
-        """ The grid charge limit in effect: below always_allow_discharge,
-            otherwise the battery oscillates between charging and
-            discharging. """
-        if discharge_limit < requested:
-            return max(0.0, discharge_limit - 0.01)
-        return requested
-
     def __update_effective_grid_charge_limit(self) -> bool:
         """ Derive the grid charge limit in effect from the requested one.
 
@@ -1866,7 +1780,7 @@ class Batcontrol:
         """
         requested = self._requested_max_charging_from_grid_limit
         discharge_limit = self.general_logic.get_always_allow_discharge_limit()
-        effective = self._effective_grid_charge_limit(requested, discharge_limit)
+        effective = effective_grid_charge_limit(requested, discharge_limit)
         if effective == self.max_charging_from_grid_limit:
             return False
         if effective < requested:

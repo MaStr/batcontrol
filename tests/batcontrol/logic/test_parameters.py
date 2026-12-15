@@ -31,7 +31,7 @@ def _config(battery_control=None, expert=None, **extra):
 
 
 class TestParseLogicSettings:
-    """ parse_logic_settings reads the keys like core.py does """
+    """ parse_logic_settings reads the logic keys for the loop and evopt """
 
     def test_defaults_equal_the_core_defaults(self):
         settings = parse_logic_settings(_config())
@@ -52,10 +52,10 @@ class TestParseLogicSettings:
         assert dict(settings.expert_attributes) == {}
 
     def test_defaults_match_the_config_models(self):
-        """ The Pydantic model mirrors the defaults of core.py; a default
-        changed there has to change in parse_logic_settings too. The
-        expert defaults are not in the model, max_forecast_hours differs
-        on purpose (0 here, 24 h in the control loop). """
+        """ The Pydantic model repeats the defaults of parse_logic_settings;
+        a default changed in one has to change in the other. The expert
+        defaults are not in the model, max_forecast_hours is a parameter
+        (0 by default, 24 h passed by the control loop). """
         model = BatteryControlSection()
         settings = parse_logic_settings(_config())
         assert settings.logic_type == model.type
@@ -141,6 +141,25 @@ class TestParseLogicSettings:
                 {'charge_rate_multiplier': 1.25}))
         assert settings.charge_rate_multiplier == 1.25
         assert any('ignored' in msg for msg in caplog.messages)
+
+    def test_default_max_forecast_hours_is_a_parameter(self):
+        """ The control loop passes its own default (#554); a configured
+        value wins over either default. """
+        assert parse_logic_settings(
+            _config(), default_max_forecast_hours=24).max_forecast_hours == 24
+        assert parse_logic_settings(
+            _config(expert={'max_forecast_hours': 6}),
+            default_max_forecast_hours=24).max_forecast_hours == 6
+
+    def test_warnings_go_to_the_given_logger(self, caplog):
+        """ The control loop keeps the origin of its startup warnings. """
+        with caplog.at_level(logging.WARNING):
+            parse_logic_settings(
+                _config({'charge_rate_multiplier': 1.3,
+                         'min_grid_charge_soc': 0.85}),
+                log=logging.getLogger('batcontrol.core'))
+        assert [record.name for record in caplog.records] == [
+            'batcontrol.core', 'batcontrol.core']
 
     def test_warns_when_min_grid_charge_soc_exceeds_limit(self, caplog):
         with caplog.at_level(logging.WARNING):

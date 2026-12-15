@@ -21,7 +21,9 @@ Four kinds of findings:
   They never stop batcontrol.
 - Unknown keys: silently ignored by the code, most likely a typo.
 
-Defaults mirror the .get() defaults in core.py; they are only used for the
+Defaults mirror the DEFAULT_* constants of logic/parameters.py, which parses
+these sections for the control loop and the evcc optimizer (guarded by
+test_defaults_match_the_config_models); they are only used for the
 cross-checks below, never handed back to the code.
 """
 import math
