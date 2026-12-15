@@ -12,6 +12,11 @@ from .baseclass import (
 from .fronius_modbus import FroniusModbusGridStatusReader
 from .fronius_modbus import FroniusModbusInverter
 from .fronius_modbus import FroniusModbusTcpTransport
+from .fronius_modbus import (
+    SunSpecError,
+    format_model_chain,
+    locate_storage_model,
+)
 from .fronius_modbus.commands import revert_seconds_problem
 from ..mqtt_api import is_topic_filter
 from .group import InverterGroup
@@ -475,6 +480,11 @@ class Inverter:
                 port=config.get('port', 502),
                 unit_id=config.get('unit_id', 1),
             )
+            models, storage_start = locate_storage_model(transport)
+            logger.info(
+                'Fronius Modbus storage model 124: header at register %d, '
+                'data (WChaMax) from register %d, SunSpec models: %s',
+                storage_start - 2, storage_start, format_model_chain(models))
             grid_status_reader = None
             if config.get('backup_mode_safety_enabled', False):
                 meter_transport = FroniusModbusTcpTransport(
@@ -486,10 +496,12 @@ class Inverter:
                 grid_status_reader = FroniusModbusGridStatusReader(
                     transport,
                     meter_transport,
+                    models,
                 )
             return FroniusModbusInverter(
                 transport,
                 max_charge_rate=config['max_grid_charge_rate'],
+                storage_start=storage_start,
                 capacity=config['capacity'],
                 min_soc=config.get('min_soc', DEFAULT_MIN_SOC),
                 max_soc=config.get('max_soc', DEFAULT_MAX_SOC),
@@ -497,7 +509,10 @@ class Inverter:
                 grid_status_reader=grid_status_reader,
                 extra_transports=extra_transports,
             )
-        except Exception:  # pylint: disable=broad-exception-caught
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            if isinstance(exc, SunSpecError):
+                logger.error('Fronius Modbus inverter %s cannot be used: %s',
+                             config['address'], exc)
             for opened_transport in [transport, *extra_transports]:
                 close = getattr(opened_transport, 'close', None)
                 if close is not None:

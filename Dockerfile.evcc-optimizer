@@ -1,0 +1,86 @@
+# Separate image for the evcc optimizer API (python -m batcontrol.evopt).
+# The batcontrol control loop is in the main Dockerfile; this image only
+# serves evcc's OPTIMIZER_URI interface and has its own configuration file.
+#
+# No dashboard stage: the optimizer never serves the web layer, and the wheel
+# builds fine without src/batcontrol/web/static (package data is a glob that
+# may match nothing; .dockerignore excludes that folder anyway).
+#
+# Keep the builder stage, the uv pin, the piwheels/PyPI install line, the
+# labels and the ENV block in sync with the main Dockerfile by hand -
+# Dependabot only keeps the base image tags aligned.
+
+# Stage 1: Build Stage
+FROM python:3.15-alpine AS builder
+
+# Install uv for fast, reliable Python packaging
+COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
+
+WORKDIR /build
+
+# Copy only whats needed for dependencies first
+COPY pyproject.toml LICENSE README.md ./
+
+# Copy the rest of the source files
+COPY ./src ./src
+
+# Build a wheel
+RUN uv build --wheel --out-dir /wheels
+
+# Stage 2: Build the final image
+FROM python:3.15-alpine
+
+ARG VERSION
+ARG GIT_SHA
+
+LABEL version="${VERSION}"
+LABEL git-sha="${GIT_SHA}"
+LABEL description="This is a Docker image for the evcc optimizer API of the BatControl project."
+LABEL maintainer="matthias.strubel@aod-rpg.de"
+
+# Install uv for fast, reliable Python packaging
+COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
+
+# Copy the built wheel from the builder stage and install it
+COPY --from=builder /wheels /wheels
+
+# Install runtime dependencies using uv
+# Prefer piwheels for compatible wheels and fall back to PyPI
+RUN uv pip install --system --no-cache --index-url https://piwheels.org/simple --extra-index-url https://pypi.org/simple /wheels/*.whl && \
+    rm -rf /wheels /usr/local/bin/uv
+
+ENV BATCONTROL_VERSION=${VERSION}
+ENV BATCONTROL_GIT_SHA=${GIT_SHA}
+ENV BATCONTROL_RUNTIME_ENV="docker"
+# Set default timezone to UTC, override with -e TZ=Europe/Berlin or similar
+# when starting the container
+# or set the timezone in docker-compose.yml in the environment section.
+# This only sets the clock of the container (log timestamps); the time zone
+# of the peak shaving hour rule is the key "timezone" in evcc_optimizer.yaml.
+ENV TZ=UTC
+
+# Create the app directory and copy the app files
+RUN mkdir -p /app /app/config
+WORKDIR /app
+
+# Copy all the other necessary runtime files
+COPY LICENSE THIRD-PARTY-LICENSES.md entrypoint_evcc_optimizer.sh ./
+COPY config/evcc_optimizer_dummy.yaml ./config_template/evcc_optimizer_dummy.yaml
+
+# Set the scripts as executable
+RUN chmod +x entrypoint_evcc_optimizer.sh
+
+# The optimizer logs to stdout only, so there is no logs volume.
+VOLUME ["/app/config"]
+
+# evcc optimizer API (OPTIMIZER_URI of evcc). The bind address has to be
+# 0.0.0.0 (the default) for a published port to work. Another port in
+# evcc_optimizer.yaml needs a matching published port.
+EXPOSE 7050
+
+# Asks the port and host from the configuration file, so a changed port is
+# honoured. 0.0.0.0 / :: are reached through the loopback address.
+HEALTHCHECK --interval=60s --timeout=15s --start-period=30s --retries=3 \
+  CMD ["python", "-c", "import urllib.request as u; from batcontrol.evopt.config import load_evopt_config as l; c = l('/app/config/evcc_optimizer.yaml'); h = {'0.0.0.0': '127.0.0.1', '::': '::1'}.get(c.host, c.host); h = '[' + h + ']' if ':' in h else h; u.urlopen('http://%s:%d/optimize/health' % (h, c.port), timeout=10)"]
+
+CMD ["/bin/sh", "/app/entrypoint_evcc_optimizer.sh"]

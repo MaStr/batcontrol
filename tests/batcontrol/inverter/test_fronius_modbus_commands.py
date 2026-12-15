@@ -2,11 +2,6 @@ import pytest
 
 from batcontrol.inverter.fronius_modbus.commands import (
     FULL_RATE_PERCENT,
-    REG_CHAGRISET,
-    REG_INWRTE,
-    REG_OUTWRTE,
-    REG_RVRT_TMS,
-    REG_STORCTL_MOD,
     STORCTL_CHARGE_LIMIT,
     STORCTL_DISCHARGE_LIMIT,
     build_allow_discharge_register_writes,
@@ -16,6 +11,13 @@ from batcontrol.inverter.fronius_modbus.commands import (
     signed_to_unsigned_16,
     watts_to_pct_register_value,
 )
+
+STORAGE_START = 40345
+REG_STORCTL_MOD = 40348
+REG_OUTWRTE = 40355
+REG_INWRTE = 40356
+REG_RVRT_TMS = 40358
+REG_CHAGRISET = 40360
 
 
 def as_write_map(writes):
@@ -49,7 +51,7 @@ def test_signed_to_unsigned_16_masks_large_negative_values():
 
 def test_force_charge_uses_negative_outwrte_value():
     write_map = as_write_map(
-        build_force_charge_register_writes(3000, 5000, revert_seconds=900)
+        build_force_charge_register_writes(STORAGE_START, 3000, 5000, revert_seconds=900)
     )
 
     assert list(write_map.keys()) == [
@@ -67,7 +69,9 @@ def test_force_charge_uses_negative_outwrte_value():
 
 
 def test_avoid_discharge_sets_zero_outwrte_and_preserves_revert_timer():
-    write_map = as_write_map(build_avoid_discharge_register_writes(revert_seconds=900))
+    write_map = as_write_map(
+        build_avoid_discharge_register_writes(STORAGE_START, revert_seconds=900)
+    )
 
     assert list(write_map.keys()) == [
         REG_RVRT_TMS,
@@ -82,7 +86,7 @@ def test_avoid_discharge_sets_zero_outwrte_and_preserves_revert_timer():
 
 
 def test_allow_discharge_restores_auto_defaults_and_clears_revert_timer():
-    write_map = as_write_map(build_allow_discharge_register_writes())
+    write_map = as_write_map(build_allow_discharge_register_writes(STORAGE_START))
 
     assert list(write_map.keys()) == [
         REG_STORCTL_MOD,
@@ -99,6 +103,7 @@ def test_allow_discharge_restores_auto_defaults_and_clears_revert_timer():
 def test_limit_battery_charge_uses_positive_inwrte_and_preserves_discharge():
     write_map = as_write_map(
         build_limit_battery_charge_register_writes(
+            STORAGE_START,
             2000,
             5000,
             revert_seconds=900,
@@ -118,26 +123,32 @@ def test_limit_battery_charge_uses_positive_inwrte_and_preserves_discharge():
 
 
 def test_force_charge_clamps_above_max_charge_rate():
-    write_map = as_write_map(build_force_charge_register_writes(6000, 5000))
+    write_map = as_write_map(
+        build_force_charge_register_writes(STORAGE_START, 6000, 5000)
+    )
 
     assert write_map[REG_OUTWRTE] == signed_to_unsigned_16(-10000)
 
 
 def test_limit_battery_charge_clamps_above_max_charge_rate():
-    write_map = as_write_map(build_limit_battery_charge_register_writes(6000, 5000))
+    write_map = as_write_map(
+        build_limit_battery_charge_register_writes(STORAGE_START, 6000, 5000)
+    )
 
     assert write_map[REG_INWRTE] == FULL_RATE_PERCENT
 
 
 def test_limit_battery_charge_handles_zero_rate():
-    write_map = as_write_map(build_limit_battery_charge_register_writes(0, 5000))
+    write_map = as_write_map(
+        build_limit_battery_charge_register_writes(STORAGE_START, 0, 5000)
+    )
 
     assert write_map[REG_INWRTE] == 0
 
 
 def test_force_charge_allows_zero_revert_timer_when_requested():
     write_map = as_write_map(
-        build_force_charge_register_writes(3000, 5000, revert_seconds=0)
+        build_force_charge_register_writes(STORAGE_START, 3000, 5000, revert_seconds=0)
     )
 
     assert write_map[REG_RVRT_TMS] == 0
@@ -145,7 +156,7 @@ def test_force_charge_allows_zero_revert_timer_when_requested():
 
 def test_limit_battery_charge_allows_zero_revert_timer_when_requested():
     write_map = as_write_map(
-        build_limit_battery_charge_register_writes(2000, 5000, revert_seconds=0)
+        build_limit_battery_charge_register_writes(STORAGE_START, 2000, 5000, revert_seconds=0)
     )
 
     assert write_map[REG_RVRT_TMS] == 0
@@ -161,7 +172,7 @@ def test_limit_battery_charge_allows_zero_revert_timer_when_requested():
 )
 def test_builders_reject_negative_revert_seconds(builder, args):
     with pytest.raises(ValueError, match="revert_seconds must be a whole number between 0 and 28800"):
-        builder(*args, revert_seconds=-1)
+        builder(STORAGE_START, *args, revert_seconds=-1)
 
 
 @pytest.mark.parametrize(
@@ -174,10 +185,10 @@ def test_builders_reject_negative_revert_seconds(builder, args):
 )
 def test_builders_reject_too_large_revert_seconds(builder, args):
     with pytest.raises(ValueError, match="revert_seconds must be a whole number between 0 and 28800"):
-        builder(*args, revert_seconds=28801)
+        builder(STORAGE_START, *args, revert_seconds=28801)
 
 
 def test_max_revert_seconds_is_accepted():
     write_map = as_write_map(
-        build_avoid_discharge_register_writes(revert_seconds=28800))
+        build_avoid_discharge_register_writes(STORAGE_START, revert_seconds=28800))
     assert write_map[REG_RVRT_TMS] == 28800

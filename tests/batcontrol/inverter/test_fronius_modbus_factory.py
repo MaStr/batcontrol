@@ -1,7 +1,10 @@
 import pytest
 
 from batcontrol.inverter.fronius_modbus.inverter import FroniusModbusInverter
+from batcontrol.inverter.fronius_modbus.sunspec import read_model_chain
 from batcontrol.inverter.inverter import Inverter
+
+from .sunspec_device import INT_SF_CHAIN, SunSpecDevice, register_map
 
 
 @pytest.fixture(autouse=True)
@@ -14,8 +17,14 @@ def reset_inverter_counter():
     Inverter.num_inverters = original_value
 
 
+def _inverter_transport(mocker):
+    """Mock transport that answers like an inverter (SunSpec int+SF)."""
+    device = SunSpecDevice(register_map(INT_SF_CHAIN))
+    return mocker.MagicMock(wraps=device)
+
+
 def test_factory_creates_fronius_modbus_inverter_with_expected_defaults(mocker):
-    mock_transport = mocker.MagicMock()
+    mock_transport = _inverter_transport(mocker)
     mock_transport_cls = mocker.patch(
         "batcontrol.inverter.inverter.FroniusModbusTcpTransport",
         autospec=True,
@@ -41,7 +50,7 @@ def test_factory_creates_fronius_modbus_inverter_with_expected_defaults(mocker):
 
 
 def test_factory_passes_explicit_fronius_modbus_config_values(mocker):
-    mock_transport = mocker.MagicMock()
+    mock_transport = _inverter_transport(mocker)
     mock_transport_cls = mocker.patch(
         "batcontrol.inverter.inverter.FroniusModbusTcpTransport",
         autospec=True,
@@ -76,7 +85,7 @@ def test_factory_accepts_fronius_modbus_type_case_insensitively(mocker):
     mocker.patch(
         "batcontrol.inverter.inverter.FroniusModbusTcpTransport",
         autospec=True,
-        return_value=mocker.MagicMock(),
+        return_value=_inverter_transport(mocker),
     )
 
     config = {
@@ -100,7 +109,7 @@ def test_factory_requires_minimal_fronius_modbus_config(mocker, missing_key):
     mocker.patch(
         "batcontrol.inverter.inverter.FroniusModbusTcpTransport",
         autospec=True,
-        return_value=mocker.MagicMock(),
+        return_value=_inverter_transport(mocker),
     )
 
     config = {
@@ -117,7 +126,7 @@ def test_factory_requires_minimal_fronius_modbus_config(mocker, missing_key):
 
 
 def test_factory_accepts_legacy_max_charge_rate_alias_for_fronius_modbus(mocker):
-    mock_transport = mocker.MagicMock()
+    mock_transport = _inverter_transport(mocker)
     mock_transport_cls = mocker.patch(
         "batcontrol.inverter.inverter.FroniusModbusTcpTransport",
         autospec=True,
@@ -140,7 +149,7 @@ def test_factory_accepts_legacy_max_charge_rate_alias_for_fronius_modbus(mocker)
 
 
 def test_factory_wires_optional_fronius_modbus_backup_mode_safety(mocker):
-    inverter_transport = mocker.MagicMock()
+    inverter_transport = _inverter_transport(mocker)
     meter_transport = mocker.MagicMock()
     mock_transport_cls = mocker.patch(
         "batcontrol.inverter.inverter.FroniusModbusTcpTransport",
@@ -174,6 +183,7 @@ def test_factory_wires_optional_fronius_modbus_backup_mode_safety(mocker):
     mock_grid_status_reader_cls.assert_called_once_with(
         inverter_transport,
         meter_transport,
+        read_model_chain(inverter_transport),
     )
     assert inverter.control.grid_status_reader is grid_status_reader
     assert inverter.extra_transports == [meter_transport]
@@ -183,7 +193,7 @@ def test_factory_defaults_fronius_modbus_meter_unit_id_for_backup_mode_safety(mo
     mock_transport_cls = mocker.patch(
         "batcontrol.inverter.inverter.FroniusModbusTcpTransport",
         autospec=True,
-        side_effect=[mocker.MagicMock(), mocker.MagicMock()],
+        side_effect=[_inverter_transport(mocker), mocker.MagicMock()],
     )
     mocker.patch(
         "batcontrol.inverter.inverter.FroniusModbusGridStatusReader",
@@ -208,7 +218,7 @@ def test_factory_defaults_fronius_modbus_meter_unit_id_for_backup_mode_safety(mo
 
 
 def test_factory_closes_primary_transport_when_backup_meter_transport_fails(mocker):
-    inverter_transport = mocker.MagicMock()
+    inverter_transport = _inverter_transport(mocker)
     mocker.patch(
         "batcontrol.inverter.inverter.FroniusModbusTcpTransport",
         autospec=True,

@@ -2,19 +2,20 @@
 
 from dataclasses import dataclass
 
-
-REG_WCHAMAX = 40345
-REG_STORCTL_MOD = 40348
-REG_MIN_RSV_PCT = 40350
-REG_CHASTATE = 40351
-REG_CHAST = 40354
-REG_OUTWRTE = 40355
-REG_INWRTE = 40356
-REG_RVRT_TMS = 40358
-REG_CHAGRISET = 40360
-REG_WCHAMAX_SF = 40361
-REG_CHASTATE_SF = 40365
-REG_INOUTWRTE_SF = 40368
+from .registers import (
+    OFFSET_CHAGRISET,
+    OFFSET_CHAST,
+    OFFSET_CHASTATE,
+    OFFSET_CHASTATE_SF,
+    OFFSET_INOUTWRTE_SF,
+    OFFSET_INWRTE,
+    OFFSET_MIN_RSV_PCT,
+    OFFSET_OUTWRTE,
+    OFFSET_RVRT_TMS,
+    OFFSET_STORCTL_MOD,
+    OFFSET_WCHAMAX,
+    OFFSET_WCHAMAX_SF,
+)
 
 CHAGRISET_ENABLED = 1
 SUNSPEC_SF_NOT_IMPLEMENTED = -32768
@@ -58,6 +59,8 @@ def decode_scale_factor(raw_value: int) -> int:
 def decode_storage_status(registers: dict[int, int]) -> FroniusStorageStatus:
     """Decode the known Fronius storage control/status registers.
 
+    ``registers`` maps the offset within SunSpec model 124 to the raw value.
+
     The register set and scale handling here match the behavior observed in:
     - local live read-only probing
     - `fronius-modbus-control`
@@ -68,51 +71,51 @@ def decode_storage_status(registers: dict[int, int]) -> FroniusStorageStatus:
     `fronius-modbus-control` interpretation that `1` means grid charging is
     enabled.
     """
-    required_registers = [
-        REG_WCHAMAX,
-        REG_STORCTL_MOD,
-        REG_MIN_RSV_PCT,
-        REG_CHASTATE,
-        REG_CHAST,
-        REG_OUTWRTE,
-        REG_INWRTE,
-        REG_RVRT_TMS,
-        REG_CHAGRISET,
-        REG_WCHAMAX_SF,
-        REG_CHASTATE_SF,
-        REG_INOUTWRTE_SF,
+    required_offsets = [
+        OFFSET_WCHAMAX,
+        OFFSET_STORCTL_MOD,
+        OFFSET_MIN_RSV_PCT,
+        OFFSET_CHASTATE,
+        OFFSET_CHAST,
+        OFFSET_OUTWRTE,
+        OFFSET_INWRTE,
+        OFFSET_RVRT_TMS,
+        OFFSET_CHAGRISET,
+        OFFSET_WCHAMAX_SF,
+        OFFSET_CHASTATE_SF,
+        OFFSET_INOUTWRTE_SF,
     ]
 
-    for register in required_registers:
-        if register not in registers:
-            raise KeyError(f"Missing required register {register}")
+    for offset in required_offsets:
+        if offset not in registers:
+            raise KeyError(f"Missing required register offset {offset}")
 
-    soc_scale_factor = unsigned_to_signed_16(registers[REG_CHASTATE_SF])
-    rate_scale_factor = unsigned_to_signed_16(registers[REG_INOUTWRTE_SF])
-    wchamax_scale_factor = decode_scale_factor(registers[REG_WCHAMAX_SF])
+    soc_scale_factor = unsigned_to_signed_16(registers[OFFSET_CHASTATE_SF])
+    rate_scale_factor = unsigned_to_signed_16(registers[OFFSET_INOUTWRTE_SF])
+    wchamax_scale_factor = decode_scale_factor(registers[OFFSET_WCHAMAX_SF])
 
     return FroniusStorageStatus(
-        max_charge_rate_w=registers[REG_WCHAMAX] * (10 ** wchamax_scale_factor),
-        storage_control_mode=registers[REG_STORCTL_MOD],
+        max_charge_rate_w=registers[OFFSET_WCHAMAX] * (10 ** wchamax_scale_factor),
+        storage_control_mode=registers[OFFSET_STORCTL_MOD],
         minimum_reserve_pct=decode_scaled_percent(
-            registers[REG_MIN_RSV_PCT],
+            registers[OFFSET_MIN_RSV_PCT],
             soc_scale_factor,
         ),
         soc_pct=decode_scaled_percent(
-            registers[REG_CHASTATE],
+            registers[OFFSET_CHASTATE],
             soc_scale_factor,
         ),
-        charge_status=registers[REG_CHAST],
+        charge_status=registers[OFFSET_CHAST],
         discharge_rate_pct=decode_scaled_percent(
-            unsigned_to_signed_16(registers[REG_OUTWRTE]),
+            unsigned_to_signed_16(registers[OFFSET_OUTWRTE]),
             rate_scale_factor,
         ),
         charge_rate_pct=decode_scaled_percent(
-            unsigned_to_signed_16(registers[REG_INWRTE]),
+            unsigned_to_signed_16(registers[OFFSET_INWRTE]),
             rate_scale_factor,
         ),
-        revert_seconds=registers[REG_RVRT_TMS],
-        grid_charging_enabled=registers[REG_CHAGRISET] == CHAGRISET_ENABLED,
+        revert_seconds=registers[OFFSET_RVRT_TMS],
+        grid_charging_enabled=registers[OFFSET_CHAGRISET] == CHAGRISET_ENABLED,
         soc_scale_factor=soc_scale_factor,
         rate_scale_factor=rate_scale_factor,
     )

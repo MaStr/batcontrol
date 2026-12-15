@@ -21,6 +21,8 @@ from batcontrol.inverter.resilient_wrapper import ResilientInverterWrapper
 from batcontrol.logic.common import CommonLogic
 from batcontrol.setup import load_config
 
+from ..inverter.sunspec_device import INT_SF_CHAIN, register_map
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DUMMY_CONFIG = REPO_ROOT / 'config' / 'batcontrol_config_dummy.yaml'
 CONFIG_LOGGER = 'batcontrol.config'
@@ -409,6 +411,12 @@ class TestStopsBeforeTheInverter:
             except OSError:
                 pass
         mocker.patch.object(ModbusTCPClient, 'connect', connect_anyway)
+        # ... and has the SunSpec models the driver looks for at startup
+        registers = register_map(INT_SF_CHAIN)
+        mocker.patch.object(
+            ModbusTCPClient, 'read_holding_registers',
+            lambda _client, address, count: [
+                registers[address + offset] for offset in range(count)])
         with pytest.raises((ValueError, TypeError, AttributeError, KeyError,
                             RuntimeError, OverflowError)):
             start({**base_config(), **copy.deepcopy(changes)})

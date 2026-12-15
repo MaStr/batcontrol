@@ -135,7 +135,14 @@ Both files are deleted after a successful restore. The Solar.API stays enabled â
 ## fronius-modbus
 This enables the Fronius Modbus TCP inverter backend. It controls a Fronius GEN24/BYD battery through SunSpec storage-control registers and does not require inverter web-login credentials.
 
-Enable Modbus TCP in the Fronius inverter web UI before using this backend.
+Before using this backend, set up Modbus in the inverter web UI under **Communication > Modbus**:
+
+- **TCP Server** on (some UI versions call it Modbus "slave mode TCP"), port 502.
+- **Allow Control** on (also called "Inverter control via Modbus"). Without it, the inverter rejects battery-control writes.
+- If **Restrict Control** is on, enter the IP address of the machine batcontrol runs on.
+- **SunSpec Model Type**: "float" or "int + SF", both work, see [SunSpec model type](#sunspec-model-type).
+
+The inverter offers the battery-control model (SunSpec model 124) only with a battery configured. A GEN24 without battery, a Verto without storage and a Tauro cannot be used with this backend.
 
 ```yaml
 inverter:
@@ -163,11 +170,27 @@ If you set it, choose a value well above the evaluation interval (for example `9
 
 ### Charge rate and `WChaMax`
 
-The inverter takes charge and discharge limits as a percentage (`InWRte`/`OutWRte`, SunSpec model 124). 100 % is the maximum charge rate the inverter reports itself (`WChaMax`, register 40345), not `max_grid_charge_rate`. batcontrol reads `WChaMax` with every storage status read and converts the requested rate in watts against it.
+The inverter takes charge and discharge limits as a percentage (`InWRte`/`OutWRte`, SunSpec model 124). 100 % is the maximum charge rate the inverter reports itself (`WChaMax`), not `max_grid_charge_rate`. batcontrol reads `WChaMax` with every storage status read and converts the requested rate in watts against it.
 
 `max_grid_charge_rate` is only batcontrol's own upper limit: a requested rate above it is capped before the conversion. You can set it lower than `WChaMax` to charge more slowly than the hardware allows. If it is set higher than `WChaMax`, batcontrol logs a warning and the inverter limit applies.
 
 If `WChaMax` cannot be read or is 0, batcontrol falls back to converting against `max_grid_charge_rate` and logs a warning.
+
+### SunSpec model type
+
+The inverter web UI offers two SunSpec model types, "float" and "int + SF". They place the battery-control model (124) at different addresses, and the addresses also differ between inverter types. batcontrol therefore reads the list of SunSpec models of the inverter at startup and takes the addresses from there, so both types work without any setting. The log shows the result:
+
+```
+Fronius Modbus storage model 124: header at register 40353, data (WChaMax) from register 40355, SunSpec models: (1,65) (113,60) (120,26) ...
+```
+
+The log shows Modbus addresses, counted from 0, like the start addresses in the Fronius Modbus manual. The Fronius register tables list register numbers, which are one higher: `WChaMax` at address 40355 is register 40356 there. The header holds the model ID (124) and its length (24); the fields of the model follow it.
+
+batcontrol stops at startup with an error that lists the models it found if the inverter does not offer model 124 with the expected length. It never falls back to fixed addresses, because a write could then change a different inverter setting.
+
+**Changing the model type while batcontrol runs:** batcontrol checks the header of model 124 with every storage read, before every command and after it. If that check or a Modbus request fails with an error from the inverter (not a connection error), batcontrol reads the model list again, with the same checks as at startup. If model 124 has moved, it logs a warning with the old and the new address and repeats the read or command once at the new place, in the same control cycle. No restart of batcontrol is needed. If model 124 is still at the same place, the original error is reported. If model 124 cannot be found any more, batcontrol logs an error and writes nothing; the resilient wrapper then treats it like an unreachable inverter.
+
+**Other Modbus TCP clients of the inverter, for example evcc with the `fronius-gen24` template, must be restarted after a change of the model type.** They usually read the model list only once and use the old, shifted registers until then.
 
 ### Connection recovery
 
@@ -186,6 +209,10 @@ Optional backup-mode safety settings:
 ```
 
 With backup-mode safety enabled, restrictive battery-control writes are only sent while the grid is detected as available. If grid status is off-grid, unknown, or unreadable, batcontrol restores allow-discharge mode instead.
+
+The grid status comes from the frequency of the inverter (SunSpec models 101-103 or 111-113) and of the meter (models 201-204 or 211-214), so both SunSpec model types work. If the inverter offers none of these models, batcontrol stops at startup. The model list of the meter is read when the grid status is needed for the first time, so batcontrol also starts while the meter does not answer, for example during a grid outage. While the meter does not answer or offers none of these models, batcontrol stays in allow-discharge mode and logs a warning in every control cycle.
+
+The grid detection assumes a 50 Hz grid (50 Hz +/- 0.2 Hz). In a 60 Hz grid the grid status is always unknown, so every restrictive mode is replaced by allow-discharge; do not enable `backup_mode_safety_enabled` there.
 
 ### Notes
 - Do not run multiple tools that write Fronius battery-control Modbus registers at the same time.
