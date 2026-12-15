@@ -220,7 +220,28 @@ class TestRejectedRequest:
                 w.get_SOC()
             time.sleep(0.03)
 
-    def test_rejection_does_not_clear_a_running_outage(self):
+    def test_rejection_resolves_an_outage_of_the_same_operation(self):
+        """The inverter answers again: an old outage must not keep running
+        while the refusal lasts, or one later blip would terminate."""
+        inv, w = self._init(outage_tolerance_seconds=0.05)
+        inv.should_fail = True
+        with pytest.raises(InverterCommunicationError):
+            w.set_mode_force_charge(5000)
+        inv.should_fail = False
+        inv.refuse = True
+        with pytest.raises(InverterRejectedError):
+            w.set_mode_allow_discharge()  # supersedes the failed command
+        assert w._outage_start is None
+        assert not w._failed_methods
+
+        time.sleep(0.1)  # longer than the tolerance
+        inv.refuse = False
+        inv.should_fail = True
+        with pytest.raises(InverterCommunicationError) as raised:
+            w.get_SOC()  # a new, short outage - no termination
+        assert not isinstance(raised.value, InverterOutageError)
+
+    def test_rejection_keeps_the_outage_of_other_operations(self):
         inv, w = self._init(outage_tolerance_seconds=60)
         inv.should_fail = True
         with pytest.raises(InverterCommunicationError):
@@ -229,7 +250,7 @@ class TestRejectedRequest:
         inv.should_fail = False
         inv.refuse = True
         with pytest.raises(InverterRejectedError):
-            w.get_SOC()
+            w.get_capacity()
         assert w._outage_start == outage_start
         assert w._failed_methods == {'get_SOC'}
 

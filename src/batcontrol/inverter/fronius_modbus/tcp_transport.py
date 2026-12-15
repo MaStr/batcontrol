@@ -22,9 +22,12 @@ MODBUS_EXCEPTION_NAMES = {
 }
 
 # Codes that are a definitive answer of the device: repeating the request
-# does not help. Busy/acknowledge (5, 6) can pass, and the gateway codes
-# (10, 11) mean that the device behind a gateway does not answer - these
-# stay communication errors that count towards the outage tolerance.
+# does not help. 4 (server device failure) is counted here as well: the
+# device answers, so the connection works, and terminating batcontrol does
+# not repair the inverter. Busy/acknowledge (5, 6) can pass, and the gateway
+# codes (10, 11) mean that the device behind a gateway does not answer -
+# these and all other codes stay communication errors that count towards
+# the outage tolerance.
 REJECTING_EXCEPTION_CODES = frozenset({1, 2, 3, 4})
 
 

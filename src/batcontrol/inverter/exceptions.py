@@ -55,13 +55,15 @@ class InverterRequestRejected(RuntimeError):
 
     Example: a Modbus exception response. It is a definitive answer of the
     device, not a lost connection. A RuntimeError, so code that reacts to
-    any protocol error (e.g. the SunSpec relocation) still sees it.
+    any protocol error (e.g. the SunSpec relocation) still sees it. The
+    resilient wrapper turns it into InverterRejectedError.
     """
 
 
 class InverterRejectedError(InverterCommunicationError):
     """
-    Raised by the resilient wrapper when the inverter refused a request.
+    Raised by the resilient wrapper when the inverter refused a request
+    (the backend raised InverterRequestRejected, kept as __cause__).
 
     The caller skips the control cycle like for InverterCommunicationError,
     but the refusal does not advance the outage clock, so it never ends

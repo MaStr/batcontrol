@@ -622,7 +622,7 @@ class TestCoreRunDispatch:
         mock_inverter.get_stored_energy.side_effect = \
             InverterRejectedError("get_stored_energy")
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.INFO):
             bc.run()
 
         mock_inverter.set_mode_allow_discharge.assert_not_called()
@@ -647,6 +647,20 @@ class TestCoreRunDispatch:
         # api_set_mode runs on a background thread; it must not raise.
         from batcontrol.core import MODE_AVOID_DISCHARGING
         bc.api_set_mode(MODE_AVOID_DISCHARGING)
+
+    def test_api_set_mode_swallows_rejected_request(
+            self, run_dispatch_setup, caplog):
+        """A refused external command (issue #542) is dropped and logged."""
+        bc, mock_inverter, _fake_logic = run_dispatch_setup
+        mock_inverter.set_mode_avoid_discharge.side_effect = \
+            InverterRejectedError("set_mode_avoid_discharge")
+
+        from batcontrol.core import MODE_AVOID_DISCHARGING
+        with caplog.at_level(logging.WARNING):
+            bc.api_set_mode(MODE_AVOID_DISCHARGING)
+
+        assert "request refused" in caplog.text
+        assert "InverterRejectedError" in caplog.text
 
     def test_run_passes_preserve_min_grid_charge_soc_to_logic(
             self, run_dispatch_setup):

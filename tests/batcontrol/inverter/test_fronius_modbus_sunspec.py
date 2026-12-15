@@ -1,13 +1,21 @@
 """Register addresses come from the SunSpec model chain (issue #538)."""
 
+from unittest.mock import MagicMock
+
 import pytest
 
+from batcontrol.inverter.exceptions import InverterRequestRejected
 from batcontrol.inverter.fronius_modbus.sunspec import (
     MAX_MODELS,
     SunSpecError,
+    SunSpecReadRejected,
     SunSpecModel,
     find_storage_model,
     read_model_chain,
+)
+from batcontrol.inverter.fronius_modbus.tcp_transport import (
+    READ_HOLDING_REGISTERS,
+    modbus_exception,
 )
 from batcontrol.inverter.inverter import Inverter
 
@@ -47,7 +55,8 @@ def test_read_error_names_the_models_found_so_far():
     with pytest.raises(SunSpecError) as error:
         read_model_chain(SunSpecDevice(registers))
 
-    assert "at register 40121: Modbus exception: 2" in str(error.value)
+    assert "at register 40121: Modbus exception 2 (illegal data address)" in str(
+        error.value)
     assert "(1,65) (103,50)" in str(error.value)
 
 
@@ -169,3 +178,27 @@ def test_startup_stops_without_storage_model_and_writes_nothing(
     assert not device.writes
     assert device.close_count == 1
     assert "192.0.2.1 cannot be used" in caplog.text
+
+
+def test_refused_chain_read_stays_a_refusal():
+    """Issue #542: a refused chain read is no outage for the wrapper."""
+    transport = MagicMock()
+    transport.read_registers.side_effect = modbus_exception(
+        4, READ_HOLDING_REGISTERS, 40000)
+
+    with pytest.raises(SunSpecReadRejected) as error:
+        read_model_chain(transport)
+
+    assert isinstance(error.value, InverterRequestRejected)
+    assert isinstance(error.value, SunSpecError)
+    assert "at register 40000: Modbus exception 4" in str(error.value)
+
+
+def test_failed_chain_read_without_refusal_is_no_refusal():
+    transport = MagicMock()
+    transport.read_registers.side_effect = RuntimeError("Malformed response")
+
+    with pytest.raises(SunSpecError) as error:
+        read_model_chain(transport)
+
+    assert not isinstance(error.value, InverterRequestRejected)

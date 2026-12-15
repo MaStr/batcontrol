@@ -18,9 +18,10 @@ Behaviour:
   InverterOutageError, which terminates batcontrol.
 - A request the inverter refuses (InverterRequestRejected, e.g. a Modbus
   exception response) becomes InverterRejectedError: the cycle is skipped as
-  well, but the refusal is a definitive answer over a working connection, so
-  it neither starts nor advances the outage clock and never terminates
-  batcontrol.
+  well, but the refusal is a definitive answer over a working connection.
+  It never starts the outage clock and resolves an earlier communication
+  failure of the same operation like a success does, so a refusal that
+  lasts for hours cannot leave an old outage clock running.
 - shutdown() and refresh_api_values() are best-effort: they never raise.
   A failed refresh_api_values() (MQTT publishing) is only logged at debug,
   a failed shutdown() is logged as an error with the inverter identity,
@@ -123,18 +124,21 @@ class ResilientInverterWrapper:
                     return None
                 self._on_failure(name, e)  # always raises
                 return None  # unreachable, keeps linters happy
-            self._failed_methods = _remaining_failures(
-                self._failed_methods, name)
-            if self._outage_start is not None and not self._failed_methods:
-                logger.info(
-                    "Inverter connection restored after %.1f min outage",
-                    (time.monotonic() - self._outage_start) / 60)
-                self._outage_start = None
+            self._resolve(name)
             if is_command and not self._initialized:
                 logger.info("Inverter initialization complete (first set_mode succeeded)")
                 self._initialized = True
             return result
         return guarded
+
+    def _resolve(self, name):
+        """The inverter answered name: clear the failures it resolves."""
+        self._failed_methods = _remaining_failures(self._failed_methods, name)
+        if self._outage_start is not None and not self._failed_methods:
+            logger.info(
+                "Inverter connection restored after %.1f min outage",
+                (time.monotonic() - self._outage_start) / 60)
+            self._outage_start = None
 
     def _log_best_effort_failure(self, name, error):
         """Log a swallowed best-effort failure at the level it deserves."""
@@ -154,6 +158,7 @@ class ResilientInverterWrapper:
             raise
 
         if isinstance(error, InverterRequestRejected):
+            self._resolve(name)
             logger.warning(
                 "Inverter %s refused '%s': %s. Not counted as an outage. "
                 "Skipping this control cycle.",

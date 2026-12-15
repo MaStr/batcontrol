@@ -232,6 +232,7 @@ def test_write_error_is_raised_unchanged_if_the_layout_is_the_same(mocker):
 
 
 @pytest.mark.parametrize("code, cause", [
+    (1, "Allow Control"),
     (2, "Allow Control"),
     (3, "does not accept the value"),
     (4, "internal error"),
