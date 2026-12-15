@@ -47,26 +47,35 @@ class FroniusModbusInverter(InverterBaseclass):
         # triggers more than one extra read for WChaMax and InOutWRte_SF.
         self._storage_read_attempted = False
 
-    def _ensure_inverter_max_charge_rate(self):
+    def _ensure_inverter_max_charge_rate(self) -> bool:
         """Read WChaMax and InOutWRte_SF once if no storage read happened yet.
 
         Later storage reads (every control cycle) refresh the cached values;
         a WChaMax of 0 or a failed read is not retried on each write.
+        Returns True if a read was tried now.
         """
         if self._storage_read_attempted:
-            return
+            return False
+        self._try_read_storage_status("WChaMax and InOutWRte_SF")
+        return True
+
+    def _try_read_storage_status(self, purpose: str):
+        """Read the storage status for purpose, log a failure."""
         self._storage_read_attempted = True
         try:
             self.read_storage_status()
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.warning(
-                "Could not read WChaMax and InOutWRte_SF from the "
-                "inverter: %s",
+                "Could not read %s from the inverter: %s",
+                purpose,
                 exc,
             )
 
     def set_mode_force_charge(self, chargerate: float):
-        self._ensure_inverter_max_charge_rate()
+        read_now = self._ensure_inverter_max_charge_rate()
+        if not read_now and self.control.grid_charge_setting.unknown():
+            # Last chance to learn ChaGriSet before force charge sets it
+            self._try_read_storage_status("ChaGriSet")
         self.control.set_mode_force_charge(chargerate)
 
     def set_mode_avoid_discharge(self):
@@ -88,7 +97,7 @@ class FroniusModbusInverter(InverterBaseclass):
         self._storage_read_attempted = True
         status = self.storage_reader.read_storage_status()
         self.control.update_inverter_max_charge_rate(status.max_charge_rate_w)
-        self.control.update_rate_scale_factor(status.rate_scale_factor)
+        self.control.observe_storage_status(status)
         return status
 
     def get_SOC(self) -> float:

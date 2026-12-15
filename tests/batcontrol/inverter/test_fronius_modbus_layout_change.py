@@ -205,6 +205,7 @@ def test_commands_relocate_at_most_once(mocker, command):
     relocate = mocker.patch.object(inverter.control.location, "relocate")
     inverter.control.update_inverter_max_charge_rate(10240)
     inverter._storage_read_attempted = True  # only the write, no WChaMax read
+    inverter.control.grid_charge_setting.original = 0  # no ChaGriSet read
     name, args, _expected = COMMANDS[command]
 
     if name == "shutdown":

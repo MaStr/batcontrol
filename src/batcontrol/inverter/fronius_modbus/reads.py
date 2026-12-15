@@ -51,6 +51,8 @@ class FroniusStorageStatus:  # pylint: disable=too-many-instance-attributes
     soc_scale_factor: Optional[int]
     rate_scale_factor: Optional[int]
     min_reserve_scale_factor: Optional[int]
+    # Raw ChaGriSet value; grid_charging_enabled is its boolean reading
+    grid_charge_setting: Optional[int]
 
 
 def unsigned_to_signed_16(value: int) -> int:
@@ -187,6 +189,7 @@ def decode_storage_status(registers: dict[int, int]) -> FroniusStorageStatus:
         soc_scale_factor=soc_scale_factor,
         rate_scale_factor=rate_scale_factor,
         min_reserve_scale_factor=min_reserve_scale_factor,
+        grid_charge_setting=grid_charging,
     )
 
 
