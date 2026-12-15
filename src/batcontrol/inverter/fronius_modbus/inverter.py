@@ -3,6 +3,7 @@ from typing import Optional
 
 from ..baseclass import DEFAULT_MAX_SOC, DEFAULT_MIN_SOC, InverterBaseclass
 from .control import FroniusModbusControl
+from .reads import require_soc
 from .storage_reader import FroniusModbusStorageReader
 from .sunspec import StorageModelLocation
 from .types import FroniusModbusTransport
@@ -45,13 +46,13 @@ class FroniusModbusInverter(InverterBaseclass):
             transport, location=location)
         self.extra_transports = extra_transports or []
         # Set once a storage read happened or was tried, so a write never
-        # triggers more than one extra read for WChaMax.
+        # triggers more than one extra read for WChaMax and InOutWRte_SF.
         self._storage_read_attempted = False
 
     def _ensure_inverter_max_charge_rate(self):
-        """Read WChaMax once if no storage read has happened yet.
+        """Read WChaMax and InOutWRte_SF once if no storage read happened yet.
 
-        Later storage reads (every control cycle) refresh the cached value;
+        Later storage reads (every control cycle) refresh the cached values;
         a WChaMax of 0 or a failed read is not retried on each write.
         """
         if self._storage_read_attempted:
@@ -61,7 +62,8 @@ class FroniusModbusInverter(InverterBaseclass):
             self.read_storage_status()
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.warning(
-                "Could not read WChaMax from the inverter: %s",
+                "Could not read WChaMax and InOutWRte_SF from the "
+                "inverter: %s",
                 exc,
             )
 
@@ -70,9 +72,11 @@ class FroniusModbusInverter(InverterBaseclass):
         self.control.set_mode_force_charge(chargerate)
 
     def set_mode_avoid_discharge(self):
+        self._ensure_inverter_max_charge_rate()
         self.control.set_mode_avoid_discharge()
 
     def set_mode_allow_discharge(self):
+        self._ensure_inverter_max_charge_rate()
         self.control.set_mode_allow_discharge()
 
     def set_mode_limit_battery_charge(self, limit_charge_rate: int):
@@ -86,21 +90,31 @@ class FroniusModbusInverter(InverterBaseclass):
         self._storage_read_attempted = True
         status = self.storage_reader.read_storage_status()
         self.control.update_inverter_max_charge_rate(status.max_charge_rate_w)
+        self.control.update_rate_scale_factor(status.rate_scale_factor)
         return status
 
     def get_SOC(self) -> float:
-        return self.read_storage_status().soc_pct
+        """Return the SoC in percent.
 
-    def get_max_charge_rate(self) -> float:
+        Raises:
+            StorageValueUnavailable: If the inverter reports the SoC as
+                "not available"; never a computed 655.35 %.
+        """
+        return require_soc(self.read_storage_status())
+
+    def get_max_charge_rate(self) -> Optional[float]:
+        """Return WChaMax in W, None if the inverter reports it unavailable."""
         return self.read_storage_status().max_charge_rate_w
 
-    def is_grid_charging_enabled(self) -> bool:
+    def is_grid_charging_enabled(self) -> Optional[bool]:
+        """Return ChaGriSet, None if the inverter reports it unavailable."""
         return self.read_storage_status().grid_charging_enabled
 
-    def get_min_reserve_soc(self) -> float:
+    def get_min_reserve_soc(self) -> Optional[float]:
+        """Return MinRsvPct in percent, None if unavailable."""
         return self.read_storage_status().minimum_reserve_pct
 
-    def get_charge_status(self) -> int:
+    def get_charge_status(self) -> Optional[int]:
         return self.read_storage_status().charge_status
 
     def shutdown(self):

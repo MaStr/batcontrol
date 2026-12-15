@@ -8,6 +8,7 @@ from batcontrol.inverter.fronius_modbus.commands import (
     build_avoid_discharge_register_writes,
     build_force_charge_register_writes,
     build_limit_battery_charge_register_writes,
+    full_rate_register_value,
     signed_to_unsigned_16,
     watts_to_pct_register_value,
 )
@@ -196,3 +197,51 @@ def test_max_revert_seconds_is_accepted():
     write_map = as_write_map(
         build_avoid_discharge_register_writes(STORAGE_START, revert_seconds=28800))
     assert write_map[REG_RVRT_TMS] == 28800
+
+
+# Issue #546: the writes use InOutWRte_SF as read from the inverter
+@pytest.mark.parametrize("scale_factor, expected", [
+    (-2, 10000), (-1, 1000), (0, 100), (1, 10), (2, 1)])
+def test_full_rate_register_value_follows_scale_factor(scale_factor, expected):
+    assert full_rate_register_value(scale_factor) == expected
+
+
+@pytest.mark.parametrize("scale_factor", [-3, 3])
+def test_full_rate_register_value_rejects_unusable_scale_factor(scale_factor):
+    with pytest.raises(ValueError, match="InOutWRte_SF"):
+        full_rate_register_value(scale_factor)
+
+
+def test_full_rate_default_matches_constant():
+    assert full_rate_register_value() == FULL_RATE_PERCENT
+
+
+def test_force_charge_uses_given_scale_factor():
+    write_map = as_write_map(build_force_charge_register_writes(
+        STORAGE_START, 2500, 5000, scale_factor=-1))
+
+    assert write_map[REG_OUTWRTE] == signed_to_unsigned_16(-500)
+    assert write_map[REG_INWRTE] == 1000
+
+
+def test_limit_battery_charge_uses_given_scale_factor():
+    write_map = as_write_map(build_limit_battery_charge_register_writes(
+        STORAGE_START, 2500, 5000, scale_factor=-1))
+
+    assert write_map[REG_OUTWRTE] == 1000
+    assert write_map[REG_INWRTE] == 500
+
+
+def test_avoid_and_allow_discharge_use_given_scale_factor():
+    avoid = as_write_map(build_avoid_discharge_register_writes(
+        STORAGE_START, scale_factor=-1))
+    allow = as_write_map(build_allow_discharge_register_writes(
+        STORAGE_START, scale_factor=-1))
+
+    assert avoid[REG_INWRTE] == 1000
+    assert allow[REG_OUTWRTE] == 1000
+    assert allow[REG_INWRTE] == 1000
+
+
+def test_watts_to_pct_register_value_never_exceeds_full_rate():
+    assert watts_to_pct_register_value(9000, 5000, scale_factor=1) == 10

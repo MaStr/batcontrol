@@ -202,3 +202,28 @@ def test_failed_chain_read_without_refusal_is_no_refusal():
         read_model_chain(transport)
 
     assert not isinstance(error.value, InverterRequestRejected)
+
+
+# Issue #544: US inverters without battery expose model 124 with length 24,
+# but every register is "not supported" (WChaMax 0xFFFF).
+def test_startup_stops_when_storage_model_is_not_supported(mocker, caplog):
+    device = SunSpecDevice(register_map(
+        INT_SF_CHAIN, {124: {**STORAGE_VALUES, 0: 0xFFFF}}))
+
+    with pytest.raises(SunSpecError,
+                       match=r"WChaMax reads 0xFFFF\): no battery"):
+        _create(mocker, device)
+
+    assert not device.writes
+    assert device.close_count == 1
+    assert "192.0.2.1 cannot be used" in caplog.text
+
+
+def test_startup_accepts_wchamax_zero(mocker):
+    """WChaMax 0 means the battery is currently not available."""
+    device = SunSpecDevice(register_map(
+        INT_SF_CHAIN, {124: {**STORAGE_VALUES, 0: 0}}))
+
+    inverter = _create(mocker, device)
+
+    assert inverter.read_storage_status().max_charge_rate_w == 0
