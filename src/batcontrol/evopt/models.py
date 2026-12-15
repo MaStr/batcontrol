@@ -40,7 +40,8 @@ class OptimizationStrategy(BaseModel):
 
 
 class GridConfig(BaseModel):
-    """ Grid connection limits; None means unlimited. """
+    """ Grid connection limits; an absent key means unlimited. An explicit
+    null is rejected, like upstream's JSON schema does. """
     p_max_imp: Number = Field(
         None, description='Maximum grid import power (unit: W).')
     p_max_exp: Number = Field(

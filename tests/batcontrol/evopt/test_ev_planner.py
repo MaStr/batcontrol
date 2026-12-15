@@ -226,3 +226,16 @@ def test_random_invariants(seed):
     for c in circuits:
         tot = sum(out[m] for m in c.members)
         assert (tot <= c.p_max * dt / 3600 + 1e-6).all()
+
+
+@pytest.mark.parametrize('eta', [0, 1e-300, -0.5])
+def test_efficiency_of_zero_or_below_plans_without_a_division_by_zero(eta):
+    # eta_c has no lower bound in the request schema
+    goal = np.zeros(8)
+    goal[6] = 4000.0
+    veh = _veh(s_goal=goal, p_demand=np.full(8, 100.0))
+    with np.errstate(all='raise'):
+        out = _plan(8, [veh], eta=eta)[0]
+    assert np.all(np.isfinite(out))
+    assert np.all(out >= 0)
+    assert np.all(out <= 3680 * 0.25 + 1e-6)

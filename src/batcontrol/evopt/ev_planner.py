@@ -81,7 +81,9 @@ class _State:
         self.p_e = np.asarray(p_e, dtype=float)
         self.surplus = np.maximum(np.asarray(surplus_wh, dtype=float), 0.0)
         self.vehicles = vehicles
-        self.eta = float(eta_c)
+        # schema-valid requests may carry eta_c <= 0; same floor as the
+        # simulation, so the divisions below stay finite
+        self.eta = max(float(eta_c), _EPS)
         self.charge = [np.zeros(self.n) for _ in vehicles]
         self.circuits = []
         for circ in circuits:

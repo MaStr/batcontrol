@@ -122,6 +122,13 @@ def test_null_sections_are_rejected_like_upstream():
     assert got['strategy.charging_strategy'].startswith('None is not one of')
 
 
+@pytest.mark.parametrize('key', ['p_max_imp', 'p_max_exp', 'prc_p_exc_imp'])
+def test_null_grid_limit_is_rejected_like_upstream(key):
+    # unlimited is spelled by leaving the key out, never by null
+    assert details(minimal(grid={key: None})) == {
+        f'grid.{key}': "None is not of type 'number'"}
+
+
 def test_step_energy_maximum():
     body = minimal()
     body['time_series']['gt'] = [1e15, 0]
