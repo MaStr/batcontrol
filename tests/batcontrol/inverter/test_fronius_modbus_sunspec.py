@@ -163,7 +163,7 @@ def test_startup_stops_without_storage_model_and_writes_nothing(
         mocker, caplog):
     device = SunSpecDevice(register_map(INT_SF_CHAIN[:-1]))
 
-    with pytest.raises(SunSpecError, match=r"124 .* not found.*\(160,88\)"):
+    with pytest.raises(SunSpecError, match=r"124 not found.*\(160,88\)"):
         _create(mocker, device)
 
     assert not device.writes
