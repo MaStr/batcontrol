@@ -11,6 +11,7 @@ import logging
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from ..exceptions import InverterRequestRejected
 from .types import FroniusModbusTransport
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,13 @@ STORAGE_MODEL_LENGTH = 24
 
 class SunSpecError(RuntimeError):
     """The register map does not contain what batcontrol needs."""
+
+
+class SunSpecReadRejected(SunSpecError, InverterRequestRejected):
+    """The device refused to read the model chain (Modbus exception 1-4).
+
+    Still a refusal for the resilient wrapper, not a lost connection.
+    """
 
 
 class StorageLayoutChanged(SunSpecError):
@@ -88,7 +96,9 @@ def _read(
     try:
         return list(transport.read_registers(register, 2).values)
     except RuntimeError as exc:
-        raise SunSpecError(
+        error = (SunSpecReadRejected
+                 if isinstance(exc, InverterRequestRejected) else SunSpecError)
+        raise error(
             f"Could not read the SunSpec model chain at register {register}: "
             f"{exc}. Models found: {format_model_chain(models)}"
         ) from exc

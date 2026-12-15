@@ -16,6 +16,7 @@ from batcontrol.core import (
 from batcontrol.inverter import (
     InverterCommunicationError,
     InverterOutageError,
+    InverterRejectedError,
 )
 from batcontrol.inverter.resilient_wrapper import ResilientInverterWrapper
 from batcontrol.logic.logic import Logic as LogicFactory
@@ -614,6 +615,20 @@ class TestCoreRunDispatch:
         mock_inverter.set_mode_force_charge.assert_not_called()
         mock_inverter.set_mode_avoid_discharge.assert_not_called()
 
+    def test_run_skips_cycle_on_rejected_request(
+            self, run_dispatch_setup, caplog):
+        """A refused request (issue #542) aborts the cycle without raising."""
+        bc, mock_inverter, _fake_logic = run_dispatch_setup
+        mock_inverter.get_stored_energy.side_effect = \
+            InverterRejectedError("get_stored_energy")
+
+        with caplog.at_level(logging.INFO):
+            bc.run()
+
+        mock_inverter.set_mode_allow_discharge.assert_not_called()
+        assert "Inverter refused a request this cycle" in caplog.text
+        assert "unreachable" not in caplog.text
+
     def test_run_propagates_outage_error(self, run_dispatch_setup):
         """A permanent outage propagates so the main loop can terminate."""
         bc, mock_inverter, _fake_logic = run_dispatch_setup
@@ -632,6 +647,20 @@ class TestCoreRunDispatch:
         # api_set_mode runs on a background thread; it must not raise.
         from batcontrol.core import MODE_AVOID_DISCHARGING
         bc.api_set_mode(MODE_AVOID_DISCHARGING)
+
+    def test_api_set_mode_swallows_rejected_request(
+            self, run_dispatch_setup, caplog):
+        """A refused external command (issue #542) is dropped and logged."""
+        bc, mock_inverter, _fake_logic = run_dispatch_setup
+        mock_inverter.set_mode_avoid_discharge.side_effect = \
+            InverterRejectedError("set_mode_avoid_discharge")
+
+        from batcontrol.core import MODE_AVOID_DISCHARGING
+        with caplog.at_level(logging.WARNING):
+            bc.api_set_mode(MODE_AVOID_DISCHARGING)
+
+        assert "request refused" in caplog.text
+        assert "InverterRejectedError" in caplog.text
 
     def test_run_passes_preserve_min_grid_charge_soc_to_logic(
             self, run_dispatch_setup):

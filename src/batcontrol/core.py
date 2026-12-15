@@ -69,7 +69,11 @@ from .modes import (                     # noqa: F401  pylint: disable=unused-im
 
 from .dynamictariff import DynamicTariff as tariff_factory
 from .inverter import Inverter as inverter_factory
-from .inverter import InverterError, InverterCommunicationError
+from .inverter import (
+    InverterError,
+    InverterCommunicationError,
+    InverterRejectedError,
+)
 from .inverter import inverter_members
 from .inverter import log_shutdown_failure
 from .forecastsolar import ForecastSolar as solar_factory
@@ -146,8 +150,9 @@ def _tolerate_inverter_outage(func):
     These run on background threads in response to MQTT/evcc events. If the
     inverter is briefly unavailable the request is dropped and logged; the
     next scheduled run() reconciles the inverter state. Background calls
-    advance the shared outage clock in the resilient wrapper; termination on
-    a permanent outage is only triggered from the main run() loop.
+    advance the shared outage clock in the resilient wrapper (a request the
+    inverter refuses does not); termination on a permanent outage is only
+    triggered from the main run() loop.
     """
     @functools.wraps(func)
     def wrapper(self, *args, **kwargs):
@@ -155,8 +160,9 @@ def _tolerate_inverter_outage(func):
             return func(self, *args, **kwargs)
         except InverterError as e:
             logger.warning(
-                "Inverter unavailable during '%s', ignoring external request: %s",
-                func.__name__, e,
+                "Inverter unavailable or request refused during '%s', "
+                "ignoring external request: %s: %s",
+                func.__name__, type(e).__name__, e,
             )
             return None
     return wrapper
@@ -912,10 +918,18 @@ class Batcontrol:
         Communication failures are turned into InverterCommunicationError by
         the resilient wrapper. We skip the cycle and let the scheduler retry on
         the next run - no decision is made on stale data. A permanent outage
-        surfaces as InverterOutageError, which propagates to terminate.
+        surfaces as InverterOutageError, which propagates to terminate. A
+        request the inverter refused (InverterRejectedError) also skips the
+        cycle, but never counts as an outage.
         """
         try:
             self._run_once()
+        except InverterRejectedError as e:
+            # The wrapper has already logged the refusal as a warning
+            logger.info(
+                "Inverter refused a request this cycle (%s). "
+                "Skipping control cycle, will retry on next run.", e
+            )
         except InverterCommunicationError as e:
             logger.warning(
                 "Inverter unreachable this cycle (%s). "

@@ -1,7 +1,70 @@
 import socket
 import struct
 
+from ..exceptions import InverterRequestRejected
 from .types import RegisterRead, RegisterWrite
+
+READ_HOLDING_REGISTERS = 0x03
+WRITE_SINGLE_REGISTER = 0x06
+
+# Names of the Modbus exception codes (Modbus application protocol 1.1b3,
+# section 7)
+MODBUS_EXCEPTION_NAMES = {
+    1: "illegal function",
+    2: "illegal data address",
+    3: "illegal data value",
+    4: "server device failure",
+    5: "acknowledge",
+    6: "server device busy",
+    7: "negative acknowledge",
+    8: "memory parity error",
+    10: "gateway path unavailable",
+    11: "gateway target device failed to respond",
+}
+
+# Codes that are a definitive answer of the device: repeating the request
+# does not help. 4 (server device failure) is counted here as well: the
+# device answers, so the connection works, and terminating batcontrol does
+# not repair the inverter. Busy/acknowledge (5, 6) can pass, and the gateway
+# codes (10, 11) mean that the device behind a gateway does not answer -
+# these and all other codes stay communication errors that count towards
+# the outage tolerance.
+REJECTING_EXCEPTION_CODES = frozenset({1, 2, 3, 4})
+
+
+class ModbusExceptionResponse(RuntimeError):
+    """The device answered a request with a Modbus exception response."""
+
+    def __init__(self, exception_code: int, function_code: int,
+                 address: int):
+        self.exception_code = exception_code
+        self.function_code = function_code
+        self.address = address
+        name = MODBUS_EXCEPTION_NAMES.get(exception_code, "unknown")
+        operation = {
+            READ_HOLDING_REGISTERS: "reading",
+            WRITE_SINGLE_REGISTER: "writing",
+        }.get(function_code, f"function {function_code} at")
+        super().__init__(
+            f"Modbus exception {exception_code} ({name}) {operation} "
+            f"register {address}"
+        )
+
+
+class ModbusRequestRejected(ModbusExceptionResponse, InverterRequestRejected):
+    """A Modbus exception response that refuses the request for good.
+
+    The resilient wrapper skips the cycle, but does not count it as an
+    outage that ends batcontrol.
+    """
+
+
+def modbus_exception(exception_code: int, function_code: int,
+                     address: int) -> ModbusExceptionResponse:
+    """Return the exception for a Modbus exception response."""
+    if exception_code in REJECTING_EXCEPTION_CODES:
+        return ModbusRequestRejected(exception_code, function_code, address)
+    return ModbusExceptionResponse(exception_code, function_code, address)
 
 
 class ModbusTCPClient:
@@ -72,19 +135,20 @@ class ModbusTCPClient:
                 raise RuntimeError(
                     "Malformed Modbus exception response: missing exception code"
                 )
-            exception_code = resp_pdu[1]
-            raise RuntimeError(f"Modbus exception: {exception_code}")
+            # Both requests start with function code and register address
+            function_code, address = struct.unpack(">BH", pdu[:3])
+            raise modbus_exception(resp_pdu[1], function_code, address)
         return resp_pdu
 
     def read_holding_registers(self, address, count):
-        pdu = struct.pack(">BHH", 0x03, address, count)
+        pdu = struct.pack(">BHH", READ_HOLDING_REGISTERS, address, count)
         resp = self._send_and_receive(pdu)
 
         if len(resp) < 2:
             raise RuntimeError(
                 f"Read response too short: expected at least 2 bytes, got {len(resp)}"
             )
-        if resp[0] != 0x03:
+        if resp[0] != READ_HOLDING_REGISTERS:
             raise RuntimeError(
                 f"Unexpected function code in read response: expected 3, got {resp[0]}"
             )
@@ -107,14 +171,14 @@ class ModbusTCPClient:
 
     def write_register(self, address, value):
         write_value = value & 0xFFFF
-        pdu = struct.pack(">BHH", 0x06, address, write_value)
+        pdu = struct.pack(">BHH", WRITE_SINGLE_REGISTER, address, write_value)
         resp = self._send_and_receive(pdu)
 
         if len(resp) < 5:
             raise RuntimeError(
                 f"Write response too short: expected at least 5 bytes, got {len(resp)}"
             )
-        if resp[0] != 0x06:
+        if resp[0] != WRITE_SINGLE_REGISTER:
             raise RuntimeError(
                 f"Unexpected function code in write response: expected 6, got {resp[0]}"
             )

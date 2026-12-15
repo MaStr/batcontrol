@@ -1,5 +1,9 @@
 """Simulated SunSpec register maps for the Fronius Modbus tests."""
 
+from batcontrol.inverter.fronius_modbus.tcp_transport import (
+    READ_HOLDING_REGISTERS,
+    modbus_exception,
+)
 from batcontrol.inverter.fronius_modbus.types import RegisterRead
 
 # Model chains of a GEN24 Plus, scanned for issue #538: (id, length)
@@ -68,7 +72,7 @@ class SunSpecDevice:
         self.read_requests.append((register, count))
         wanted = range(register, register + count)
         if any(address not in self.registers for address in wanted):
-            raise RuntimeError("Modbus exception: 2")
+            raise modbus_exception(2, READ_HOLDING_REGISTERS, register)
         return RegisterRead(
             register, [self.registers[address] for address in wanted])
 
