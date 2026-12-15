@@ -1,7 +1,8 @@
 """Battery control of a Fronius inverter via SunSpec model 124."""
 
 import logging
-from typing import Optional
+import time
+from typing import Callable, Optional
 
 from .commands import (
     DEFAULT_RATE_SCALE_FACTOR,
@@ -11,6 +12,9 @@ from .commands import (
     build_limit_battery_charge_register_writes,
 )
 from .grid_status import FroniusModbusGridStatus
+from .grid_charge_setting import GridChargeSettingRestore
+from .readback import CommandReadback
+from .reads import FroniusStorageStatus
 from .sunspec import (
     StorageLayoutChanged,
     StorageModelLocation,
@@ -31,9 +35,11 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
     def __init__(
         self,
         location: StorageModelLocation,
+        *,
         max_charge_rate: float,
         revert_seconds: int = 0,
         grid_status_reader=None,
+        clock: Callable[[], float] = time.monotonic,
     ):
         """location: where model 124 is, shared with the storage reads.
 
@@ -55,6 +61,9 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
         self.revert_seconds = revert_seconds
         self.grid_status_reader = grid_status_reader
         self._fallback_warned = False
+        # ChaGriSet restored by allow-discharge and at shutdown (#547)
+        self.grid_charge_setting = GridChargeSettingRestore()
+        self.readback = CommandReadback(clock)
 
     @property
     def storage_start(self) -> int:
@@ -114,6 +123,24 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
             return DEFAULT_RATE_SCALE_FACTOR
         return self.rate_scale_factor
 
+    def observe_storage_status(self, status: FroniusStorageStatus):
+        """Take note of a storage status read.
+
+        Stores InOutWRte_SF, remembers ChaGriSet while batcontrol has not
+        written it yet, and compares the status with the last command
+        (issue #543).
+        """
+        self.update_rate_scale_factor(status.rate_scale_factor)
+        self.grid_charge_setting.observe(status.grid_charge_setting)
+        self.readback.check(status)
+
+    def _allow_discharge_writes(self, storage_start: int):
+        return build_allow_discharge_register_writes(
+            storage_start,
+            scale_factor=self._rate_scale_factor(),
+            grid_charge_setting=self.grid_charge_setting.value_to_restore(),
+        )
+
     def _rate_reference(self) -> float:
         """Return the watt value that 100 percent in InWRte/OutWRte means."""
         if self.inverter_max_charge_rate is not None:
@@ -155,11 +182,8 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
         )
 
     def set_mode_allow_discharge(self):
-        self._write(self._build_allow_discharge_writes)
-
-    def _build_allow_discharge_writes(self, start: int):
-        return build_allow_discharge_register_writes(
-            start, scale_factor=self._rate_scale_factor())
+        self._write(lambda start: (
+            "allow_discharge", self._allow_discharge_writes(start)))
 
     def set_mode_limit_battery_charge(self, rate_watts: float):
         rate_watts = self._limit_rate(rate_watts)
@@ -174,25 +198,28 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
             ),
         )
 
-    def _write(self, build_writes):
+    def _write(self, build_command):
         """Write to model 124, only while it is where batcontrol expects it.
 
-        build_writes(storage_start) returns the register writes. It is
+        build_command(storage_start) returns the mode name and the register
+        writes of the command. It is
         called after the header of model 124 was checked, so anything it
         reads (e.g. the grid status) uses the current layout. If the
         batch fails with a RuntimeError, e.g. because the header of model
         124 is not where it was, the model chain is read again. If the model
         moved, the batch is repeated once at the new place; otherwise the
         error is raised unchanged. A write the inverter refuses is logged
-        with its likely cause.
+        with its likely cause. A command whose writes all went through is
+        compared with the next storage read.
         """
+        self.readback.forget()
         try:
             try:
-                self._write_checked(build_writes)
+                self._write_checked(build_command)
             except RuntimeError as exc:
                 if not self.location.relocate(exc):
                     raise
-                self._write_checked(build_writes)
+                self._write_checked(build_command)
         except ModbusRequestRejected as exc:
             if exc.function_code == WRITE_SINGLE_REGISTER:
                 self._log_rejected_write(exc)
@@ -219,10 +246,12 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
             "(storage model 124): %s. %s",
             exc, cause)
 
-    def _write_checked(self, build_writes):
+    def _write_checked(self, build_command):
         """Check the header of model 124 before and after the batch."""
         self.location.check_header()
-        writes = build_writes(self.location.storage_start)
+        storage_start = self.location.storage_start
+        mode_name, writes = build_command(storage_start)
+        self.grid_charge_setting.before_write(storage_start, writes)
         self.transport.write_registers(writes)
         try:
             self.location.check_header()
@@ -234,6 +263,10 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
                 "settings, e.g. the minimum reserve; please check them",
                 exc, [write.register for write in writes])
             raise
+        # Only a batch that reached model 124 restored ChaGriSet
+        self.grid_charge_setting.after_write(storage_start, writes)
+        self.readback.command_written(mode_name, storage_start, writes,
+                                      self._rate_scale_factor())
 
     def _write_restrictive_mode(self, mode_name: str, build_writes):
         """Write the mode, or allow-discharge if the grid status forbids it.
@@ -241,14 +274,16 @@ class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
         The grid status is read for each attempt of _write(), after the
         header check: if model 124 moved, the grid status reader has already
         forgotten the models of the old layout and the decision is made
-        again with the new one (issue #551).
+        again with the new one (issue #551). The read-back checks the mode
+        that was actually written.
         """
-        def choose_writes(storage_start):
+        def choose_command(storage_start):
             if self._is_restrictive_mode_allowed(mode_name):
-                return build_writes(storage_start)
-            return self._build_allow_discharge_writes(storage_start)
+                return mode_name, build_writes(storage_start)
+            return "allow_discharge", self._allow_discharge_writes(
+                storage_start)
 
-        self._write(choose_writes)
+        self._write(choose_command)
 
     def _is_restrictive_mode_allowed(self, mode_name: str) -> bool:
         if self.grid_status_reader is None:

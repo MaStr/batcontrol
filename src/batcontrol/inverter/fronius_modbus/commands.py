@@ -141,15 +141,24 @@ def build_avoid_discharge_register_writes(
 def build_allow_discharge_register_writes(
     storage_start: int,
     scale_factor: int = DEFAULT_RATE_SCALE_FACTOR,
+    grid_charge_setting: int | None = None,
 ) -> list[RegisterWrite]:
-    """Build register writes for returning to automatic mode."""
+    """Build register writes for returning to automatic mode.
+
+    ``grid_charge_setting`` is the ChaGriSet value to restore (issue #547);
+    None leaves ChaGriSet untouched.
+    """
     full_rate = full_rate_register_value(scale_factor)
-    return [
+    writes = [
         RegisterWrite(storage_start + OFFSET_STORCTL_MOD, 0),
         RegisterWrite(storage_start + OFFSET_OUTWRTE, full_rate),
         RegisterWrite(storage_start + OFFSET_INWRTE, full_rate),
         RegisterWrite(storage_start + OFFSET_RVRT_TMS, 0),
     ]
+    if grid_charge_setting is not None:
+        writes.append(RegisterWrite(
+            storage_start + OFFSET_CHAGRISET, grid_charge_setting))
+    return writes
 
 
 

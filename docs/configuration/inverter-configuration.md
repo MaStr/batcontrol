@@ -188,6 +188,33 @@ SunSpec marks a register without a value with 0xFFFF (unsigned registers) or 0x8
 - **Minimum reserve** (`MinRsvPct`, scaled with its own scale factor `MinRsvPct_SF`), charge status, rates, revert timer and grid charging flag are reported as unknown (`None`).
 - **`WChaMax`**: see above, the conversion falls back to `max_grid_charge_rate`.
 
+### Grid charging setting (`ChaGriSet`)
+
+Force charge sets `ChaGriSet` (SunSpec model 124) to `1`, which allows the inverter to charge the battery from the grid. batcontrol remembers the value it finds with the first storage read after startup, before it changes the register itself, and logs it:
+
+```
+Fronius Modbus ChaGriSet (grid charging) found at startup: 0; restored by allow-discharge and at shutdown
+```
+
+- **Allow-discharge** (automatic mode) and **shutdown** write that value back, once after each force charge. Avoid-discharge and the charge limit leave `ChaGriSet` as it is, so after a force charge it stays `1` until the next allow-discharge.
+- If the value found at startup was already `1`, nothing has to be restored and batcontrol does not write `ChaGriSet` again.
+- If no storage read succeeded before the first force charge, the startup value is unknown. batcontrol then never guesses a value: allow-discharge and shutdown leave `ChaGriSet` at `1` and batcontrol logs a warning once (`ChaGriSet was not read before batcontrol enabled grid charging; it cannot be restored ...`). Check the grid charging setting in the inverter web UI in that case.
+- batcontrol restores the value it found at its own startup. If batcontrol crashed after a force charge, the next start finds `1` and keeps it; set it back in the inverter web UI if grid charging should stay disabled.
+
+### Command read-back
+
+The inverter accepts writes to registers it does not support or ignores without an error, and another Modbus client can overwrite batcontrol's values. batcontrol therefore compares the first storage read after every mode command (in the next control cycle) with the values it wrote - `StorCtl_Mod`, `OutWRte`, `InWRte`, `InOutWRte_RvrtTms` and `ChaGriSet` - and logs a warning on a mismatch, for example:
+
+```
+Fronius Modbus inverter did not apply the force_charge command: StorCtl_Mod=2 written, 0 read. Another tool writing the battery-control registers, or an inverter that ignores the write, can cause this
+```
+
+- Only a log message results; batcontrol keeps controlling the inverter as before. The API, MQTT and the decision sensor are not affected.
+- The same mismatch of the same mode is reported only once. Repeats are logged at debug level until the inverter holds the written values again (logged at info level: `inverter applied the ... command`) or the mismatch changes.
+- Charge and discharge rates are compared as percentages: the written values with the scale factor they were written with, the read values with the scale factor the inverter reports. If `InOutWRte_SF` changed in between, this shows up as a mismatch.
+- A register the inverter reports as "not available" cannot be checked and is skipped.
+- The revert timer may count down after the write; any value from 0 up to the written `revert_seconds` is accepted. If the read happens `revert_seconds` or more after the command, the inverter may have returned to automatic mode on its own, and the check is skipped.
+
 ### SunSpec model type
 
 The inverter web UI offers two SunSpec model types, "float" and "int + SF". They place the battery-control model (124) at different addresses, and the addresses also differ between inverter types. batcontrol therefore reads the list of SunSpec models of the inverter at startup and takes the addresses from there, so both types work without any setting. The log shows the result:

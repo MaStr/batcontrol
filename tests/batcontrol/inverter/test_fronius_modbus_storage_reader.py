@@ -80,6 +80,7 @@ def test_reader_reads_storage_status_from_known_block():
         soc_scale_factor=-2,
         rate_scale_factor=-2,
         min_reserve_scale_factor=-2,
+        grid_charge_setting=1,
     )
 
 

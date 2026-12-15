@@ -205,6 +205,7 @@ def test_commands_relocate_at_most_once(mocker, command):
     relocate = mocker.patch.object(inverter.control.location, "relocate")
     inverter.control.update_inverter_max_charge_rate(10240)
     inverter._storage_read_attempted = True  # only the write, no WChaMax read
+    inverter.control.grid_charge_setting.original = 0  # no ChaGriSet read
     name, args, _expected = COMMANDS[command]
 
     if name == "shutdown":
@@ -300,6 +301,23 @@ def test_switch_during_a_batch_is_reported_and_the_batch_repeated(
     ]
     assert "layout changed while writing" in caplog.text
     assert "[40358, 40355, 40356, 40348]" in caplog.text
+
+
+def test_chagriset_is_restored_at_the_new_place_after_a_switch(mocker):
+    # Issue #547: a restore that went to the old addresses does not count
+    device = SwitchingDevice()
+    device.registers[INT_SF_START + 15] = 0  # ChaGriSet found at startup
+    inverter = _create(mocker, device)
+    inverter.get_SOC()
+    inverter.set_mode_force_charge(2560)
+    device.writes.clear()
+    device.switch_after_write = True
+
+    inverter.set_mode_allow_discharge()
+
+    assert (FLOAT_START + 15, 0) in device.writes
+    assert storage_values(device.registers, FLOAT_CHAIN)[15] == 0
+    assert inverter.control.grid_charge_setting.value_to_restore() is None
 
 
 def test_grid_status_follows_the_switch_of_inverter_and_meter(mocker):
