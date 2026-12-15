@@ -144,13 +144,27 @@ class FroniusModbusGridStatusReader:
     ):
         self.inverter_transport = inverter_transport
         self.meter_transport = meter_transport
-        self._inverter_model = _find_frequency_model(
+        self._inverter_models = inverter_models
+        # Checked at startup: an inverter without a frequency model stops it
+        self._inverter_model: Optional[SunSpecModel] = _find_frequency_model(
             inverter_models, INVERTER_FREQUENCY_OFFSETS, "inverter")
         # Found with the first read: batcontrol must also start while the
         # meter does not answer, e.g. during a grid outage.
         self._meter_model: Optional[SunSpecModel] = None
 
+    def layout_changed(self, inverter_models: list[SunSpecModel]):
+        """Forget the models found so far, the register layout changed.
+
+        One SunSpec model type setting applies to inverter and meter.
+        """
+        self._inverter_models = inverter_models
+        self._inverter_model = None
+        self._meter_model = None
+
     def read_grid_status(self) -> FroniusModbusGridStatusRead:
+        if self._inverter_model is None:
+            self._inverter_model = _find_frequency_model(
+                self._inverter_models, INVERTER_FREQUENCY_OFFSETS, "inverter")
         if self._meter_model is None:
             self._meter_model = _find_frequency_model(
                 read_model_chain(self.meter_transport),

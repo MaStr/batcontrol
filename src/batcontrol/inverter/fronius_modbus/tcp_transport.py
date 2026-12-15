@@ -1,7 +1,7 @@
 import socket
 import struct
 
-from .types import RegisterRead, RegisterWrite
+from .types import ModbusExceptionResponse, RegisterRead, RegisterWrite
 
 
 class ModbusTCPClient:
@@ -73,7 +73,7 @@ class ModbusTCPClient:
                     "Malformed Modbus exception response: missing exception code"
                 )
             exception_code = resp_pdu[1]
-            raise RuntimeError(f"Modbus exception: {exception_code}")
+            raise ModbusExceptionResponse(exception_code)
         return resp_pdu
 
     def read_holding_registers(self, address, count):

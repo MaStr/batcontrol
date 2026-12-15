@@ -2,9 +2,8 @@ from .grid_status import FroniusModbusGridStatusReader
 from .inverter import FroniusModbusInverter
 from .sunspec import (
     SunSpecError,
-    find_storage_model,
     format_model_chain,
-    read_model_chain,
+    locate_storage_model,
 )
 from .tcp_transport import FroniusModbusTcpTransport
 
@@ -13,7 +12,6 @@ __all__ = [
     "FroniusModbusInverter",
     "FroniusModbusTcpTransport",
     "SunSpecError",
-    "find_storage_model",
     "format_model_chain",
-    "read_model_chain",
+    "locate_storage_model",
 ]

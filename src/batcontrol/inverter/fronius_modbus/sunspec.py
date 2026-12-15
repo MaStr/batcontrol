@@ -7,10 +7,13 @@ Addresses are therefore never hardcoded, but read from the model chain
 (issue #538).
 """
 
+import logging
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
-from .types import FroniusModbusTransport
+from .types import FroniusModbusTransport, ModbusExceptionResponse
+
+logger = logging.getLogger(__name__)
 
 SUNSPEC_MARKER_REGISTER = 40000
 SUNSPEC_MARKER = [0x5375, 0x6E53]  # "SunS"
@@ -21,10 +24,16 @@ MAX_MODELS = 64
 
 STORAGE_MODEL_ID = 124
 STORAGE_MODEL_LENGTH = 24
+# uint16 "not supported": a model 124 without a battery (US GEN24)
+NOT_SUPPORTED_UINT16 = 0xFFFF
 
 
 class SunSpecError(RuntimeError):
     """The register map does not contain what batcontrol needs."""
+
+
+class StorageLayoutChanged(SunSpecError):
+    """Model 124 is no longer where it was found."""
 
 
 @dataclass(frozen=True)
@@ -107,7 +116,10 @@ def find_storage_model(models: list[SunSpecModel]) -> SunSpecModel:
     """
     storage = find_model(models, (STORAGE_MODEL_ID,))
     if storage is None:
-        problem = f"SunSpec storage model {STORAGE_MODEL_ID} not found"
+        problem = (f"SunSpec storage model {STORAGE_MODEL_ID} not found. "
+                   "The inverter offers it only with a battery configured "
+                   "(not on a GEN24 without battery, a Verto without storage "
+                   "or a Tauro)")
     elif storage.length != STORAGE_MODEL_LENGTH:
         problem = (f"SunSpec storage model {STORAGE_MODEL_ID} has length "
                    f"{storage.length}, expected {STORAGE_MODEL_LENGTH}")
@@ -120,19 +132,106 @@ def find_storage_model(models: list[SunSpecModel]) -> SunSpecModel:
 
 
 def check_storage_header(header: list[int], storage_start: int):
-    """Check that the header of model 124 is still where it was at startup.
+    """Check that the header of model 124 is still in front of storage_start.
 
     The layout changes if the user switches the SunSpec model type, possibly
     also with a firmware update, while batcontrol runs.
 
     Raises:
-        SunSpecError: If the two header registers are not those of model 124.
+        StorageLayoutChanged: If the two registers are not the header of
+            model 124.
     """
     if list(header) != [STORAGE_MODEL_ID, STORAGE_MODEL_LENGTH]:
-        raise SunSpecError(
+        raise StorageLayoutChanged(
             f"SunSpec storage model {STORAGE_MODEL_ID} no longer has its header "
-            f"at register {storage_start - MODEL_HEADER_LENGTH}, the register "
-            "layout of the inverter "
-            "has changed. Nothing is written to the old addresses. "
-            "Restart batcontrol to read the new layout."
+            f"at register {storage_start - MODEL_HEADER_LENGTH}, got "
+            f"{list(header)}"
         )
+
+
+def locate_storage_model(
+    transport: FroniusModbusTransport,
+) -> tuple[list[SunSpecModel], int]:
+    """Read the model chain and return it with the start of model 124.
+
+    Raises:
+        SunSpecError: If model 124 is missing, has another length or does
+            not support any value (a model 124 without a battery).
+        OSError: If the device cannot be reached.
+    """
+    models = read_model_chain(transport)
+    storage_start = find_storage_model(models).start
+    wchamax = transport.read_registers(storage_start, 1).values[0]
+    if wchamax == NOT_SUPPORTED_UINT16:
+        raise SunSpecError(
+            f"SunSpec storage model {STORAGE_MODEL_ID} reports WChaMax as "
+            "not supported, the inverter has no battery configured. "
+            f"Models found: {format_model_chain(models)}"
+        )
+    return models, storage_start
+
+
+# What a storage read or a header check raises if model 124 may have moved:
+# a header that no longer matches, or a read beyond the new register map.
+LAYOUT_ERRORS = (StorageLayoutChanged, ModbusExceptionResponse)
+
+
+class StorageModelLocation:
+    """Where model 124 is, shared by the storage reads and the writes.
+
+    If it moved while batcontrol runs, relocate() finds it again with the
+    same checks as at startup. There is no fallback address.
+    """
+
+    def __init__(self, transport: FroniusModbusTransport, storage_start: int):
+        self.transport = transport
+        # First data register of model 124 (WChaMax), after the header
+        self.storage_start = storage_start
+        self._listeners: list[Callable[[list[SunSpecModel]], None]] = []
+
+    def add_listener(self, listener: Callable[[list[SunSpecModel]], None]):
+        """Call listener with the new model chain after each relocate()."""
+        self._listeners.append(listener)
+
+    def check_header(self):
+        """Read the header of model 124 and check it.
+
+        Raises:
+            StorageLayoutChanged, ModbusExceptionResponse: see LAYOUT_ERRORS.
+        """
+        header = self.transport.read_registers(
+            self.storage_start - MODEL_HEADER_LENGTH, MODEL_HEADER_LENGTH)
+        check_storage_header(header.values, self.storage_start)
+
+    def relocate(self, reason: Exception):
+        """Read the model chain again and take the new start of model 124.
+
+        Raises:
+            SunSpecError: If model 124 cannot be used any more (logged as an
+                error).
+            OSError: If the device cannot be reached.
+        """
+        try:
+            models, storage_start = locate_storage_model(self.transport)
+        except SunSpecError as exc:
+            logger.error(
+                "Fronius Modbus storage model 124 not usable after a register "
+                "layout check failed (%s): %s", reason, exc)
+            raise
+        if storage_start == self.storage_start:
+            logger.warning(
+                "Fronius Modbus register layout check failed (%s), but storage "
+                "model 124 is still at header register %d",
+                reason, storage_start - MODEL_HEADER_LENGTH)
+        else:
+            logger.warning(
+                "Fronius Modbus register layout changed (%s): storage model "
+                "124 moved from header register %d to %d, SunSpec models: %s. "
+                "batcontrol continues with the new layout; restart other "
+                "Modbus clients such as evcc",
+                reason, self.storage_start - MODEL_HEADER_LENGTH,
+                storage_start - MODEL_HEADER_LENGTH,
+                format_model_chain(models))
+        self.storage_start = storage_start
+        for listener in self._listeners:
+            listener(models)

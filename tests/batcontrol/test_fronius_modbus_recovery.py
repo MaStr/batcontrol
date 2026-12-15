@@ -213,21 +213,22 @@ def test_tolerance_boundary_remains_inclusive(modbus_loop):
         controller.run()
 
 
-def test_changed_register_layout_stops_all_writes(modbus_loop):
+def test_changed_register_layout_is_followed_in_the_same_cycle(modbus_loop):
     """Issue #538: the model type is switched while batcontrol runs."""
     controller, client, _clock = modbus_loop
-    last_decision = controller.decision_journal.last_event()
     # Worst case: the old SOC scale factor register now holds OutWRte of a
-    # force charge, so the SOC would decode to a plausible 0 percent.
+    # force charge, so a stale read would decode a plausible 0 percent.
     client.registers.clear()
     client.registers.update(register_map(FLOAT_CHAIN, {124: {
-        0: 10240, 6: 5000, 10: 63036, 20: 65534}}))
+        0: 10240, 5: 700, 6: 5000, 10: 63036, 20: 65534}}))
 
     controller.run()
-    assert controller.decision_journal.last_event() is last_decision
-    for command in ('set_mode_allow_discharge', 'set_mode_avoid_discharge'):
-        with pytest.raises(InverterCommunicationError):
-            getattr(controller.inverter, command)()
-    controller.inverter.shutdown()
 
-    client.write_register.assert_not_called()
+    assert controller.battery_state.soc == 50
+    assert controller.inverter._outage_start is None
+    written = {call.args[0] for call in client.write_register.call_args_list}
+    assert written
+    # Only StorCtl_Mod, OutWRte, InWRte, RvrtTms, ChaGriSet of the new layout
+    assert written <= {40358, 40365, 40366, 40368, 40370}
+    assert client.registers[40355] == 10240  # WChaMax untouched
+    assert client.registers[40360] == 700    # MinRsvPct untouched

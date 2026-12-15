@@ -4,6 +4,7 @@ from typing import Optional
 from ..baseclass import DEFAULT_MAX_SOC, DEFAULT_MIN_SOC, InverterBaseclass
 from .control import FroniusModbusControl
 from .storage_reader import FroniusModbusStorageReader
+from .sunspec import StorageModelLocation
 from .types import FroniusModbusTransport
 
 logger = logging.getLogger(__name__)
@@ -28,15 +29,20 @@ class FroniusModbusInverter(InverterBaseclass):
         self.min_soc = min_soc
         self.max_soc = max_soc
         self.max_grid_charge_rate = max_charge_rate
+        # One location for reads and writes: if model 124 moves, both follow
+        location = StorageModelLocation(transport, storage_start)
+        layout_changed = getattr(grid_status_reader, "layout_changed", None)
+        if layout_changed is not None:
+            location.add_listener(layout_changed)
         self.control = FroniusModbusControl(
             transport,
             max_charge_rate=max_charge_rate,
-            storage_start=storage_start,
             revert_seconds=revert_seconds,
             grid_status_reader=grid_status_reader,
+            location=location,
         )
         self.storage_reader = FroniusModbusStorageReader(
-            transport, storage_start)
+            transport, location=location)
         self.extra_transports = extra_transports or []
         # Set once a storage read happened or was tried, so a write never
         # triggers more than one extra read for WChaMax.

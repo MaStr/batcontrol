@@ -1,19 +1,41 @@
+from typing import Optional
+
 from .reads import decode_storage_status
 from .sunspec import (
+    LAYOUT_ERRORS,
     MODEL_HEADER_LENGTH,
     STORAGE_MODEL_LENGTH,
+    StorageModelLocation,
     check_storage_header,
 )
 from .types import FroniusModbusTransport
 
 
 class FroniusModbusStorageReader:
-    def __init__(self, transport: FroniusModbusTransport, storage_start: int):
+    def __init__(
+        self,
+        transport: FroniusModbusTransport,
+        storage_start: Optional[int] = None,
+        location: Optional[StorageModelLocation] = None,
+    ):
         self.transport = transport
-        # First data register of SunSpec model 124 (WChaMax), after the header
-        self.storage_start = storage_start
+        self.location = location or StorageModelLocation(
+            transport, storage_start)
+
+    @property
+    def storage_start(self) -> int:
+        """First data register of model 124 (WChaMax), after the header."""
+        return self.location.storage_start
 
     def read_storage_status(self):
+        try:
+            return self._read()
+        except LAYOUT_ERRORS as exc:
+            # Once per read: a second failure is raised
+            self.location.relocate(exc)
+            return self._read()
+
+    def _read(self):
         # Read with the model header, so that a changed layout is noticed
         values = self.transport.read_registers(
             self.storage_start - MODEL_HEADER_LENGTH,

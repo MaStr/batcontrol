@@ -14,9 +14,8 @@ from .fronius_modbus import FroniusModbusInverter
 from .fronius_modbus import FroniusModbusTcpTransport
 from .fronius_modbus import (
     SunSpecError,
-    find_storage_model,
     format_model_chain,
-    read_model_chain,
+    locate_storage_model,
 )
 from ..mqtt_api import is_topic_filter
 from .group import InverterGroup
@@ -475,8 +474,7 @@ class Inverter:
                 port=config.get('port', 502),
                 unit_id=config.get('unit_id', 1),
             )
-            models = read_model_chain(transport)
-            storage_start = find_storage_model(models).start
+            models, storage_start = locate_storage_model(transport)
             logger.info(
                 'Fronius Modbus storage model 124: header at register %d, '
                 'data (WChaMax) from register %d, SunSpec models: %s',

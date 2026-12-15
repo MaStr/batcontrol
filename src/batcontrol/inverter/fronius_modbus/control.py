@@ -8,7 +8,11 @@ from .commands import (
     build_limit_battery_charge_register_writes,
 )
 from .grid_status import FroniusModbusGridStatus
-from .sunspec import MODEL_HEADER_LENGTH, check_storage_header
+from .sunspec import (
+    LAYOUT_ERRORS,
+    StorageLayoutChanged,
+    StorageModelLocation,
+)
 from .types import FroniusModbusTransport
 
 logger = logging.getLogger(__name__)
@@ -24,13 +28,14 @@ class FroniusModbusControl:
         self,
         transport: FroniusModbusTransport,
         max_charge_rate: float,
-        storage_start: int,
+        storage_start: Optional[int] = None,
         revert_seconds: int = 0,
         grid_status_reader=None,
+        location: Optional[StorageModelLocation] = None,
     ):
         self.transport = transport
-        # First data register of SunSpec model 124 (WChaMax), after the header
-        self.storage_start = storage_start
+        self.location = location or StorageModelLocation(
+            transport, storage_start)
         # Configured max_grid_charge_rate: batcontrol-side upper limit only.
         self.max_charge_rate = max_charge_rate
         # WChaMax reported by the inverter. InWRte/OutWRte are percentages
@@ -39,6 +44,11 @@ class FroniusModbusControl:
         self.revert_seconds = revert_seconds
         self.grid_status_reader = grid_status_reader
         self._fallback_warned = False
+
+    @property
+    def storage_start(self) -> int:
+        """First data register of model 124 (WChaMax), after the header."""
+        return self.location.storage_start
 
     def update_inverter_max_charge_rate(self, watts: Optional[float]):
         """Store WChaMax as read from the inverter.
@@ -86,54 +96,82 @@ class FroniusModbusControl:
         return min(rate_watts, self.max_charge_rate)
 
     def set_mode_force_charge(self, rate_watts: float):
+        rate_watts = self._limit_rate(rate_watts)
         self._write_restrictive_mode(
             "force_charge",
-            build_force_charge_register_writes(
-                self.storage_start,
-                self._limit_rate(rate_watts),
+            lambda start: build_force_charge_register_writes(
+                start,
+                rate_watts,
                 self._rate_reference(),
                 revert_seconds=self.revert_seconds,
-            )
+            ),
         )
 
     def set_mode_avoid_discharge(self):
         self._write_restrictive_mode(
             "avoid_discharge",
-            build_avoid_discharge_register_writes(
-                self.storage_start,
+            lambda start: build_avoid_discharge_register_writes(
+                start,
                 revert_seconds=self.revert_seconds,
-            )
+            ),
         )
 
     def set_mode_allow_discharge(self):
-        self._write(
-            build_allow_discharge_register_writes(self.storage_start))
+        self._write(build_allow_discharge_register_writes)
 
     def set_mode_limit_battery_charge(self, rate_watts: float):
+        rate_watts = self._limit_rate(rate_watts)
         self._write_restrictive_mode(
             "limit_battery_charge",
-            build_limit_battery_charge_register_writes(
-                self.storage_start,
-                self._limit_rate(rate_watts),
+            lambda start: build_limit_battery_charge_register_writes(
+                start,
+                rate_watts,
                 self._rate_reference(),
                 revert_seconds=self.revert_seconds,
-            )
+            ),
         )
 
-    def _write(self, writes):
-        """Write to model 124, but only if it is still where it was found."""
-        header = self.transport.read_registers(
-            self.storage_start - MODEL_HEADER_LENGTH, MODEL_HEADER_LENGTH)
-        check_storage_header(header.values, self.storage_start)
-        self.transport.write_registers(writes)
+    def _write(self, build_writes):
+        """Write to model 124, only while it is where batcontrol expects it.
 
-    def _write_restrictive_mode(self, mode_name: str, writes):
+        build_writes(storage_start) returns the register writes. The header
+        is checked before and after the batch. If it moved, the model chain
+        is read again, at most once per call, and the batch is written to
+        the new place.
+        """
+        relocated = False
+        while True:
+            try:
+                self.location.check_header()
+            except LAYOUT_ERRORS as exc:
+                if relocated:
+                    raise
+                self.location.relocate(exc)
+                relocated = True
+                continue
+            writes = build_writes(self.location.storage_start)
+            self.transport.write_registers(writes)
+            try:
+                self.location.check_header()
+                return
+            except LAYOUT_ERRORS as exc:
+                # The layout changed between the check and the writes
+                logger.error(
+                    "Fronius Modbus register layout changed while writing "
+                    "(%s). Writes to registers %s may have changed other "
+                    "inverter settings, e.g. the minimum reserve; please "
+                    "check them", exc, [write.register for write in writes])
+                if relocated:
+                    raise StorageLayoutChanged(str(exc)) from exc
+                self.location.relocate(exc)
+                relocated = True
+
+    def _write_restrictive_mode(self, mode_name: str, build_writes):
         if self._is_restrictive_mode_allowed(mode_name):
-            self._write(writes)
+            self._write(build_writes)
             return
 
-        self._write(
-            build_allow_discharge_register_writes(self.storage_start))
+        self._write(build_allow_discharge_register_writes)
 
     def _is_restrictive_mode_allowed(self, mode_name: str) -> bool:
         if self.grid_status_reader is None:

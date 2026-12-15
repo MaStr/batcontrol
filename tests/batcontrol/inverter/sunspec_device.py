@@ -1,6 +1,9 @@
 """Simulated SunSpec register maps for the Fronius Modbus tests."""
 
-from batcontrol.inverter.fronius_modbus.types import RegisterRead
+from batcontrol.inverter.fronius_modbus.types import (
+    ModbusExceptionResponse,
+    RegisterRead,
+)
 
 # Model chains of a GEN24 Plus, scanned for issue #538: (id, length)
 INT_SF_CHAIN = [(1, 65), (103, 50), (120, 26), (121, 30), (122, 44),
@@ -12,7 +15,8 @@ FLOAT_METER_CHAIN = [(1, 65), (213, 124)]
 
 # Model 124 as read for issue #538, plus the scale factors
 STORAGE_VALUES = {0: 10240, 1: 100, 3: 0, 5: 700, 6: 630, 9: 6, 10: 10000,
-                  11: 10000, 13: 0, 15: 1, 16: 0, 20: 65534, 23: 65534}
+                  11: 10000, 13: 0, 15: 1, 16: 0, 19: 65534, 20: 65534,
+                  23: 65534}
 
 
 def register_map(chain, values=None):
@@ -33,6 +37,27 @@ def register_map(chain, values=None):
     return registers
 
 
+def storage_values(registers, chain):
+    """Return model 124 of a register map as {offset: value}."""
+    start = 40002
+    for model_id, length in chain:
+        start += 2
+        if model_id == 124:
+            return {offset: registers[start + offset] for offset in range(24)}
+        start += length
+    raise KeyError(124)
+
+
+def switch_layout(device, old_chain, new_chain, extra=None):
+    """Switch the SunSpec model type of a running device.
+
+    Model 124 keeps its values (the control state), only its place moves.
+    """
+    values = {124: storage_values(device.registers, old_chain), **(extra or {})}
+    device.registers.clear()
+    device.registers.update(register_map(new_chain, values))
+
+
 class SunSpecDevice:
     """Transport that answers from a register map and applies the writes."""
 
@@ -46,7 +71,7 @@ class SunSpecDevice:
         self.read_requests.append((register, count))
         wanted = range(register, register + count)
         if any(address not in self.registers for address in wanted):
-            raise RuntimeError("Modbus exception: 2")
+            raise ModbusExceptionResponse(2)
         return RegisterRead(
             register, [self.registers[address] for address in wanted])
 
