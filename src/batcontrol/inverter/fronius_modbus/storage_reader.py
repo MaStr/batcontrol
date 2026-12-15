@@ -1,4 +1,4 @@
-from typing import Optional
+"""Read the storage status of a Fronius inverter via SunSpec model 124."""
 
 from .reads import decode_storage_status
 from .sunspec import (
@@ -11,15 +11,19 @@ from .types import FroniusModbusTransport
 
 
 class FroniusModbusStorageReader:
-    def __init__(
-        self,
-        transport: FroniusModbusTransport,
-        storage_start: Optional[int] = None,
-        location: Optional[StorageModelLocation] = None,
-    ):
-        self.transport = transport
-        self.location = location or StorageModelLocation(
-            transport, storage_start)
+    """Read the storage status from SunSpec model 124."""
+
+    def __init__(self, location: StorageModelLocation):
+        """location: where model 124 is, shared with the writes.
+
+        The reads go to the transport of the location.
+        """
+        if not isinstance(location, StorageModelLocation):
+            raise TypeError(
+                "FroniusModbusStorageReader needs the StorageModelLocation "
+                f"of model 124, got {location!r}")
+        self.location = location
+        self.transport: FroniusModbusTransport = location.transport
 
     @property
     def storage_start(self) -> int:
@@ -27,6 +31,7 @@ class FroniusModbusStorageReader:
         return self.location.storage_start
 
     def read_storage_status(self):
+        """Read and decode model 124, following it once if it moved."""
         try:
             return self._read()
         except RuntimeError as exc:

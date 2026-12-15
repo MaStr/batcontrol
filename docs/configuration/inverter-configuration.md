@@ -245,7 +245,9 @@ With backup-mode safety enabled, restrictive battery-control writes are only sen
 
 The grid status comes from the frequency of the inverter (SunSpec models 101-103 or 111-113) and of the meter (models 201-204 or 211-214), so both SunSpec model types work. If the inverter offers none of these models, batcontrol stops at startup. The model list of the meter is read when the grid status is needed for the first time, so batcontrol also starts while the meter does not answer, for example during a grid outage. While the meter does not answer or offers none of these models, batcontrol stays in allow-discharge mode and logs a warning in every control cycle.
 
-The grid detection assumes a 50 Hz grid (50 Hz +/- 0.2 Hz). In a 60 Hz grid the grid status is always unknown, so every restrictive mode is replaced by allow-discharge; do not enable `backup_mode_safety_enabled` there.
+The grid detection works in 50 Hz and 60 Hz grids, without a setting. The grid counts as available while the meter reads 50 Hz or 60 Hz (+/- 0.2 Hz) and the inverter either runs at the same frequency (+/- 0.2 Hz) or sleeps (below 1 Hz). The first time the grid is detected as available, batcontrol logs the nominal frequency it found and from then on accepts only that one: in a 50 Hz grid a reading near 60 Hz never counts as grid, and the other way round. Without a meter reading (below 1 Hz), an inverter running within 5 Hz of the nominal frequency counts as island (backup) operation (before the first detection: within 5 Hz of 50 Hz or 60 Hz). Every other combination is unknown, so allow-discharge is written.
+
+The grid status is read for each battery-control write after batcontrol has checked that storage model 124 is still where it was found. If the SunSpec model type was switched since the last read, the frequencies are read from the new register layout before batcontrol decides between the restrictive mode and allow-discharge.
 
 ### Notes
 - Do not run multiple tools that write Fronius battery-control Modbus registers at the same time.
