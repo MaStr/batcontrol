@@ -19,13 +19,36 @@ MAX_REVERT_SECONDS = 28800
 
 STORCTL_CHARGE_LIMIT = 1
 STORCTL_DISCHARGE_LIMIT = 2
+# InOutWRte_SF of all official Fronius register tables; used only while the
+# scale factor read from the inverter is unknown (issue #546).
 DEFAULT_RATE_SCALE_FACTOR = -2
+# 100 % at DEFAULT_RATE_SCALE_FACTOR
 FULL_RATE_PERCENT = 10000
+# InWRte/OutWRte are int16 registers
+MAX_INT16 = 32767
 
 
 def signed_to_unsigned_16(value: int) -> int:
     """Convert any integer to unsigned 16-bit (two's complement)."""
     return value & 0xFFFF
+
+
+def full_rate_register_value(
+    scale_factor: int = DEFAULT_RATE_SCALE_FACTOR,
+) -> int:
+    """Return the InWRte/OutWRte register value for 100 percent.
+
+    Raises:
+        ValueError: If 100 percent cannot be written with ``scale_factor``:
+            the value would not fit into the int16 register or would be 0.
+    """
+    value = int(round(100 * (10 ** (-scale_factor))))
+    if not 1 <= value <= MAX_INT16:
+        raise ValueError(
+            f"InOutWRte_SF {scale_factor} cannot be used: 100 % would be "
+            f"the register value {value}, which InWRte/OutWRte cannot hold"
+        )
+    return value
 
 
 def watts_to_pct_register_value(
@@ -47,8 +70,9 @@ def watts_to_pct_register_value(
             f"max_charge_rate must be greater than 0, got {max_charge_rate}"
         )
 
-    pct = max(0.0, min(100.0, (watts / max_charge_rate) * 100.0))
-    return int(pct * (10 ** (-scale_factor)))
+    full_rate = full_rate_register_value(scale_factor)
+    fraction = max(0.0, min(1.0, watts / max_charge_rate))
+    return min(full_rate, int(fraction * 100.0 * (10 ** (-scale_factor))))
 
 
 
@@ -75,16 +99,22 @@ def build_force_charge_register_writes(
     rate_watts: float,
     max_charge_rate: float,
     revert_seconds: int = 0,
+    scale_factor: int = DEFAULT_RATE_SCALE_FACTOR,
 ) -> list[RegisterWrite]:
-    """Build register writes for force-charge mode."""
-    rate_value = watts_to_pct_register_value(rate_watts, max_charge_rate)
+    """Build register writes for force-charge mode.
+
+    ``scale_factor`` is InOutWRte_SF as read from the inverter.
+    """
+    rate_value = watts_to_pct_register_value(
+        rate_watts, max_charge_rate, scale_factor)
+    full_rate = full_rate_register_value(scale_factor)
     revert_seconds = validate_revert_seconds(revert_seconds)
 
     return [
         RegisterWrite(storage_start + OFFSET_CHAGRISET, 1),
         RegisterWrite(storage_start + OFFSET_RVRT_TMS, revert_seconds),
         RegisterWrite(storage_start + OFFSET_OUTWRTE, signed_to_unsigned_16(-rate_value)),
-        RegisterWrite(storage_start + OFFSET_INWRTE, FULL_RATE_PERCENT),
+        RegisterWrite(storage_start + OFFSET_INWRTE, full_rate),
         RegisterWrite(storage_start + OFFSET_STORCTL_MOD, STORCTL_DISCHARGE_LIMIT),
     ]
 
@@ -93,14 +123,16 @@ def build_force_charge_register_writes(
 def build_avoid_discharge_register_writes(
     storage_start: int,
     revert_seconds: int = 0,
+    scale_factor: int = DEFAULT_RATE_SCALE_FACTOR,
 ) -> list[RegisterWrite]:
     """Build register writes for hold/avoid-discharge mode."""
+    full_rate = full_rate_register_value(scale_factor)
     revert_seconds = validate_revert_seconds(revert_seconds)
 
     return [
         RegisterWrite(storage_start + OFFSET_RVRT_TMS, revert_seconds),
         RegisterWrite(storage_start + OFFSET_OUTWRTE, 0),
-        RegisterWrite(storage_start + OFFSET_INWRTE, FULL_RATE_PERCENT),
+        RegisterWrite(storage_start + OFFSET_INWRTE, full_rate),
         RegisterWrite(storage_start + OFFSET_STORCTL_MOD, STORCTL_DISCHARGE_LIMIT),
     ]
 
@@ -108,12 +140,14 @@ def build_avoid_discharge_register_writes(
 
 def build_allow_discharge_register_writes(
     storage_start: int,
+    scale_factor: int = DEFAULT_RATE_SCALE_FACTOR,
 ) -> list[RegisterWrite]:
     """Build register writes for returning to automatic mode."""
+    full_rate = full_rate_register_value(scale_factor)
     return [
         RegisterWrite(storage_start + OFFSET_STORCTL_MOD, 0),
-        RegisterWrite(storage_start + OFFSET_OUTWRTE, FULL_RATE_PERCENT),
-        RegisterWrite(storage_start + OFFSET_INWRTE, FULL_RATE_PERCENT),
+        RegisterWrite(storage_start + OFFSET_OUTWRTE, full_rate),
+        RegisterWrite(storage_start + OFFSET_INWRTE, full_rate),
         RegisterWrite(storage_start + OFFSET_RVRT_TMS, 0),
     ]
 
@@ -124,17 +158,20 @@ def build_limit_battery_charge_register_writes(
     limit_charge_rate_watts: float,
     max_charge_rate: float,
     revert_seconds: int = 0,
+    scale_factor: int = DEFAULT_RATE_SCALE_FACTOR,
 ) -> list[RegisterWrite]:
     """Build register writes for limiting battery charge while allowing discharge."""
     rate_value = watts_to_pct_register_value(
         limit_charge_rate_watts,
         max_charge_rate,
+        scale_factor,
     )
+    full_rate = full_rate_register_value(scale_factor)
     revert_seconds = validate_revert_seconds(revert_seconds)
 
     return [
         RegisterWrite(storage_start + OFFSET_RVRT_TMS, revert_seconds),
-        RegisterWrite(storage_start + OFFSET_OUTWRTE, FULL_RATE_PERCENT),
+        RegisterWrite(storage_start + OFFSET_OUTWRTE, full_rate),
         RegisterWrite(storage_start + OFFSET_INWRTE, rate_value),
         RegisterWrite(storage_start + OFFSET_STORCTL_MOD, STORCTL_CHARGE_LIMIT),
     ]

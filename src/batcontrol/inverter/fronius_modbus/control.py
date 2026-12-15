@@ -4,6 +4,7 @@ import logging
 from typing import Optional
 
 from .commands import (
+    DEFAULT_RATE_SCALE_FACTOR,
     build_allow_discharge_register_writes,
     build_avoid_discharge_register_writes,
     build_force_charge_register_writes,
@@ -25,9 +26,8 @@ ON_GRID_STATUSES = {
 }
 
 
-class FroniusModbusControl:
+class FroniusModbusControl:  # pylint: disable=too-many-instance-attributes
     """Battery control writes to SunSpec model 124 of a Fronius inverter."""
-
     def __init__(
         self,
         location: StorageModelLocation,
@@ -50,6 +50,8 @@ class FroniusModbusControl:
         # WChaMax reported by the inverter. InWRte/OutWRte are percentages
         # of this value (SunSpec model 124), see issue #496.
         self.inverter_max_charge_rate: Optional[float] = None
+        # InOutWRte_SF read from the inverter (issue #546); None = unknown
+        self.rate_scale_factor: Optional[int] = None
         self.revert_seconds = revert_seconds
         self.grid_status_reader = grid_status_reader
         self._fallback_warned = False
@@ -87,6 +89,31 @@ class FroniusModbusControl:
                 self.max_charge_rate,
             )
 
+    def update_rate_scale_factor(self, scale_factor: Optional[int]):
+        """Store InOutWRte_SF as read from the inverter.
+
+        Warns when it changes to a value other than the -2 of all official
+        Fronius register tables. None (not read or not implemented) keeps
+        the last known value.
+        """
+        if scale_factor is None or scale_factor == self.rate_scale_factor:
+            return
+        self.rate_scale_factor = scale_factor
+        if scale_factor != DEFAULT_RATE_SCALE_FACTOR:
+            logger.warning(
+                "Fronius Modbus InOutWRte_SF is %d, not the usual %d; "
+                "charge and discharge rates are written with the scale "
+                "factor reported by the inverter",
+                scale_factor,
+                DEFAULT_RATE_SCALE_FACTOR,
+            )
+
+    def _rate_scale_factor(self) -> int:
+        """Return InOutWRte_SF for the writes, -2 while it is unknown."""
+        if self.rate_scale_factor is None:
+            return DEFAULT_RATE_SCALE_FACTOR
+        return self.rate_scale_factor
+
     def _rate_reference(self) -> float:
         """Return the watt value that 100 percent in InWRte/OutWRte means."""
         if self.inverter_max_charge_rate is not None:
@@ -113,6 +140,7 @@ class FroniusModbusControl:
                 rate_watts,
                 self._rate_reference(),
                 revert_seconds=self.revert_seconds,
+                scale_factor=self._rate_scale_factor(),
             ),
         )
 
@@ -122,11 +150,16 @@ class FroniusModbusControl:
             lambda start: build_avoid_discharge_register_writes(
                 start,
                 revert_seconds=self.revert_seconds,
+                scale_factor=self._rate_scale_factor(),
             ),
         )
 
     def set_mode_allow_discharge(self):
-        self._write(build_allow_discharge_register_writes)
+        self._write(self._build_allow_discharge_writes)
+
+    def _build_allow_discharge_writes(self, start: int):
+        return build_allow_discharge_register_writes(
+            start, scale_factor=self._rate_scale_factor())
 
     def set_mode_limit_battery_charge(self, rate_watts: float):
         rate_watts = self._limit_rate(rate_watts)
@@ -137,6 +170,7 @@ class FroniusModbusControl:
                 rate_watts,
                 self._rate_reference(),
                 revert_seconds=self.revert_seconds,
+                scale_factor=self._rate_scale_factor(),
             ),
         )
 
@@ -203,7 +237,6 @@ class FroniusModbusControl:
 
     def _write_restrictive_mode(self, mode_name: str, build_writes):
         """Write the mode, or allow-discharge if the grid status forbids it.
-
         The grid status is read for each attempt of _write(), after the
         header check: if model 124 moved, the grid status reader has already
         forgotten the models of the old layout and the decision is made
@@ -213,8 +246,8 @@ class FroniusModbusControl:
             if self._is_restrictive_mode_allowed(mode_name):
                 return build_writes(storage_start)
             return build_allow_discharge_register_writes(storage_start)
-
-        self._write(choose_writes)
+       
+        self._write(self._build_allow_discharge_writes)
 
     def _is_restrictive_mode_allowed(self, mode_name: str) -> bool:
         if self.grid_status_reader is None:

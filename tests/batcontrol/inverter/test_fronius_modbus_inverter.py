@@ -1,6 +1,13 @@
 from __future__ import annotations
 
+import logging
+
+import pytest
+
+from batcontrol.inverter.exceptions import InverterRejectedError
 from batcontrol.inverter.fronius_modbus.inverter import FroniusModbusInverter
+from batcontrol.inverter.fronius_modbus.reads import StorageValueUnavailable
+from batcontrol.inverter.resilient_wrapper import ResilientInverterWrapper
 from batcontrol.inverter.fronius_modbus.types import RegisterRead, RegisterWrite
 
 
@@ -61,7 +68,7 @@ def test_inverter_reads_soc_via_storage_reader():
                     0,
                     0,
                     0,
-                    0,
+                    65534,
                     65534,
                     0,
                     0,
@@ -170,7 +177,7 @@ def test_inverter_uses_default_soc_limits_in_baseclass_math():
                     0,
                     0,
                     0,
-                    0,
+                    65534,
                     65534,
                     0,
                     0,
@@ -218,7 +225,7 @@ def test_inverter_exposes_decoded_storage_status():
                     0,
                     0,
                     0,
-                    0,
+                    65534,
                     65534,
                     0,
                     0,
@@ -263,7 +270,7 @@ def test_inverter_reads_max_charge_rate_from_storage_status():
                     0,
                     0,
                     0,
-                    0,
+                    65534,
                     65534,
                     0,
                     0,
@@ -304,7 +311,7 @@ def test_inverter_reports_grid_charging_enabled_from_storage_status():
                     0,
                     0,
                     0,
-                    0,
+                    65534,
                     65534,
                     0,
                     0,
@@ -345,7 +352,7 @@ def test_inverter_reads_min_reserve_soc_from_storage_status():
                     0,
                     0,
                     0,
-                    0,
+                    65534,
                     65534,
                     0,
                     0,
@@ -386,7 +393,7 @@ def test_inverter_reads_charge_status_from_storage_status():
                     0,
                     0,
                     0,
-                    0,
+                    65534,
                     65534,
                     0,
                     0,
@@ -463,6 +470,7 @@ def _storage_read(wchamax=10240):
     values[0] = wchamax
     values[6] = 9700
     values[15] = 1
+    values[19] = 65534
     values[20] = 65534
     values[23] = 65534
     return RegisterRead(start_register=40343, values=[124, 24] + values)
@@ -518,3 +526,108 @@ def test_writes_do_not_retry_failed_wchamax_read():
     inverter.set_mode_force_charge(2500)
 
     assert transport.read_requests == [(40343, 26)]
+
+
+def _storage_read_with(overrides):
+    read = _storage_read()
+    values = list(read.values)
+    for offset, value in overrides.items():
+        values[2 + offset] = value
+    return RegisterRead(start_register=40343, values=values)
+
+
+# Issue #544: an unavailable SoC is never returned as a number
+def test_get_soc_raises_when_soc_not_available():
+    transport = RecordingModbusTransport(
+        reads={(40343, 26): _storage_read_with({6: 0xFFFF})})
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
+
+    with pytest.raises(StorageValueUnavailable):
+        inverter.get_SOC()
+
+
+def test_unavailable_soc_is_a_refusal_for_the_resilient_wrapper():
+    transport = RecordingModbusTransport(
+        reads={(40343, 26): _storage_read_with({6: 0xFFFF})})
+    inverter = ResilientInverterWrapper(
+        FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345))
+    inverter.set_mode_allow_discharge()  # initialized
+
+    with pytest.raises(InverterRejectedError):
+        inverter.get_SOC()
+
+
+def test_unavailable_values_are_returned_as_none():
+    transport = RecordingModbusTransport(
+        reads={(40343, 26): _storage_read_with(
+            {0: 0xFFFF, 5: 0xFFFF, 9: 0xFFFF, 15: 0xFFFF})})
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
+
+    assert inverter.get_max_charge_rate() is None
+    assert inverter.get_min_reserve_soc() is None
+    assert inverter.get_charge_status() is None
+    assert inverter.is_grid_charging_enabled() is None
+
+
+def test_unsupported_wchamax_falls_back_to_configured_rate():
+    transport = RecordingModbusTransport(
+        reads={(40343, 26): _storage_read_with({0: 0xFFFF})})
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
+
+    inverter.set_mode_force_charge(2500)
+
+    assert {w.register: w.value for w in transport.writes[0]}[40355] == (-5000) & 0xFFFF
+
+
+# Issue #546: rate writes use InOutWRte_SF as read from the inverter
+def test_force_charge_uses_rate_scale_factor_read_from_inverter(caplog):
+    transport = RecordingModbusTransport(
+        reads={(40343, 26): _storage_read_with({0: 5000, 23: 65535})})
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
+
+    with caplog.at_level(logging.WARNING):
+        inverter.set_mode_force_charge(2500)
+
+    write_map = {w.register: w.value for w in transport.writes[0]}
+    assert write_map[40355] == (-500) & 0xFFFF
+    assert write_map[40356] == 1000
+    assert "InOutWRte_SF is -1" in caplog.text
+
+
+def test_allow_discharge_uses_rate_scale_factor_read_from_inverter():
+    transport = RecordingModbusTransport(
+        reads={(40343, 26): _storage_read_with({23: 65535})})
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
+
+    inverter.set_mode_allow_discharge()
+    inverter.set_mode_avoid_discharge()
+
+    allow = {w.register: w.value for w in transport.writes[0]}
+    avoid = {w.register: w.value for w in transport.writes[1]}
+    assert allow[40355] == 1000
+    assert allow[40356] == 1000
+    assert avoid[40356] == 1000
+    assert transport.read_requests == [(40343, 26)]
+
+
+def test_usual_rate_scale_factor_logs_no_warning(caplog):
+    transport = RecordingModbusTransport(reads={(40343, 26): _storage_read()})
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
+
+    with caplog.at_level(logging.WARNING):
+        inverter.set_mode_force_charge(2500)
+
+    assert "InOutWRte_SF" not in caplog.text
+    assert {w.register: w.value for w in transport.writes[0]}[40356] == 10000
+
+
+def test_unknown_rate_scale_factor_falls_back_to_minus_two():
+    transport = RecordingModbusTransport(
+        reads={(40343, 26): _storage_read_with({23: 0x8000})})
+    inverter = FroniusModbusInverter(transport, max_charge_rate=5000, storage_start=40345)
+
+    inverter.set_mode_limit_battery_charge(2500)
+
+    write_map = {w.register: w.value for w in transport.writes[0]}
+    assert write_map[40355] == 10000
+    assert write_map[40356] == 2441
