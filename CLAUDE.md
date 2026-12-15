@@ -105,8 +105,12 @@ tmp/                      # Throwaway experiments — NEVER committed
   status always `Feasible`). Own FastAPI app, own port 7050, own self-contained file
   `config/evcc_optimizer.yaml` (template `config/evcc_optimizer_dummy.yaml`; `timezone` plus the
   logic sections under their main-config names and a few optimizer keys, accepted keys listed in
-  `evopt/config.py`); it never reads `batcontrol_config.yaml`. A new optimizer key goes into the
-  loader allow-list and the template - `tests/batcontrol/evopt/test_config.py` fails otherwise.
+  `evopt/config.py`); it never reads `batcontrol_config.yaml`. Both programs parse the logic
+  sections (`battery_control`, `battery_control_expert`, `peak_shaving`) with
+  `logic/parameters.py` - a logic default or parsing rule lives only there, never in `core.py`;
+  `tests/batcontrol/logic/test_parameters_parity.py` checks both build the same logic inputs.
+  A new optimizer key goes into the loader allow-list and the template -
+  `tests/batcontrol/evopt/test_config.py` fails otherwise.
   `web/` stays GET-only. The simulation never touches an inverter, the `CommonLogic` singleton or
   the `DecisionJournal`. Own Docker image: `Dockerfile.evcc-optimizer` +
   `entrypoint_evcc_optimizer.sh` (no dashboard stage, port 7050, volume `/app/config`), pushed by
