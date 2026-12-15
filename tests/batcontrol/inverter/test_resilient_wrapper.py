@@ -18,6 +18,8 @@ from batcontrol.inverter.resilient_wrapper import ResilientInverterWrapper
 from batcontrol.inverter.exceptions import (
     InverterCommunicationError,
     InverterOutageError,
+    InverterRejectedError,
+    InverterRequestRejected,
 )
 
 
@@ -161,6 +163,75 @@ class TestCommunicationError:
         inv.should_fail = False
         assert w.get_SOC() == 75.0
         assert w._outage_start is None
+
+
+# ---------------------------------------------------------------------------
+# Refused requests (issue #542): skip the cycle, never an outage
+# ---------------------------------------------------------------------------
+
+class RefusingInverter(MockInverter):
+    """Answers, but refuses the requests while refuse is set."""
+
+    def __init__(self):
+        super().__init__()
+        self.refuse = False
+
+    def _maybe_fail(self):
+        if self.refuse:
+            raise InverterRequestRejected("Modbus exception 3")
+        super()._maybe_fail()
+
+
+class TestRejectedRequest:
+    def _init(self, **kw):
+        inv = RefusingInverter()
+        w = ResilientInverterWrapper(inv, **kw)
+        w.set_mode_allow_discharge()
+        return inv, w
+
+    def test_rejection_before_init_propagates_unchanged(self):
+        inv = RefusingInverter()
+        inv.refuse = True
+        w = ResilientInverterWrapper(inv)
+        with pytest.raises(InverterRequestRejected):
+            w.set_mode_allow_discharge()
+
+    def test_rejection_skips_the_cycle_without_outage_clock(self, caplog):
+        inv, w = self._init(outage_tolerance_seconds=60)
+        inv.refuse = True
+        with caplog.at_level(logging.WARNING):
+            with pytest.raises(InverterRejectedError) as raised:
+                w.set_mode_force_charge(5000)
+        # core.run skips the cycle for every InverterCommunicationError
+        assert isinstance(raised.value, InverterCommunicationError)
+        assert isinstance(raised.value.__cause__, InverterRequestRejected)
+        assert w._outage_start is None
+        assert not w._failed_methods
+        assert "refused 'set_mode_force_charge'" in caplog.text
+        assert "Not counted as an outage" in caplog.text
+
+    def test_persistent_rejection_never_terminates(self):
+        inv, w = self._init(outage_tolerance_seconds=0.05)
+        inv.refuse = True
+        for _ in range(3):
+            with pytest.raises(InverterRejectedError):
+                w.set_mode_avoid_discharge()
+            with pytest.raises(InverterRejectedError):
+                w.get_SOC()
+            time.sleep(0.03)
+
+    def test_rejection_does_not_clear_a_running_outage(self):
+        inv, w = self._init(outage_tolerance_seconds=60)
+        inv.should_fail = True
+        with pytest.raises(InverterCommunicationError):
+            w.get_SOC()
+        outage_start = w._outage_start
+        inv.should_fail = False
+        inv.refuse = True
+        with pytest.raises(InverterRejectedError):
+            w.get_SOC()
+        assert w._outage_start == outage_start
+        assert w._failed_methods == {'get_SOC'}
 
 
 # ---------------------------------------------------------------------------

@@ -36,6 +36,8 @@ Enable or disable the resilient wrapper for graceful outage handling. When enabl
 
 Errors before the first successful control command still fail fast, so configuration mistakes are caught at startup.
 
+A request the inverter answers with a refusal - for the Fronius Modbus backend a Modbus exception response such as "illegal data address" or "illegal data value" - also skips the cycle, but it is not counted as an outage: the connection works, and waiting does not change the answer. batcontrol keeps running, logs the refusal every cycle and controls the battery again as soon as the inverter accepts the requests. See [Refused requests](#refused-requests-modbus-exceptions).
+
 Why not just let batcontrol crash and rely on the container restart policy? Without the wrapper, every inverter outage terminates the process, and `restart: unless-stopped` brings it straight back up. During a multi-minute outage this turns into a tight restart loop, and **each restart re-fetches the price and solar forecasts from their providers**. Repeated cold starts can therefore run into provider rate limits (e.g. Awattar/Tibber for prices, Forecast.Solar for solar), which can leave batcontrol without fresh data even after the inverter recovers. Keeping the process alive and skipping cycles avoids hammering both the inverter and the data providers.
 
 Default:
@@ -197,6 +199,23 @@ batcontrol stops at startup with an error that lists the models it found if the 
 A Modbus operation makes at most one reconnect attempt and one retry after a socket timeout, connection error or remote connection close. The socket timeout is five seconds. If reconnecting or retrying fails, the connection is closed and the error reaches the resilient wrapper; the next scheduled control cycle can open a new connection. There is no additional retry loop or sleep in the driver. Modbus exception responses and malformed protocol responses are not retried by this reconnect handler.
 
 With `enable_resilient_wrapper: true`, failures after the first successful mode command skip the current cycle. The next cycle reads the inverter again and calculates a new decision; it does not use an old SoC reading or queue the failed command for replay. With the wrapper disabled, an error that survives the bounded reconnect attempt still propagates normally.
+
+### Refused requests (Modbus exceptions)
+
+If the inverter answers a request with a Modbus exception, that is a definitive answer, not a lost connection. batcontrol first reads the model list again (see [SunSpec model type](#sunspec-model-type)); if model 124 did not move, the error is reported as it is. The log names the exception code and the register, for example:
+
+```
+Fronius Modbus inverter refused a battery control write (storage model 124): Modbus exception 3 (illegal data value) writing register 40358. Check that 'Allow Control' (inverter control via Modbus) is on in the Modbus settings of the inverter; exception 3 can also mean that the inverter does not accept the value, e.g. a charge window with -InWRte above OutWRte
+```
+
+Typical causes:
+
+- **Allow Control** is off: every battery-control write is refused. Check **Restrict Control** as well: if it is on, the IP address of the machine batcontrol runs on must be entered.
+- A value or charge window the inverter does not accept (exception 3).
+
+Exception codes 1 (illegal function), 2 (illegal data address), 3 (illegal data value) and 4 (server device failure) skip the current cycle but never count towards [`outage_tolerance_minutes`](#outage_tolerance_minutes), so batcontrol does not terminate because of them. It retries in every cycle and logs the refusal each time, until the setting is fixed. Codes that can pass by themselves - 5 (acknowledge), 6 (server device busy), 10 and 11 (gateway path or target device unavailable) - are handled like a connection error and do count towards the tolerance.
+
+The writes of one command go to the inverter one by one. If the inverter refuses one of them, the registers written before it may already hold the new values. Before the first successful command after startup, a refusal stops batcontrol like any other error, so a missing **Allow Control** is noticed right away.
 
 ### Backup / emergency-power systems
 For systems with backup or emergency-power support, batcontrol should run from a UPS/USV-backed power source. If the public grid fails while restrictive Modbus battery flags are active, batcontrol must remain powered so it can react and reset the Modbus flags.

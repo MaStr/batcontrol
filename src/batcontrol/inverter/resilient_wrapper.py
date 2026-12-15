@@ -16,6 +16,11 @@ Behaviour:
   Successful mode commands supersede earlier failed mode commands.
 - If failures persist past the tolerance window, they are escalated to
   InverterOutageError, which terminates batcontrol.
+- A request the inverter refuses (InverterRequestRejected, e.g. a Modbus
+  exception response) becomes InverterRejectedError: the cycle is skipped as
+  well, but the refusal is a definitive answer over a working connection, so
+  it neither starts nor advances the outage clock and never terminates
+  batcontrol.
 - shutdown() and refresh_api_values() are best-effort: they never raise.
   A failed refresh_api_values() (MQTT publishing) is only logged at debug,
   a failed shutdown() is logged as an error with the inverter identity,
@@ -26,7 +31,12 @@ import time
 import logging
 import functools
 
-from .exceptions import InverterCommunicationError, InverterOutageError
+from .exceptions import (
+    InverterCommunicationError,
+    InverterOutageError,
+    InverterRejectedError,
+    InverterRequestRejected,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +152,13 @@ class ResilientInverterWrapper:
             logger.error(
                 "Inverter failure before initialization (config error?): %s", error)
             raise
+
+        if isinstance(error, InverterRequestRejected):
+            logger.warning(
+                "Inverter %s refused '%s': %s. Not counted as an outage. "
+                "Skipping this control cycle.",
+                describe_inverter(self._inverter), name, error)
+            raise InverterRejectedError(name) from error
 
         now = time.monotonic()
         self._failed_methods = self._failed_methods | {name}

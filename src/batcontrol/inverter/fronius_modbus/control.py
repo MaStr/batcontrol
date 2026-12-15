@@ -12,6 +12,7 @@ from .sunspec import (
     StorageLayoutChanged,
     StorageModelLocation,
 )
+from .tcp_transport import WRITE_SINGLE_REGISTER, ModbusRequestRejected
 from .types import FroniusModbusTransport
 
 logger = logging.getLogger(__name__)
@@ -137,14 +138,41 @@ class FroniusModbusControl:
         batch fails with a RuntimeError, e.g. because the header of model
         124 is not where it was, the model chain is read again. If the model
         moved, the batch is repeated once at the new place; otherwise the
-        error is raised unchanged.
+        error is raised unchanged. A write the inverter refuses is logged
+        with its likely cause.
         """
         try:
-            self._write_checked(build_writes)
-        except RuntimeError as exc:
-            if not self.location.relocate(exc):
-                raise
-            self._write_checked(build_writes)
+            try:
+                self._write_checked(build_writes)
+            except RuntimeError as exc:
+                if not self.location.relocate(exc):
+                    raise
+                self._write_checked(build_writes)
+        except ModbusRequestRejected as exc:
+            if exc.function_code == WRITE_SINGLE_REGISTER:
+                self._log_rejected_write(exc)
+            raise
+
+    @staticmethod
+    def _log_rejected_write(exc: ModbusRequestRejected):
+        """Name the likely cause of a write to model 124 the inverter refused.
+
+        The writes of a batch go one by one, so the registers before the
+        refused one may already hold the new values.
+        """
+        if exc.exception_code in (1, 2, 3):
+            cause = ("Check that 'Allow Control' (inverter control via "
+                     "Modbus) is on in the Modbus settings of the inverter")
+            if exc.exception_code == 3:
+                cause += ("; exception 3 can also mean that the inverter "
+                          "does not accept the value, e.g. a charge window "
+                          "with -InWRte above OutWRte")
+        else:
+            cause = "The inverter reports an internal error"
+        logger.error(
+            "Fronius Modbus inverter refused a battery control write "
+            "(storage model 124): %s. %s",
+            exc, cause)
 
     def _write_checked(self, build_writes):
         """Check the header of model 124 before and after the batch."""

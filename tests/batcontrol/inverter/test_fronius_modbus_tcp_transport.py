@@ -4,9 +4,13 @@ import pytest
 
 import struct
 
+from batcontrol.inverter.exceptions import InverterRequestRejected
 from batcontrol.inverter.fronius_modbus.tcp_transport import (
     FroniusModbusTcpTransport,
+    ModbusExceptionResponse,
+    ModbusRequestRejected,
     ModbusTCPClient,
+    modbus_exception,
 )
 from batcontrol.inverter.fronius_modbus.types import RegisterRead, RegisterWrite
 
@@ -303,3 +307,68 @@ def test_client_rejects_mismatched_value_in_write_echo():
         match="Value mismatch in write echo: sent 1234, got 4321",
     ):
         client.write_register(40345, 1234)
+
+
+def _exception_response(client, function_code, exception_code):
+    """Let the client receive a Modbus exception response (issue #542)."""
+    client._sock = MagicMock()
+    client._build_mbap_header = MagicMock(return_value=(b"header", 1))
+    client._recv_exact = MagicMock(side_effect=[
+        struct.pack(">HHHB", 1, 0, 3, 1),
+        bytes([function_code | 0x80, exception_code]),
+    ])
+
+
+@pytest.mark.parametrize("exception_code", [1, 2, 3, 4])
+def test_definitive_exception_response_is_a_rejection(exception_code):
+    client = ModbusTCPClient("192.0.2.1")
+    _exception_response(client, 0x06, exception_code)
+
+    with pytest.raises(ModbusRequestRejected) as raised:
+        client.write_register(40358, 100)
+
+    error = raised.value
+    assert isinstance(error, InverterRequestRejected)
+    assert isinstance(error, RuntimeError)  # still triggers the relocation
+    assert error.exception_code == exception_code
+    assert error.function_code == 0x06
+    assert error.address == 40358
+    assert f"Modbus exception {exception_code} (" in str(error)
+    assert "writing register 40358" in str(error)
+
+
+def test_exception_response_names_the_code_and_the_read_register():
+    client = ModbusTCPClient("192.0.2.1")
+    _exception_response(client, 0x03, 2)
+
+    with pytest.raises(ModbusRequestRejected,
+                       match=r"Modbus exception 2 \(illegal data address\) "
+                             r"reading register 40343"):
+        client.read_holding_registers(40343, 26)
+
+
+@pytest.mark.parametrize("exception_code", [5, 6, 10, 11, 99])
+def test_transient_exception_response_is_no_rejection(exception_code):
+    """Busy and gateway answers can pass: they stay communication errors."""
+    client = ModbusTCPClient("192.0.2.1")
+    _exception_response(client, 0x03, exception_code)
+
+    with pytest.raises(ModbusExceptionResponse) as raised:
+        client.read_holding_registers(40343, 26)
+
+    assert not isinstance(raised.value, InverterRequestRejected)
+    assert raised.value.exception_code == exception_code
+
+
+def test_transport_does_not_reconnect_for_exception_responses():
+    client = MagicMock()
+    with patch("batcontrol.inverter.fronius_modbus.tcp_transport.ModbusTCPClient",
+               return_value=client):
+        transport = FroniusModbusTcpTransport("192.0.2.1")
+    client.write_register.side_effect = modbus_exception(3, 0x06, 40358)
+
+    with pytest.raises(ModbusRequestRejected):
+        transport.write_registers([RegisterWrite(40358, 100)])
+
+    client.connect.assert_called_once_with()
+    client.write_register.assert_called_once_with(40358, 100)

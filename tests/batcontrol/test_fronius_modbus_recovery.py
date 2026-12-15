@@ -3,7 +3,12 @@
 import pytest
 
 from batcontrol.core import Batcontrol
-from batcontrol.inverter import InverterCommunicationError, InverterOutageError
+from batcontrol.inverter import (
+    InverterCommunicationError,
+    InverterOutageError,
+    InverterRejectedError,
+)
+from batcontrol.inverter.fronius_modbus.tcp_transport import modbus_exception
 from batcontrol.inverter.resilient_wrapper import ResilientInverterWrapper
 
 from .inverter.sunspec_device import (
@@ -232,3 +237,30 @@ def test_changed_register_layout_is_followed_in_the_same_cycle(modbus_loop):
     assert written <= {40358, 40365, 40366, 40368, 40370}
     assert client.registers[40355] == 10240  # WChaMax untouched
     assert client.registers[40360] == 700    # MinRsvPct untouched
+
+
+def test_refused_writes_never_end_batcontrol(modbus_loop, caplog):
+    """Issue #542: e.g. "Allow Control" is switched off while running.
+
+    The inverter answers with a Modbus exception. Every cycle is skipped
+    with an error that names the cause, but batcontrol keeps running past
+    the outage tolerance and controls again once the writes are accepted.
+    """
+    controller, client, clock = modbus_loop
+    client.write_register.side_effect = (
+        lambda address, _value: (_ for _ in ()).throw(
+            modbus_exception(3, 0x06, address)))
+
+    for elapsed in (0, 180, 1441, 3000):
+        clock.return_value = 1000 + elapsed
+        controller.run()  # must not raise InverterOutageError
+
+    assert controller.inverter._outage_start is None
+    assert "Allow Control" in caplog.text
+    with pytest.raises(InverterRejectedError):
+        controller.inverter.set_mode_allow_discharge()
+
+    client.write_register.side_effect = None
+    client.write_register.reset_mock()
+    controller.run()
+    assert client.write_register.called

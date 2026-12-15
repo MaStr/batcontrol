@@ -4,5 +4,7 @@ from .exceptions import (
     InverterError,
     InverterCommunicationError,
     InverterOutageError,
+    InverterRejectedError,
+    InverterRequestRejected,
 )
 from .resilient_wrapper import ResilientInverterWrapper, log_shutdown_failure

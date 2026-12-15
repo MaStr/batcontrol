@@ -16,6 +16,12 @@ from batcontrol.inverter.fronius_modbus.sunspec import (
     SunSpecError,
     check_storage_header,
 )
+from batcontrol.inverter.fronius_modbus.tcp_transport import (
+    READ_HOLDING_REGISTERS,
+    WRITE_SINGLE_REGISTER,
+    ModbusRequestRejected,
+    modbus_exception,
+)
 from batcontrol.inverter.inverter import Inverter
 
 from .sunspec_device import (
@@ -223,6 +229,42 @@ def test_write_error_is_raised_unchanged_if_the_layout_is_the_same(mocker):
     assert raised.value is error
     assert device.write_registers.call_count == 1
     assert inverter.control.storage_start == INT_SF_START
+
+
+@pytest.mark.parametrize("code, cause", [
+    (2, "Allow Control"),
+    (3, "does not accept the value"),
+    (4, "internal error"),
+])
+def test_refused_write_names_the_likely_cause(mocker, caplog, code, cause):
+    """Issue #542: a refused write says why, the error stays unchanged."""
+    device = _device(INT_SF_CHAIN)
+    inverter = _create(mocker, device)
+    error = modbus_exception(code, WRITE_SINGLE_REGISTER, INT_SF_START + 12)
+    mocker.patch.object(device, "write_registers", side_effect=error)
+
+    with caplog.at_level(logging.ERROR):
+        with pytest.raises(ModbusRequestRejected) as raised:
+            inverter.set_mode_avoid_discharge()
+
+    assert raised.value is error
+    assert device.write_registers.call_count == 1
+    assert "refused a battery control write" in caplog.text
+    assert cause in caplog.text
+
+
+def test_refused_read_is_no_write_problem(mocker, caplog):
+    device = _device(INT_SF_CHAIN)
+    inverter = _create(mocker, device)
+    error = modbus_exception(2, READ_HOLDING_REGISTERS, INT_SF_START - 2)
+    mocker.patch.object(device, "read_registers", side_effect=error)
+    mocker.patch.object(inverter.control.location, "relocate",
+                        return_value=False)
+
+    with pytest.raises(ModbusRequestRejected):
+        inverter.set_mode_avoid_discharge()
+
+    assert "battery control write" not in caplog.text
 
 
 class SwitchingDevice(SunSpecDevice):

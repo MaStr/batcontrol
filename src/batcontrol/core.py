@@ -69,7 +69,11 @@ from .modes import (                     # noqa: F401  pylint: disable=unused-im
 
 from .dynamictariff import DynamicTariff as tariff_factory
 from .inverter import Inverter as inverter_factory
-from .inverter import InverterError, InverterCommunicationError
+from .inverter import (
+    InverterError,
+    InverterCommunicationError,
+    InverterRejectedError,
+)
 from .inverter import inverter_members
 from .inverter import log_shutdown_failure
 from .forecastsolar import ForecastSolar as solar_factory
@@ -912,10 +916,17 @@ class Batcontrol:
         Communication failures are turned into InverterCommunicationError by
         the resilient wrapper. We skip the cycle and let the scheduler retry on
         the next run - no decision is made on stale data. A permanent outage
-        surfaces as InverterOutageError, which propagates to terminate.
+        surfaces as InverterOutageError, which propagates to terminate. A
+        request the inverter refused (InverterRejectedError) also skips the
+        cycle, but never counts as an outage.
         """
         try:
             self._run_once()
+        except InverterRejectedError as e:
+            logger.warning(
+                "Inverter refused a request this cycle (%s). "
+                "Skipping control cycle, will retry on next run.", e
+            )
         except InverterCommunicationError as e:
             logger.warning(
                 "Inverter unreachable this cycle (%s). "
