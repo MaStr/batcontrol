@@ -270,7 +270,8 @@ all configuration values.
 Before the first run, verify the following:
 
 - Confirm your inverter login credentials (customer or technician access both work).
-- If you have previously run any third-party tools that use Modbus, or executed Modbus commands directly, disable Modbus and restart the inverter before starting batcontrol.
+- `fronius_gen24`: if you have previously run any third-party tools that use Modbus, or executed Modbus commands directly, disable Modbus and restart the inverter before starting batcontrol.
+- `fronius-modbus`: keep Modbus TCP ("TCP Server" and "Allow Control") enabled. Stop any other tools that write the battery-control registers and restart the inverter before starting batcontrol. See [Inverter Configuration](../configuration/inverter-configuration.md#fronius-modbus).
 
 If you are using the `fronius_gen24` backend, batcontrol will enable the Solar.API at startup (local network only), enable charging from grid, and save the current battery and time-of-use configuration, which it restores on a clean shutdown. See [Inverter Configuration](../configuration/inverter-configuration.md#changes-batcontrol-makes-to-the-inverter-configuration) for the full list of changes.
 
