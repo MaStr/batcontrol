@@ -176,7 +176,17 @@ The inverter takes charge and discharge limits as a percentage (`InWRte`/`OutWRt
 
 `max_grid_charge_rate` is only batcontrol's own upper limit: a requested rate above it is capped before the conversion. You can set it lower than `WChaMax` to charge more slowly than the hardware allows. If it is set higher than `WChaMax`, batcontrol logs a warning and the inverter limit applies.
 
-If `WChaMax` cannot be read or is 0, batcontrol falls back to converting against `max_grid_charge_rate` and logs a warning.
+If `WChaMax` cannot be read, is 0 or reports "not available", batcontrol falls back to converting against `max_grid_charge_rate` and logs a warning.
+
+The percentages are written with the scale factor the inverter reports in `InOutWRte_SF`, read with every storage status read (and once before the first command). All official Fronius register tables use -2 (100 % = register value 10000). If the inverter reports a different value, batcontrol logs a warning and uses it; as long as the scale factor is unknown, it writes with -2. A scale factor with which 100 % does not fit into the register (below -2 or above 2) makes the command fail with an error instead of writing a wrong value.
+
+### Values the inverter reports as "not available"
+
+SunSpec marks a register without a value with 0xFFFF (unsigned registers) or 0x8000 (signed registers and scale factors). batcontrol never computes with these markers:
+
+- **State of charge** (`ChaState` or its scale factor): the read is treated like a refused request - the control cycle is skipped and the log names the missing SoC, but it does not count as an outage (see [Refused requests](#refused-requests-modbus-exceptions)). Before the first successful command after startup it stops batcontrol like any other error. Without this check, 0xFFFF would be read as a SoC of 655.35 %.
+- **Minimum reserve** (`MinRsvPct`, scaled with its own scale factor `MinRsvPct_SF`), charge status, rates, revert timer and grid charging flag are reported as unknown (`None`).
+- **`WChaMax`**: see above, the conversion falls back to `max_grid_charge_rate`.
 
 ### SunSpec model type
 
@@ -189,6 +199,8 @@ Fronius Modbus storage model 124: header at register 40353, data (WChaMax) from 
 The log shows Modbus addresses, counted from 0, like the start addresses in the Fronius Modbus manual. The Fronius register tables list register numbers, which are one higher: `WChaMax` at address 40355 is register 40356 there. The header holds the model ID (124) and its length (24); the fields of the model follow it.
 
 batcontrol stops at startup with an error that lists the models it found if the inverter does not offer model 124 with the expected length. It never falls back to fixed addresses, because a write could then change a different inverter setting.
+
+It also stops if model 124 is present but not supported: `WChaMax` reads 0xFFFF ("not supported"). US inverters without a battery expose model 124 like this since register table 1.2.6-1; the error says that no battery is configured on the inverter. A `WChaMax` of 0 only means that the battery is currently not available and does not stop batcontrol.
 
 **Changing the model type while batcontrol runs:** batcontrol checks the header of model 124 with every storage read, before every command and after it. If that check or a Modbus request fails with an error from the inverter (not a connection error), batcontrol reads the model list again, with the same checks as at startup. If model 124 has moved, it logs a warning with the old and the new address and repeats the read or command once at the new place, in the same control cycle. No restart of batcontrol is needed. If model 124 is still at the same place, the original error is reported. If model 124 cannot be found any more, batcontrol logs an error and writes nothing; the resilient wrapper then treats it like an unreachable inverter.
 

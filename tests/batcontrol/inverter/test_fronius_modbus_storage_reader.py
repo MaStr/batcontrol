@@ -51,7 +51,7 @@ def test_reader_reads_storage_status_from_known_block():
                     0,
                     0,
                     0,
-                    0,
+                    65534,
                     65534,
                     0,
                     0,
@@ -76,6 +76,7 @@ def test_reader_reads_storage_status_from_known_block():
         grid_charging_enabled=True,
         soc_scale_factor=-2,
         rate_scale_factor=-2,
+        min_reserve_scale_factor=-2,
     )
 
 
@@ -122,7 +123,7 @@ def test_reader_decodes_register_block_by_offset():
                     0,
                     0,
                     0,
-                    0,
+                    65534,
                     65534,
                     0,
                     0,

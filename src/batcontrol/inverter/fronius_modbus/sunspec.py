@@ -25,6 +25,9 @@ MAX_MODELS = 64
 
 STORAGE_MODEL_ID = 124
 STORAGE_MODEL_LENGTH = 24
+# WChaMax (first data register of model 124) of an inverter that exposes the
+# model without supporting it, e.g. a US GEN24 without battery (issue #544)
+WCHAMAX_NOT_SUPPORTED = 0xFFFF
 
 
 class SunSpecError(RuntimeError):
@@ -157,17 +160,45 @@ def check_storage_header(header: list[int], storage_start: int):
         )
 
 
+def check_storage_supported(
+    transport: FroniusModbusTransport,
+    models: list[SunSpecModel],
+    storage_start: int,
+):
+    """Check that model 124 is not only a placeholder.
+
+    Since register table 1.2.6-1, US inverters without a battery expose
+    model 124 with the expected length, but every register is "not
+    supported": WChaMax reads 0xFFFF. A WChaMax of 0 means the battery is
+    currently not available and is accepted.
+
+    Raises:
+        SunSpecError: If WChaMax carries the "not supported" marker.
+    """
+    wchamax = transport.read_registers(storage_start, 1).values[0]
+    if wchamax == WCHAMAX_NOT_SUPPORTED:
+        raise SunSpecError(
+            f"SunSpec storage model {STORAGE_MODEL_ID} is present, but its "
+            "registers are not supported (WChaMax reads 0xFFFF): no battery "
+            "is configured on the inverter, cannot control the battery. "
+            f"Models found: {format_model_chain(models)}"
+        )
+
+
 def locate_storage_model(
     transport: FroniusModbusTransport,
 ) -> tuple[list[SunSpecModel], int]:
     """Read the model chain and return it with the start of model 124.
 
     Raises:
-        SunSpecError: If model 124 is missing or has another length.
+        SunSpecError: If model 124 is missing, has another length or does
+            not support its registers (no battery configured).
         OSError: If the device cannot be reached.
     """
     models = read_model_chain(transport)
-    return models, find_storage_model(models).start
+    storage_start = find_storage_model(models).start
+    check_storage_supported(transport, models, storage_start)
+    return models, storage_start
 
 
 class StorageModelLocation:
