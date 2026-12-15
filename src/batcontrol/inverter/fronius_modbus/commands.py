@@ -1,12 +1,17 @@
-"""Pure Fronius GEN24 Modbus command building helpers."""
+"""Pure Fronius GEN24 Modbus command building helpers.
 
+``storage_start`` is the first data register of SunSpec model 124 on this
+inverter (WChaMax), two registers after the model header.
+"""
+
+from .registers import (
+    OFFSET_CHAGRISET,
+    OFFSET_INWRTE,
+    OFFSET_OUTWRTE,
+    OFFSET_RVRT_TMS,
+    OFFSET_STORCTL_MOD,
+)
 from .types import RegisterWrite
-
-REG_STORCTL_MOD = 40348
-REG_OUTWRTE = 40355
-REG_INWRTE = 40356
-REG_RVRT_TMS = 40358
-REG_CHAGRISET = 40360
 
 STORCTL_CHARGE_LIMIT = 1
 STORCTL_DISCHARGE_LIMIT = 2
@@ -52,6 +57,7 @@ def validate_revert_seconds(revert_seconds: int) -> int:
 
 
 def build_force_charge_register_writes(
+    storage_start: int,
     rate_watts: float,
     max_charge_rate: float,
     revert_seconds: int = 0,
@@ -61,42 +67,46 @@ def build_force_charge_register_writes(
     revert_seconds = validate_revert_seconds(revert_seconds)
 
     return [
-        RegisterWrite(REG_CHAGRISET, 1),
-        RegisterWrite(REG_RVRT_TMS, revert_seconds),
-        RegisterWrite(REG_OUTWRTE, signed_to_unsigned_16(-rate_value)),
-        RegisterWrite(REG_INWRTE, FULL_RATE_PERCENT),
-        RegisterWrite(REG_STORCTL_MOD, STORCTL_DISCHARGE_LIMIT),
+        RegisterWrite(storage_start + OFFSET_CHAGRISET, 1),
+        RegisterWrite(storage_start + OFFSET_RVRT_TMS, revert_seconds),
+        RegisterWrite(storage_start + OFFSET_OUTWRTE, signed_to_unsigned_16(-rate_value)),
+        RegisterWrite(storage_start + OFFSET_INWRTE, FULL_RATE_PERCENT),
+        RegisterWrite(storage_start + OFFSET_STORCTL_MOD, STORCTL_DISCHARGE_LIMIT),
     ]
 
 
 
 def build_avoid_discharge_register_writes(
+    storage_start: int,
     revert_seconds: int = 0,
 ) -> list[RegisterWrite]:
     """Build register writes for hold/avoid-discharge mode."""
     revert_seconds = validate_revert_seconds(revert_seconds)
 
     return [
-        RegisterWrite(REG_RVRT_TMS, revert_seconds),
-        RegisterWrite(REG_OUTWRTE, 0),
-        RegisterWrite(REG_INWRTE, FULL_RATE_PERCENT),
-        RegisterWrite(REG_STORCTL_MOD, STORCTL_DISCHARGE_LIMIT),
+        RegisterWrite(storage_start + OFFSET_RVRT_TMS, revert_seconds),
+        RegisterWrite(storage_start + OFFSET_OUTWRTE, 0),
+        RegisterWrite(storage_start + OFFSET_INWRTE, FULL_RATE_PERCENT),
+        RegisterWrite(storage_start + OFFSET_STORCTL_MOD, STORCTL_DISCHARGE_LIMIT),
     ]
 
 
 
-def build_allow_discharge_register_writes() -> list[RegisterWrite]:
+def build_allow_discharge_register_writes(
+    storage_start: int,
+) -> list[RegisterWrite]:
     """Build register writes for returning to automatic mode."""
     return [
-        RegisterWrite(REG_STORCTL_MOD, 0),
-        RegisterWrite(REG_OUTWRTE, FULL_RATE_PERCENT),
-        RegisterWrite(REG_INWRTE, FULL_RATE_PERCENT),
-        RegisterWrite(REG_RVRT_TMS, 0),
+        RegisterWrite(storage_start + OFFSET_STORCTL_MOD, 0),
+        RegisterWrite(storage_start + OFFSET_OUTWRTE, FULL_RATE_PERCENT),
+        RegisterWrite(storage_start + OFFSET_INWRTE, FULL_RATE_PERCENT),
+        RegisterWrite(storage_start + OFFSET_RVRT_TMS, 0),
     ]
 
 
 
 def build_limit_battery_charge_register_writes(
+    storage_start: int,
     limit_charge_rate_watts: float,
     max_charge_rate: float,
     revert_seconds: int = 0,
@@ -109,8 +119,8 @@ def build_limit_battery_charge_register_writes(
     revert_seconds = validate_revert_seconds(revert_seconds)
 
     return [
-        RegisterWrite(REG_RVRT_TMS, revert_seconds),
-        RegisterWrite(REG_OUTWRTE, FULL_RATE_PERCENT),
-        RegisterWrite(REG_INWRTE, rate_value),
-        RegisterWrite(REG_STORCTL_MOD, STORCTL_CHARGE_LIMIT),
+        RegisterWrite(storage_start + OFFSET_RVRT_TMS, revert_seconds),
+        RegisterWrite(storage_start + OFFSET_OUTWRTE, FULL_RATE_PERCENT),
+        RegisterWrite(storage_start + OFFSET_INWRTE, rate_value),
+        RegisterWrite(storage_start + OFFSET_STORCTL_MOD, STORCTL_CHARGE_LIMIT),
     ]

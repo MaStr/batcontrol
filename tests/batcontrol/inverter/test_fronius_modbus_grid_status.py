@@ -1,3 +1,6 @@
+import math
+import struct
+
 import pytest
 
 from batcontrol.inverter.fronius_modbus.grid_status import (
@@ -7,24 +10,19 @@ from batcontrol.inverter.fronius_modbus.grid_status import (
     FroniusModbusGridStatusReader,
     infer_grid_status,
 )
-from batcontrol.inverter.fronius_modbus.types import RegisterRead
+from batcontrol.inverter.fronius_modbus.sunspec import (
+    SunSpecError,
+    read_model_chain,
+)
 
-
-class RecordingModbusTransport:
-    def __init__(self, values):
-        self.values = values
-        self.read_requests = []
-
-    def read_registers(self, register: int, count: int) -> RegisterRead:
-        self.read_requests.append((register, count))
-        return RegisterRead(start_register=register, values=self.values)
-
-
-def common_model_frequency_registers(raw_frequency: int, scale_factor: int = 65534):
-    values = [0] * 16
-    values[14] = raw_frequency
-    values[15] = scale_factor
-    return values
+from .sunspec_device import (
+    FLOAT_CHAIN,
+    FLOAT_METER_CHAIN,
+    INT_SF_CHAIN,
+    INT_SF_METER_CHAIN,
+    SunSpecDevice,
+    register_map,
+)
 
 
 def test_infers_on_grid_operating_from_meter_and_inverter_frequency():
@@ -78,22 +76,98 @@ def test_infers_on_grid_operating_at_grid_frequency_tolerance_boundaries(
     ) == FroniusModbusGridStatus.ON_GRID_OPERATING
 
 
-def test_grid_status_reader_reads_common_model_frequencies():
-    inverter_transport = RecordingModbusTransport(
-        common_model_frequency_registers(4991)
-    )
-    meter_transport = RecordingModbusTransport(
-        common_model_frequency_registers(4990)
-    )
-    reader = FroniusModbusGridStatusReader(
-        inverter_transport,
-        meter_transport,
-    )
+def _float_words(frequency):
+    return struct.unpack(">HH", struct.pack(">f", frequency))
 
-    status = reader.read_grid_status()
+
+def _device(chain, frequency):
+    """Device with a frequency in Hz; None: value not available."""
+    model_id = chain[1][0]
+    if model_id in (101, 102, 103, 201, 202, 203, 204):
+        values = ([0xFFFF, 0x8000] if frequency is None
+                  else [round(frequency * 100), 65534])
+        offset = 14
+    else:
+        values = _float_words(math.nan if frequency is None else frequency)
+        offset = 22 if model_id in (111, 112, 113) else 24
+    return SunSpecDevice(register_map(
+        chain, {model_id: {offset: values[0], offset + 1: values[1]}}))
+
+
+def _reader(inverter, meter):
+    reader = FroniusModbusGridStatusReader(
+        inverter, meter, read_model_chain(inverter))
+    inverter.read_requests.clear()
+    return reader
+
+
+@pytest.mark.parametrize("inverter_chain, meter_chain, registers", [
+    (INT_SF_CHAIN, INT_SF_METER_CHAIN, (40085, 40085)),
+    (FLOAT_CHAIN, FLOAT_METER_CHAIN, (40093, 40095)),
+    # single and split phase, other meter types
+    ([(1, 65), (101, 50)], [(1, 65), (201, 105)], (40085, 40085)),
+    ([(1, 65), (102, 50)], [(1, 65), (202, 105)], (40085, 40085)),
+    ([(1, 65), (102, 50)], [(1, 65), (204, 105)], (40085, 40085)),
+    ([(1, 65), (111, 60)], [(1, 65), (211, 124)], (40093, 40095)),
+    ([(1, 65), (112, 60)], [(1, 65), (212, 124)], (40093, 40095)),
+    ([(1, 65), (112, 60)], [(1, 65), (214, 124)], (40093, 40095)),
+])
+def test_grid_status_reader_reads_frequencies_of_both_layouts(
+        inverter_chain, meter_chain, registers):
+    inverter = _device(inverter_chain, 49.91)
+    meter = _device(meter_chain, 49.90)
+
+    status = _reader(inverter, meter).read_grid_status()
 
     assert status.status == FroniusModbusGridStatus.ON_GRID_OPERATING
     assert status.inverter_frequency_hz == pytest.approx(49.91)
     assert status.meter_frequency_hz == pytest.approx(49.90)
-    assert inverter_transport.read_requests == [(40071, 16)]
-    assert meter_transport.read_requests == [(40071, 16)]
+    assert inverter.read_requests == [(registers[0], 2)]
+    assert meter.read_requests[-1] == (registers[1], 2)
+
+
+@pytest.mark.parametrize("inverter_hz, meter_hz, expected", [
+    (None, 50.0, FroniusModbusGridStatus.ON_GRID),
+    (53.0, None, FroniusModbusGridStatus.OFF_GRID_OPERATING),
+    (None, None, FroniusModbusGridStatus.OFF_GRID),
+])
+@pytest.mark.parametrize("inverter_chain, meter_chain", [
+    (INT_SF_CHAIN, INT_SF_METER_CHAIN),
+    (FLOAT_CHAIN, FLOAT_METER_CHAIN),
+])
+def test_unavailable_frequency_counts_as_not_running_in_both_layouts(
+        inverter_chain, meter_chain, inverter_hz, meter_hz, expected):
+    reader = _reader(
+        _device(inverter_chain, inverter_hz), _device(meter_chain, meter_hz))
+
+    assert reader.read_grid_status().status == expected
+
+
+def test_meter_chain_is_read_once_and_retried_after_a_failure():
+    meter = _device(FLOAT_METER_CHAIN, 50.0)
+    registers, meter.registers = meter.registers, {}
+    reader = _reader(_device(FLOAT_CHAIN, 50.0), meter)  # meter is offline
+
+    with pytest.raises(SunSpecError):
+        reader.read_grid_status()
+
+    meter.registers = registers
+    reader.read_grid_status()
+    meter.read_requests.clear()
+    status = reader.read_grid_status()
+
+    assert status.status == FroniusModbusGridStatus.ON_GRID_OPERATING
+    assert meter.read_requests == [(40095, 2)]
+
+
+def test_missing_frequency_model_is_reported_with_the_chain():
+    inverter = _device(INT_SF_CHAIN, 50.0)
+
+    with pytest.raises(SunSpecError, match=r"inverter model .*\(1,65\) \(203"):
+        FroniusModbusGridStatusReader(
+            inverter,
+            inverter,
+            read_model_chain(_device(INT_SF_METER_CHAIN, 50.0)),
+        )
+    with pytest.raises(SunSpecError, match=r"meter model .*\(1,65\) \(103"):
+        _reader(inverter, inverter).read_grid_status()
