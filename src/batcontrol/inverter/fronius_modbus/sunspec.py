@@ -106,13 +106,17 @@ def find_storage_model(models: list[SunSpecModel]) -> SunSpecModel:
             no fallback address: a write could hit any other setting.
     """
     storage = find_model(models, (STORAGE_MODEL_ID,))
-    if storage is None or storage.length != STORAGE_MODEL_LENGTH:
-        raise SunSpecError(
-            f"SunSpec storage model {STORAGE_MODEL_ID} with length "
-            f"{STORAGE_MODEL_LENGTH} not found, cannot control the battery. "
-            f"Models found: {format_model_chain(models)}"
-        )
-    return storage
+    if storage is None:
+        problem = f"SunSpec storage model {STORAGE_MODEL_ID} not found"
+    elif storage.length != STORAGE_MODEL_LENGTH:
+        problem = (f"SunSpec storage model {STORAGE_MODEL_ID} has length "
+                   f"{storage.length}, expected {STORAGE_MODEL_LENGTH}")
+    else:
+        return storage
+    raise SunSpecError(
+        f"{problem}, cannot control the battery. "
+        f"Models found: {format_model_chain(models)}"
+    )
 
 
 def check_storage_header(header: list[int], storage_start: int):

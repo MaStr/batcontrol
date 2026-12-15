@@ -75,16 +75,17 @@ def test_chain_beyond_the_address_space_is_rejected():
         read_model_chain(device)
 
 
-@pytest.mark.parametrize("chain", [
-    [(1, 65), (103, 50)],
-    [(1, 65), (103, 50), (124, 26)],
+@pytest.mark.parametrize("chain, problem", [
+    ([(1, 65), (103, 50)], "model 124 not found"),
+    ([(1, 65), (103, 50), (124, 26)], "model 124 has length 26, expected 24"),
 ])
-def test_storage_model_must_exist_with_known_length(chain):
+def test_storage_model_must_exist_with_known_length(chain, problem):
     models = read_model_chain(SunSpecDevice(register_map(chain)))
 
     with pytest.raises(SunSpecError) as error:
         find_storage_model(models)
 
+    assert problem in str(error.value)
     for model_id, length in chain:
         assert f"({model_id},{length})" in str(error.value)
 

@@ -166,7 +166,7 @@ The inverter web UI offers two SunSpec model types, **int+SF** and **float**. Th
 Fronius Modbus storage model 124: header at register 40353, data (WChaMax) from register 40355, SunSpec models: (1,65) (113,60) (120,26) ...
 ```
 
-Register numbers are 0-based Modbus addresses. The Fronius register tables count from 1 and show every register one higher. The header holds the model ID (124) and its length (24); the fields of the model follow it.
+Register numbers are 0-based Modbus addresses (PDU addresses). The header holds the model ID (124) and its length (24); the fields of the model follow it.
 
 If the inverter does not offer storage model 124 with the expected length, batcontrol stops at startup with an error that lists the models it found. It never falls back to fixed addresses, because a write could then change a different inverter setting.
 
