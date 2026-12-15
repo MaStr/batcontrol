@@ -29,7 +29,7 @@ class FroniusModbusControl:
         grid_status_reader=None,
     ):
         self.transport = transport
-        # First register of SunSpec model 124 on this inverter
+        # First data register of SunSpec model 124 (WChaMax), after the header
         self.storage_start = storage_start
         # Configured max_grid_charge_rate: batcontrol-side upper limit only.
         self.max_charge_rate = max_charge_rate

@@ -116,7 +116,7 @@ def find_storage_model(models: list[SunSpecModel]) -> SunSpecModel:
 
 
 def check_storage_header(header: list[int], storage_start: int):
-    """Check that model 124 still starts at the address found at startup.
+    """Check that the header of model 124 is still where it was at startup.
 
     The layout changes if the user switches the SunSpec model type, possibly
     also with a firmware update, while batcontrol runs.

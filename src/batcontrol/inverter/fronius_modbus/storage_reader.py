@@ -10,7 +10,7 @@ from .types import FroniusModbusTransport
 class FroniusModbusStorageReader:
     def __init__(self, transport: FroniusModbusTransport, storage_start: int):
         self.transport = transport
-        # First register of SunSpec model 124 on this inverter
+        # First data register of SunSpec model 124 (WChaMax), after the header
         self.storage_start = storage_start
 
     def read_storage_status(self):

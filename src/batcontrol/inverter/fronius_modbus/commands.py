@@ -1,6 +1,7 @@
 """Pure Fronius GEN24 Modbus command building helpers.
 
-``storage_start`` is the first register of SunSpec model 124 on this inverter.
+``storage_start`` is the first data register of SunSpec model 124 on this
+inverter (WChaMax), two registers after the model header.
 """
 
 from .registers import (

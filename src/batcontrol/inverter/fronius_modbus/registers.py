@@ -1,6 +1,7 @@
 """Register offsets within the SunSpec storage control model (124).
 
-The first register of the model is read from the model chain, see sunspec.py.
+Offsets count from the first data register, two registers after the model
+header. Its address is read from the model chain, see sunspec.py.
 """
 
 OFFSET_WCHAMAX = 0
