@@ -1,0 +1,183 @@
+{
+  "endpoint": "http://opi20.lan:7050/optimize/charge-schedule",
+  "cases": [
+    {
+      "name": "009-discharge-before-import.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 47
+    },
+    {
+      "name": "010-infesible-charge-goal.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 43
+    },
+    {
+      "name": "011-infeasible-charge-demand.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 47
+    },
+    {
+      "name": "012-early-charging-not-perfect.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 43
+    },
+    {
+      "name": "013-grid-export-limit-hit.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 31
+    },
+    {
+      "name": "014-grid-import-limit-violation.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 29
+    },
+    {
+      "name": "015-low-soc-initial.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 1,
+      "slots": 66
+    },
+    {
+      "name": "016-battery-charge-priotization-1.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 47
+    },
+    {
+      "name": "017-battery-charge-priotization-2.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 3,
+      "slots": 29
+    },
+    {
+      "name": "018-high-soc-initial.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 3,
+      "slots": 29
+    },
+    {
+      "name": "019-unexpected-charge-spikes.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 1,
+      "slots": 48
+    },
+    {
+      "name": "020-weird-charging-at-night.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 154
+    },
+    {
+      "name": "021-min-pv-use-case-with-weird-behavior.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 184
+    },
+    {
+      "name": "022-feed-in-cap-recovery.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 1,
+      "slots": 4
+    },
+    {
+      "name": "023-c_min-limit-kept-with-p_demand-set.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 35
+    },
+    {
+      "name": "024-attenuate-demand-peaks.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 1,
+      "slots": 4
+    },
+    {
+      "name": "025-attenuate-feedin-peaks.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 1,
+      "slots": 4
+    },
+    {
+      "name": "026-attenuate-grid-peaks.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 1,
+      "slots": 8
+    },
+    {
+      "name": "027-attenuate-feedin-peaks-below-cap.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 1,
+      "slots": 5
+    },
+    {
+      "name": "028-attenuate-grid-peaks-long-horizon.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 245
+    },
+    {
+      "name": "029-hedge-spends-reserve-on-flat-tariff.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 1,
+      "slots": 204
+    },
+    {
+      "name": "030-c_min-short-first-slot.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "batteries": 2,
+      "slots": 249
+    },
+    {
+      "name": "evcc_obs3_home_battery.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "slots": 142,
+      "batteries": 1,
+      "source": "synthetic evcc-style request, see fixtures/evcc/README.md"
+    },
+    {
+      "name": "evcc_obs4_vehicle_and_home.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "slots": 142,
+      "batteries": 2,
+      "source": "synthetic evcc-style request, see fixtures/evcc/README.md"
+    },
+    {
+      "name": "evcc_obs5_vehicle_capacity_and_home.json",
+      "http_status": 200,
+      "response_status": "Optimal",
+      "slots": 142,
+      "batteries": 2,
+      "source": "synthetic evcc-style request, see fixtures/evcc/README.md"
+    }
+  ]
+}

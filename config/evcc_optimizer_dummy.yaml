@@ -1,0 +1,44 @@
+#--------------------------
+#  evcc optimizer API (EXPERIMENTAL) - settings of `python -m batcontrol.evopt`
+#  Copy to evcc_optimizer.yaml. Self-contained: batcontrol_config.yaml is NOT read.
+#  Sections and keys have the same names as in batcontrol_config.yaml, values can be copied.
+#  Every key is optional; each commented-out line shows its default. Only keys listed here have an effect.
+#  https://mastr.github.io/batcontrol/integrations/evcc-optimizer/
+#--------------------------
+# timezone: Europe/Berlin # IANA time zone of the local clock rules (peak shaving hour). Default: Europe/Berlin
+
+# host: 0.0.0.0 # bind address of the API, Default: 0.0.0.0
+# port: 7050 # listen port, evcc OPTIMIZER_URI=http://<host>:<port>, Default: 7050
+# loglevel: info # debug, info, warning or error, Default: info
+
+# max_grid_charge_rate: 0 # W, cap on the planned grid charge power of the home battery, 0 = evcc's c_max. Default: 0
+# block_battery_while_charging: true # no home battery discharge while a vehicle charges. Default: true
+# ignore_charge_from_grid: false # plan grid charging even if evcc sends charge_from_grid false. Default: false
+
+battery_control:
+  # min_price_difference: 0.05 # Euro/kWh, absolute gain needed to charge from grid. Default: 0.05
+  # min_price_difference_rel: 0 # ... or this share of the current price; the higher one wins. Default: 0
+  # always_allow_discharge_limit: 0.9 # 0.00-1.00, above this SoC discharging is always allowed. Default: 0.9
+  # max_charging_from_grid_limit: 0.8 # 0.00-1.00, charge from grid only up to this SoC. Default: 0.8
+  # min_recharge_amount: 100 # Wh, minimum energy per grid recharge. Default: 100
+  # min_grid_charge_soc: null # 0.00-1.00, SoC to preserve/charge before expensive slots, null = off. Default: null
+  # grid_charge_target_strategy: fixed # fixed = use min_grid_charge_soc as is; forecast = keep as reserve. Default: fixed
+
+battery_control_expert:
+  # charge_rate_multiplier: 1.1 # >1 compensates charge inefficiencies. Default: 1.1
+  # soften_price_difference_on_charging: false # charge earlier using a relaxed price comparison. Default: false
+  # soften_price_difference_on_charging_factor: 5 # divisor for the relaxed comparison. Default: 5
+  # spread_grid_charge_over_charge_window: true # spread grid charging over the whole charging window. Default: true
+  # round_price_digits: 4 # round prices to n digits (Euro/kWh). Default: 4
+  # preserve_min_grid_charge_soc: false # also reserve min_grid_charge_soc during cheap slots. Default: false
+  # max_forecast_hours: 0 # hours of the request each logic run sees, 0 = no limit. Default: 0 (main config: 24)
+
+peak_shaving:
+  # enabled: false # limit PV charging of the home battery. Default: false
+  # time_active: true # time rule: spread charging until allow_full_battery_after. Default: true
+  # price_active: true # price rule: reserve capacity for slots at or below price_limit. Default: true
+  # solar_cap_active: false # solar rule: absorb PV power above feed_in_limit_w. Default: false
+  # allow_full_battery_after: 14 # hour 0-23 the battery should be full (time rule). Default: 14
+  # price_limit: null # currency/kWh cheap-slot threshold (price rule), every number is real, null = price rule off. Default: null
+  # feed_in_limit_w: 0 # W grid feed-in limit (solar rule), 0 = off. Default: 0
+  # feed_in_limit_headroom: 1.0 # >=1.0 safety factor on the forecast surplus. Default: 1.0

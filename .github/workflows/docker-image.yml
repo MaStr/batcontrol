@@ -10,6 +10,8 @@ on:
 
 env:
   REGISTRY_IMAGE: ${{ vars.THIS_REGISTRY_IMAGE }}
+  # Separate image for the evcc optimizer API (Dockerfile.evcc-optimizer)
+  REGISTRY_IMAGE_EVCC_OPTIMIZER: ${{ vars.THIS_REGISTRY_IMAGE }}-evcc-optimizer
 
 jobs:
   build:
@@ -119,3 +121,115 @@ jobs:
       - name: Inspect image
         run: |
           docker buildx imagetools inspect ${{ env.REGISTRY_IMAGE }}:${{ steps.meta.outputs.version }}
+
+  # Second image: the evcc optimizer API, same steps as above with its own
+  # Dockerfile and image name. Digest artifacts have their own prefix so the
+  # merge job of the main image does not pick them up.
+  build-evcc-optimizer:
+    runs-on: ubuntu-latest
+    #runs-on: self-hosted
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - linux/amd64
+          - linux/arm64
+    steps:
+      - name: Prepare
+        run: |
+          platform=${{ matrix.platform }}
+          echo "PLATFORM_PAIR=${platform//\//-}" >> $GITHUB_ENV
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY_IMAGE_EVCC_OPTIMIZER }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          file: Dockerfile.evcc-optimizer
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.REGISTRY_IMAGE_EVCC_OPTIMIZER }},push-by-digest=true,name-canonical=true,push=true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            VERSION=${{ github.ref_name != '' && github.ref_name || 'snapshot' }}
+
+      - name: Export digest
+        run: |
+          mkdir -p /tmp/digests
+          rm -v /tmp/digests/* || true
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: evcc-optimizer-digests-${{ env.PLATFORM_PAIR }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge-evcc-optimizer:
+    runs-on: ubuntu-latest
+    #runs-on: self-hosted
+    permissions:
+      contents: read
+    needs:
+      - build-evcc-optimizer
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v8
+        with:
+          path: /tmp/digests
+          pattern: evcc-optimizer-digests-*
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY_IMAGE_EVCC_OPTIMIZER }}
+          tags: |
+            type=schedule
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            # type=semver,pattern={{major}}
+            # type=sha
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Create manifest list and push
+        working-directory: /tmp/digests
+        run: |
+          docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf '${{ env.REGISTRY_IMAGE_EVCC_OPTIMIZER }}@sha256:%s ' *)
+
+      - name: Inspect image
+        run: |
+          docker buildx imagetools inspect ${{ env.REGISTRY_IMAGE_EVCC_OPTIMIZER }}:${{ steps.meta.outputs.version }}
