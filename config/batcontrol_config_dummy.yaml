@@ -95,7 +95,7 @@ inverter:
   # address: 192.0.2.10
   # port: 502 # Default: 502
   # unit_id: 1 # Default: 1
-  # revert_seconds: 0 # s without Modbus contact until the inverter drops the limits, 0..28800, 0 = off. Default: 0
+  # revert_seconds: 0 # s w/o Modbus contact until limits drop, 0..28800, 0 = off. Default: 0
   #
   # type: mqtt # generic MQTT bridge, see docs/integrations/mqtt-inverter.md
   # base_topic: default # Default: batcontrol's base MQTT topic. Each MQTT inverter needs its own
