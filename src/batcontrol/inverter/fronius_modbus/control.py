@@ -1,3 +1,5 @@
+"""Battery control of a Fronius inverter via SunSpec model 124."""
+
 import logging
 from typing import Optional
 
@@ -24,18 +26,25 @@ ON_GRID_STATUSES = {
 
 
 class FroniusModbusControl:
+    """Battery control writes to SunSpec model 124 of a Fronius inverter."""
+
     def __init__(
         self,
-        transport: FroniusModbusTransport,
+        location: StorageModelLocation,
         max_charge_rate: float,
-        storage_start: Optional[int] = None,
         revert_seconds: int = 0,
         grid_status_reader=None,
-        location: Optional[StorageModelLocation] = None,
     ):
-        self.transport = transport
-        self.location = location or StorageModelLocation(
-            transport, storage_start)
+        """location: where model 124 is, shared with the storage reads.
+
+        The writes go to the transport of the location.
+        """
+        if not isinstance(location, StorageModelLocation):
+            raise TypeError(
+                "FroniusModbusControl needs the StorageModelLocation of "
+                f"model 124, got {location!r}")
+        self.location = location
+        self.transport: FroniusModbusTransport = location.transport
         # Configured max_grid_charge_rate: batcontrol-side upper limit only.
         self.max_charge_rate = max_charge_rate
         # WChaMax reported by the inverter. InWRte/OutWRte are percentages
@@ -134,7 +143,9 @@ class FroniusModbusControl:
     def _write(self, build_writes):
         """Write to model 124, only while it is where batcontrol expects it.
 
-        build_writes(storage_start) returns the register writes. If the
+        build_writes(storage_start) returns the register writes. It is
+        called after the header of model 124 was checked, so anything it
+        reads (e.g. the grid status) uses the current layout. If the
         batch fails with a RuntimeError, e.g. because the header of model
         124 is not where it was, the model chain is read again. If the model
         moved, the batch is repeated once at the new place; otherwise the
@@ -191,11 +202,19 @@ class FroniusModbusControl:
             raise
 
     def _write_restrictive_mode(self, mode_name: str, build_writes):
-        if self._is_restrictive_mode_allowed(mode_name):
-            self._write(build_writes)
-            return
+        """Write the mode, or allow-discharge if the grid status forbids it.
 
-        self._write(build_allow_discharge_register_writes)
+        The grid status is read for each attempt of _write(), after the
+        header check: if model 124 moved, the grid status reader has already
+        forgotten the models of the old layout and the decision is made
+        again with the new one (issue #551).
+        """
+        def choose_writes(storage_start):
+            if self._is_restrictive_mode_allowed(mode_name):
+                return build_writes(storage_start)
+            return build_allow_discharge_register_writes(storage_start)
+
+        self._write(choose_writes)
 
     def _is_restrictive_mode_allowed(self, mode_name: str) -> bool:
         if self.grid_status_reader is None:

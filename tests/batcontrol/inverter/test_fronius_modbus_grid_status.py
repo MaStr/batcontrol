@@ -4,8 +4,8 @@ import struct
 import pytest
 
 from batcontrol.inverter.fronius_modbus.grid_status import (
-    GRID_FREQUENCY_HZ,
     GRID_FREQUENCY_TOLERANCE_HZ,
+    NOMINAL_GRID_FREQUENCIES_HZ,
     FroniusModbusGridStatus,
     FroniusModbusGridStatusReader,
     infer_grid_status,
@@ -60,20 +60,53 @@ def test_infers_unknown_when_frequency_combination_is_not_understood():
     ) == FroniusModbusGridStatus.UNKNOWN
 
 
-@pytest.mark.parametrize(
-    "boundary_frequency",
-    [
-        GRID_FREQUENCY_HZ - GRID_FREQUENCY_TOLERANCE_HZ,
-        GRID_FREQUENCY_HZ + GRID_FREQUENCY_TOLERANCE_HZ,
-    ],
-)
+@pytest.mark.parametrize("nominal", NOMINAL_GRID_FREQUENCIES_HZ)
+@pytest.mark.parametrize("sign", [-1, 1])
 def test_infers_on_grid_operating_at_grid_frequency_tolerance_boundaries(
-    boundary_frequency,
+    nominal, sign,
 ):
+    boundary_frequency = nominal + sign * GRID_FREQUENCY_TOLERANCE_HZ
     assert infer_grid_status(
         inverter_frequency_hz=boundary_frequency,
         meter_frequency_hz=boundary_frequency,
     ) == FroniusModbusGridStatus.ON_GRID_OPERATING
+    assert infer_grid_status(
+        inverter_frequency_hz=boundary_frequency,
+        meter_frequency_hz=boundary_frequency,
+        nominal_hz=nominal,
+    ) == FroniusModbusGridStatus.ON_GRID_OPERATING
+
+
+# Issue #549: 60 Hz grids, nominal frequency detected from the meter
+
+@pytest.mark.parametrize("inverter_hz, meter_hz, expected", [
+    (59.98, 60.01, FroniusModbusGridStatus.ON_GRID_OPERATING),
+    (0.0, 60.01, FroniusModbusGridStatus.ON_GRID),
+    (61.5, 0.0, FroniusModbusGridStatus.OFF_GRID_OPERATING),
+    (0.0, 0.0, FroniusModbusGridStatus.OFF_GRID),
+    # the inverter has to run at the frequency the meter reads
+    (50.0, 60.0, FroniusModbusGridStatus.UNKNOWN),
+    (60.0, 50.0, FroniusModbusGridStatus.UNKNOWN),
+    # between the two grids: never on-grid
+    (55.0, 55.0, FroniusModbusGridStatus.OFF_GRID_OPERATING),
+])
+def test_infers_status_in_60_hz_grids(inverter_hz, meter_hz, expected):
+    assert infer_grid_status(inverter_hz, meter_hz) == expected
+
+
+@pytest.mark.parametrize("inverter_hz, meter_hz, expected", [
+    # once a 50 Hz grid is known, 60 Hz is no grid
+    (60.0, 60.0, FroniusModbusGridStatus.UNKNOWN),
+    (0.0, 60.0, FroniusModbusGridStatus.UNKNOWN),
+    # meter offline: island only within 5 Hz of 50 Hz
+    (56.0, 0.0, FroniusModbusGridStatus.UNKNOWN),
+    (53.0, 0.0, FroniusModbusGridStatus.OFF_GRID_OPERATING),
+    (49.9, 50.1, FroniusModbusGridStatus.ON_GRID_OPERATING),
+])
+def test_known_nominal_frequency_accepts_only_that_grid(
+        inverter_hz, meter_hz, expected):
+    assert infer_grid_status(inverter_hz, meter_hz, nominal_hz=50.0) \
+        == expected
 
 
 def _float_words(frequency):
@@ -171,3 +204,37 @@ def test_missing_frequency_model_is_reported_with_the_chain():
         )
     with pytest.raises(SunSpecError, match=r"meter model .*\(1,65\) \(103"):
         _reader(inverter, inverter).read_grid_status()
+
+
+@pytest.mark.parametrize("nominal", NOMINAL_GRID_FREQUENCIES_HZ)
+def test_reader_detects_the_grid_frequency_once_and_keeps_it(
+        nominal, caplog):
+    inverter = _device(INT_SF_CHAIN, nominal - 0.05)
+    meter = _device(INT_SF_METER_CHAIN, nominal + 0.05)
+    reader = _reader(inverter, meter)
+    assert reader.nominal_frequency_hz is None
+
+    with caplog.at_level("INFO"):
+        status = reader.read_grid_status()
+
+    assert status.status == FroniusModbusGridStatus.ON_GRID_OPERATING
+    assert reader.nominal_frequency_hz == nominal
+    assert f"{nominal:.0f} Hz grid" in caplog.text
+
+    # The other nominal frequency is never taken for the grid afterwards
+    other = 110.0 - nominal
+    for device in (inverter, meter):
+        device.registers[40085] = round(other * 100)
+    reader.layout_changed(read_model_chain(inverter))
+
+    assert reader.read_grid_status().status == FroniusModbusGridStatus.UNKNOWN
+    assert reader.nominal_frequency_hz == nominal
+
+
+def test_reader_does_not_detect_a_grid_frequency_while_off_grid():
+    reader = _reader(_device(INT_SF_CHAIN, 51.5), _device(
+        INT_SF_METER_CHAIN, None))
+
+    assert reader.read_grid_status().status \
+        == FroniusModbusGridStatus.OFF_GRID_OPERATING
+    assert reader.nominal_frequency_hz is None

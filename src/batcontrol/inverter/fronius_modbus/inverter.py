@@ -35,14 +35,12 @@ class FroniusModbusInverter(InverterBaseclass):
         if layout_changed is not None:
             location.add_listener(layout_changed)
         self.control = FroniusModbusControl(
-            transport,
+            location,
             max_charge_rate=max_charge_rate,
             revert_seconds=revert_seconds,
             grid_status_reader=grid_status_reader,
-            location=location,
         )
-        self.storage_reader = FroniusModbusStorageReader(
-            transport, location=location)
+        self.storage_reader = FroniusModbusStorageReader(location)
         self.extra_transports = extra_transports or []
         # Set once a storage read happened or was tried, so a write never
         # triggers more than one extra read for WChaMax.

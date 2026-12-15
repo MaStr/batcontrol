@@ -180,6 +180,12 @@ class StorageModelLocation:
     """
 
     def __init__(self, transport: FroniusModbusTransport, storage_start: int):
+        # bool is an int subclass, but never a register address
+        if not isinstance(storage_start, int) or isinstance(
+                storage_start, bool):
+            raise TypeError(
+                "storage_start must be the register address of model 124 "
+                f"as int, got {storage_start!r}")
         self.transport = transport
         # First data register of model 124 (WChaMax), after the header
         self.storage_start = storage_start

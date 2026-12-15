@@ -2,7 +2,10 @@ import pytest
 
 from batcontrol.inverter.fronius_modbus.reads import FroniusStorageStatus
 from batcontrol.inverter.fronius_modbus.storage_reader import FroniusModbusStorageReader
-from batcontrol.inverter.fronius_modbus.sunspec import SunSpecError
+from batcontrol.inverter.fronius_modbus.sunspec import (
+    StorageModelLocation,
+    SunSpecError,
+)
 from batcontrol.inverter.fronius_modbus.types import RegisterRead
 
 from .sunspec_device import (
@@ -60,7 +63,7 @@ def test_reader_reads_storage_status_from_known_block():
             )
         }
     )
-    reader = FroniusModbusStorageReader(transport, storage_start=40345)
+    reader = FroniusModbusStorageReader(StorageModelLocation(transport, 40345))
 
     status = reader.read_storage_status()
 
@@ -88,7 +91,7 @@ def test_reader_requests_expected_storage_register_block():
             )
         }
     )
-    reader = FroniusModbusStorageReader(transport, storage_start=40345)
+    reader = FroniusModbusStorageReader(StorageModelLocation(transport, 40345))
 
     reader.read_storage_status()
 
@@ -131,7 +134,7 @@ def test_reader_decodes_register_block_by_offset():
             )
         }
     )
-    reader = FroniusModbusStorageReader(transport, storage_start=40345)
+    reader = FroniusModbusStorageReader(StorageModelLocation(transport, 40345))
 
     status = reader.read_storage_status()
 
@@ -173,7 +176,7 @@ def _float_block_at_int_sf_address():
 ])
 def test_reader_rejects_a_block_without_the_model_124_header(block):
     device = _int_sf_device_answering(block)
-    reader = FroniusModbusStorageReader(device, storage_start=40345)
+    reader = FroniusModbusStorageReader(StorageModelLocation(device, 40345))
 
     with pytest.raises(SunSpecError, match="header at register 40343"):
         reader.read_storage_status()
@@ -195,7 +198,7 @@ def test_reader_raises_modbus_error_unchanged_if_the_layout_is_the_same():
         return read(register, count)
 
     device.read_registers = read_registers
-    reader = FroniusModbusStorageReader(device, storage_start=40345)
+    reader = FroniusModbusStorageReader(StorageModelLocation(device, 40345))
 
     with pytest.raises(RuntimeError) as raised:
         reader.read_storage_status()
@@ -203,3 +206,18 @@ def test_reader_raises_modbus_error_unchanged_if_the_layout_is_the_same():
     assert raised.value is error
     assert reader.storage_start == 40345
     assert storage_reads == [40343]  # not repeated
+
+
+# Issue #552: the address of model 124 is required at construction time
+
+def test_reader_without_location_fails_at_once():
+    with pytest.raises(TypeError):
+        FroniusModbusStorageReader()  # pylint: disable=no-value-for-parameter
+    with pytest.raises(TypeError, match="StorageModelLocation"):
+        FroniusModbusStorageReader(RecordingModbusTransport(reads={}))
+
+
+@pytest.mark.parametrize("storage_start", [None, "40345", 40345.0, True])
+def test_location_rejects_a_storage_start_that_is_no_int(storage_start):
+    with pytest.raises(TypeError, match="storage_start"):
+        StorageModelLocation(RecordingModbusTransport(reads={}), storage_start)

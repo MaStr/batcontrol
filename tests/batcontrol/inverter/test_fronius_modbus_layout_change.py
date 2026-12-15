@@ -13,6 +13,7 @@ from batcontrol.inverter.fronius_modbus.storage_reader import (
 )
 from batcontrol.inverter.fronius_modbus.sunspec import (
     StorageLayoutChanged,
+    StorageModelLocation,
     SunSpecError,
     check_storage_header,
 )
@@ -67,7 +68,7 @@ def _device(chain):
 def test_storage_read_follows_the_moved_model(switch, caplog):
     old_chain, new_chain, old_start, new_start = SWITCHES[switch]
     device = _device(old_chain)
-    reader = FroniusModbusStorageReader(device, old_start)
+    reader = FroniusModbusStorageReader(StorageModelLocation(device, old_start))
     switch_layout(device, old_chain, new_chain)
 
     with caplog.at_level(logging.WARNING):
@@ -83,7 +84,7 @@ def test_storage_read_follows_the_moved_model(switch, caplog):
 def test_storage_read_beyond_the_register_map_also_relocates():
     """float -> int+SF: the old read reaches past the last int+SF register."""
     device = _device(FLOAT_CHAIN)
-    reader = FroniusModbusStorageReader(device, FLOAT_START)
+    reader = FroniusModbusStorageReader(StorageModelLocation(device, FLOAT_START))
     switch_layout(device, FLOAT_CHAIN, INT_SF_CHAIN)
 
     reader.read_storage_status()
@@ -95,7 +96,7 @@ def test_storage_read_beyond_the_register_map_also_relocates():
 
 def test_storage_read_relocates_at_most_once(mocker):
     device = _device(INT_SF_CHAIN)
-    reader = FroniusModbusStorageReader(device, INT_SF_START)
+    reader = FroniusModbusStorageReader(StorageModelLocation(device, INT_SF_START))
     # The chain still says 40345, but the header there is wrong
     device.registers[INT_SF_START - 2] = 0
     relocate = mocker.spy(reader.location, "relocate")
@@ -108,7 +109,7 @@ def test_storage_read_relocates_at_most_once(mocker):
 
 def test_storage_read_fails_if_model_124_is_gone(caplog):
     device = _device(INT_SF_CHAIN)
-    reader = FroniusModbusStorageReader(device, INT_SF_START)
+    reader = FroniusModbusStorageReader(StorageModelLocation(device, INT_SF_START))
     device.registers.clear()
     device.registers.update(register_map(INT_SF_CHAIN[:-1]))
 
@@ -327,6 +328,41 @@ def test_grid_status_follows_the_switch_of_inverter_and_meter(mocker):
         (40368, 900), (40365, 0), (40366, 10000), (40358, 2)]
     assert (40093, 2) in inverter_device.read_requests  # Hz of model 113
     assert meter_device.read_requests[-1] == (40095, 2)
+
+
+def test_grid_status_is_read_from_the_new_layout_after_a_switch(mocker):
+    """Issue #551: switch after the last storage read, before the command.
+
+    The registers of the old frequency addresses still decode to 50 Hz,
+    but in the new layout the meter reads 0 Hz: the grid is gone. The
+    decision has to be made with the new layout, so allow-discharge is
+    written, not the restrictive mode.
+    """
+    inverter_device = SunSpecDevice(register_map(INT_SF_CHAIN, {
+        124: STORAGE_VALUES, 103: {14: 5000, 15: 65534}}))
+    meter_device = SunSpecDevice(register_map(
+        INT_SF_METER_CHAIN, {203: {14: 5000, 15: 65534}}))
+    inverter = _create(mocker, inverter_device, meter_device,
+                       backup_mode_safety_enabled=True)
+    inverter.set_mode_avoid_discharge()  # finds the models of both devices
+    assert inverter_device.writes[-1] == (40348, 2)
+    inverter.get_SOC()  # last storage read before the switch
+
+    # int+SF 50 Hz at the old addresses (offset 14), float 50 Hz in the
+    # inverter and 0 Hz in the meter at the new ones
+    switch_layout(inverter_device, INT_SF_CHAIN, FLOAT_CHAIN,
+                  {113: {14: 5000, 15: 65534, 22: 0x4248, 23: 0}})
+    meter_device.registers.clear()
+    meter_device.registers.update(register_map(
+        FLOAT_METER_CHAIN, {213: {14: 5000, 15: 65534}}))
+    inverter_device.writes.clear()
+
+    inverter.set_mode_avoid_discharge()
+
+    expected = COMMANDS["allow_discharge"][2]
+    assert inverter_device.writes == [
+        (register + 10, value) for register, value in expected]
+    assert meter_device.read_requests[-1] == (40095, 2)  # Hz of model 213
 
 
 def test_startup_logs_where_model_124_is(mocker, caplog):

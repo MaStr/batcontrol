@@ -8,6 +8,7 @@ from batcontrol.inverter.fronius_modbus.commands import (
 )
 from batcontrol.inverter.fronius_modbus.control import FroniusModbusControl
 from batcontrol.inverter.fronius_modbus.grid_status import FroniusModbusGridStatus
+from batcontrol.inverter.fronius_modbus.sunspec import StorageModelLocation
 from batcontrol.inverter.fronius_modbus.types import RegisterRead, RegisterWrite
 
 STORAGE_START = 40345
@@ -28,9 +29,8 @@ class RecordingModbusTransport:
 def test_force_charge_writes_command_builder_output():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport,
+        StorageModelLocation(transport, STORAGE_START),
         max_charge_rate=5000,
-        storage_start=STORAGE_START,
         revert_seconds=900,
     )
 
@@ -45,9 +45,8 @@ def test_force_charge_writes_command_builder_output():
 def test_avoid_discharge_writes_command_builder_output():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport,
+        StorageModelLocation(transport, STORAGE_START),
         max_charge_rate=5000,
-        storage_start=STORAGE_START,
         revert_seconds=900,
     )
 
@@ -62,9 +61,8 @@ def test_avoid_discharge_writes_command_builder_output():
 def test_allow_discharge_writes_command_builder_output():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport,
+        StorageModelLocation(transport, STORAGE_START),
         max_charge_rate=5000,
-        storage_start=STORAGE_START,
         revert_seconds=900,
     )
 
@@ -76,9 +74,8 @@ def test_allow_discharge_writes_command_builder_output():
 def test_limit_battery_charge_writes_command_builder_output():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport,
+        StorageModelLocation(transport, STORAGE_START),
         max_charge_rate=5000,
-        storage_start=STORAGE_START,
         revert_seconds=900,
     )
 
@@ -93,7 +90,7 @@ def test_limit_battery_charge_writes_command_builder_output():
 def test_revert_seconds_defaults_to_zero():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport, max_charge_rate=5000, storage_start=STORAGE_START)
+        StorageModelLocation(transport, STORAGE_START), max_charge_rate=5000)
 
     control.set_mode_force_charge(3000)
 
@@ -127,9 +124,8 @@ def test_restrictive_modes_write_normally_when_grid_status_is_on_grid(grid_statu
     transport = RecordingModbusTransport()
     grid_status_reader = StubGridStatusReader(grid_status)
     control = FroniusModbusControl(
-        transport,
+        StorageModelLocation(transport, STORAGE_START),
         max_charge_rate=5000,
-        storage_start=STORAGE_START,
         revert_seconds=900,
         grid_status_reader=grid_status_reader,
     )
@@ -146,9 +142,8 @@ def test_restrictive_modes_write_normally_when_grid_status_is_on_grid(grid_statu
 def test_restrictive_modes_fail_open_to_allow_discharge_when_off_grid():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport,
+        StorageModelLocation(transport, STORAGE_START),
         max_charge_rate=5000,
-        storage_start=STORAGE_START,
         revert_seconds=900,
         grid_status_reader=StubGridStatusReader(FroniusModbusGridStatus.OFF_GRID_OPERATING),
     )
@@ -161,9 +156,8 @@ def test_restrictive_modes_fail_open_to_allow_discharge_when_off_grid():
 def test_force_charge_fails_open_to_allow_discharge_when_grid_status_is_unknown():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport,
+        StorageModelLocation(transport, STORAGE_START),
         max_charge_rate=5000,
-        storage_start=STORAGE_START,
         revert_seconds=900,
         grid_status_reader=StubGridStatusReader(FroniusModbusGridStatus.UNKNOWN),
     )
@@ -176,9 +170,8 @@ def test_force_charge_fails_open_to_allow_discharge_when_grid_status_is_unknown(
 def test_limit_battery_charge_fails_open_when_grid_status_reader_fails():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport,
+        StorageModelLocation(transport, STORAGE_START),
         max_charge_rate=5000,
-        storage_start=STORAGE_START,
         revert_seconds=900,
         grid_status_reader=StubGridStatusReader(error=RuntimeError("read failed")),
     )
@@ -192,9 +185,8 @@ def test_allow_discharge_does_not_require_grid_status():
     transport = RecordingModbusTransport()
     grid_status_reader = StubGridStatusReader(error=RuntimeError("read failed"))
     control = FroniusModbusControl(
-        transport,
+        StorageModelLocation(transport, STORAGE_START),
         max_charge_rate=5000,
-        storage_start=STORAGE_START,
         grid_status_reader=grid_status_reader,
     )
 
@@ -217,7 +209,7 @@ def test_allow_discharge_does_not_require_grid_status():
 def test_force_charge_converts_against_wchamax(requested, expected_pct_value):
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport, max_charge_rate=5000, storage_start=STORAGE_START)
+        StorageModelLocation(transport, STORAGE_START), max_charge_rate=5000)
     control.update_inverter_max_charge_rate(10240)
 
     control.set_mode_force_charge(requested)
@@ -234,7 +226,7 @@ def test_force_charge_converts_against_wchamax(requested, expected_pct_value):
 def test_limit_battery_charge_converts_against_wchamax():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport, max_charge_rate=5000, storage_start=STORAGE_START)
+        StorageModelLocation(transport, STORAGE_START), max_charge_rate=5000)
     control.update_inverter_max_charge_rate(10240)
 
     control.set_mode_limit_battery_charge(2500)
@@ -247,7 +239,7 @@ def test_hardware_verified_values_from_issue_496():
     # GEN24 8.0 Plus, BYD HVM 19.3: WChaMax 17920 W, measured 3000/6500 W.
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport, max_charge_rate=6500, storage_start=STORAGE_START)
+        StorageModelLocation(transport, STORAGE_START), max_charge_rate=6500)
     control.update_inverter_max_charge_rate(17920)
 
     control.set_mode_force_charge(3000)
@@ -260,7 +252,7 @@ def test_hardware_verified_values_from_issue_496():
 def test_configured_limit_caps_rate_when_above_wchamax():
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport, max_charge_rate=12000, storage_start=STORAGE_START)
+        StorageModelLocation(transport, STORAGE_START), max_charge_rate=12000)
     control.update_inverter_max_charge_rate(10240)
 
     control.set_mode_force_charge(11000)
@@ -273,7 +265,7 @@ def test_configured_limit_caps_rate_when_above_wchamax():
 def test_falls_back_to_configured_rate_without_wchamax(wchamax, caplog):
     transport = RecordingModbusTransport()
     control = FroniusModbusControl(
-        transport, max_charge_rate=5000, storage_start=STORAGE_START)
+        StorageModelLocation(transport, STORAGE_START), max_charge_rate=5000)
     control.update_inverter_max_charge_rate(wchamax)
 
     with caplog.at_level("WARNING"):
@@ -290,7 +282,8 @@ def test_falls_back_to_configured_rate_without_wchamax(wchamax, caplog):
 
 def test_warns_when_configured_rate_exceeds_wchamax(caplog):
     control = FroniusModbusControl(
-        RecordingModbusTransport(), max_charge_rate=12000, storage_start=STORAGE_START)
+        StorageModelLocation(RecordingModbusTransport(), STORAGE_START),
+        max_charge_rate=12000)
 
     with caplog.at_level("WARNING"):
         control.update_inverter_max_charge_rate(10240)
@@ -302,9 +295,19 @@ def test_warns_when_configured_rate_exceeds_wchamax(caplog):
 
 def test_no_warning_when_configured_rate_below_wchamax(caplog):
     control = FroniusModbusControl(
-        RecordingModbusTransport(), max_charge_rate=5000, storage_start=STORAGE_START)
+        StorageModelLocation(RecordingModbusTransport(), STORAGE_START),
+        max_charge_rate=5000)
 
     with caplog.at_level("WARNING"):
         control.update_inverter_max_charge_rate(10240)
 
     assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+# Issue #552: the address of model 124 is required at construction time
+
+def test_control_without_location_fails_at_once():
+    with pytest.raises(TypeError):
+        FroniusModbusControl(max_charge_rate=5000)  # pylint: disable=no-value-for-parameter
+    with pytest.raises(TypeError, match="StorageModelLocation"):
+        FroniusModbusControl(RecordingModbusTransport(), max_charge_rate=5000)
