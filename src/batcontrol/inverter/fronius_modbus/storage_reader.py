@@ -2,7 +2,6 @@ from typing import Optional
 
 from .reads import decode_storage_status
 from .sunspec import (
-    LAYOUT_ERRORS,
     MODEL_HEADER_LENGTH,
     STORAGE_MODEL_LENGTH,
     StorageModelLocation,
@@ -30,9 +29,10 @@ class FroniusModbusStorageReader:
     def read_storage_status(self):
         try:
             return self._read()
-        except LAYOUT_ERRORS as exc:
-            # Once per read: a second failure is raised
-            self.location.relocate(exc)
+        except RuntimeError as exc:
+            # Model 124 may have moved: look once, else raise exc unchanged
+            if not self.location.relocate(exc):
+                raise
             return self._read()
 
     def _read(self):

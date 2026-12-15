@@ -186,7 +186,7 @@ def test_nothing_is_written_if_the_chain_is_unusable_after_a_switch(
                 getattr(inverter, name)(*args)
 
     assert not device.writes
-    assert "not usable after a register layout check failed" in caplog.text
+    assert "not usable after a failed operation" in caplog.text
 
 
 @pytest.mark.parametrize("command", COMMANDS)
@@ -208,6 +208,21 @@ def test_commands_relocate_at_most_once(mocker, command):
 
     assert relocate.call_count == 1
     assert not device.writes
+
+
+def test_write_error_is_raised_unchanged_if_the_layout_is_the_same(mocker):
+    """E.g. "Allow Control" is off: no layout change, nothing repeated."""
+    device = _device(INT_SF_CHAIN)
+    inverter = _create(mocker, device)
+    error = RuntimeError("Modbus exception: 3")
+    mocker.patch.object(device, "write_registers", side_effect=error)
+
+    with pytest.raises(RuntimeError) as raised:
+        inverter.set_mode_avoid_discharge()
+
+    assert raised.value is error
+    assert device.write_registers.call_count == 1
+    assert inverter.control.storage_start == INT_SF_START
 
 
 class SwitchingDevice(SunSpecDevice):
@@ -267,24 +282,8 @@ def test_grid_status_follows_the_switch_of_inverter_and_meter(mocker):
     # Restrictive mode still allowed: both frequencies read as 50 Hz
     assert inverter_device.writes == [
         (40368, 900), (40365, 0), (40366, 10000), (40358, 2)]
+    assert (40093, 2) in inverter_device.read_requests  # Hz of model 113
     assert meter_device.read_requests[-1] == (40095, 2)
-
-
-def test_startup_rejects_model_124_without_battery(mocker):
-    """US GEN24 without storage: model 124 exists, all values unsupported."""
-    device = SunSpecDevice(register_map(INT_SF_CHAIN, {124: {0: 0xFFFF}}))
-
-    with pytest.raises(SunSpecError, match="no battery configured"):
-        _create(mocker, device)
-
-    assert not device.writes
-
-
-def test_wchamax_of_zero_does_not_stop_startup(mocker):
-    """0 means the battery is not available right now."""
-    device = SunSpecDevice(register_map(INT_SF_CHAIN))
-
-    _create(mocker, device)
 
 
 def test_startup_logs_where_model_124_is(mocker, caplog):
@@ -302,7 +301,7 @@ def test_startup_logs_where_model_124_is(mocker, caplog):
 
 def test_startup_closes_both_transports_without_inverter_frequency_model(
         mocker):
-    chain = [(1, 65), (120, 26), (124, 24)]
+    chain = [(1, 65), (124, 24)]  # no inverter frequency model
     inverter_device = SunSpecDevice(register_map(chain))
     meter_device = SunSpecDevice(register_map(INT_SF_METER_CHAIN))
 

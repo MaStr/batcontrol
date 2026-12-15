@@ -9,7 +9,6 @@ from .commands import (
 )
 from .grid_status import FroniusModbusGridStatus
 from .sunspec import (
-    LAYOUT_ERRORS,
     StorageLayoutChanged,
     StorageModelLocation,
 )
@@ -134,37 +133,34 @@ class FroniusModbusControl:
     def _write(self, build_writes):
         """Write to model 124, only while it is where batcontrol expects it.
 
-        build_writes(storage_start) returns the register writes. The header
-        is checked before and after the batch. If it moved, the model chain
-        is read again, at most once per call, and the batch is written to
-        the new place.
+        build_writes(storage_start) returns the register writes. If the
+        batch fails with a RuntimeError, e.g. because the header of model
+        124 is not where it was, the model chain is read again. If the model
+        moved, the batch is repeated once at the new place; otherwise the
+        error is raised unchanged.
         """
-        relocated = False
-        while True:
-            try:
-                self.location.check_header()
-            except LAYOUT_ERRORS as exc:
-                if relocated:
-                    raise
-                self.location.relocate(exc)
-                relocated = True
-                continue
-            writes = build_writes(self.location.storage_start)
-            self.transport.write_registers(writes)
-            try:
-                self.location.check_header()
-                return
-            except LAYOUT_ERRORS as exc:
-                # The layout changed between the check and the writes
-                logger.error(
-                    "Fronius Modbus register layout changed while writing "
-                    "(%s). Writes to registers %s may have changed other "
-                    "inverter settings, e.g. the minimum reserve; please "
-                    "check them", exc, [write.register for write in writes])
-                if relocated:
-                    raise StorageLayoutChanged(str(exc)) from exc
-                self.location.relocate(exc)
-                relocated = True
+        try:
+            self._write_checked(build_writes)
+        except RuntimeError as exc:
+            if not self.location.relocate(exc):
+                raise
+            self._write_checked(build_writes)
+
+    def _write_checked(self, build_writes):
+        """Check the header of model 124 before and after the batch."""
+        self.location.check_header()
+        writes = build_writes(self.location.storage_start)
+        self.transport.write_registers(writes)
+        try:
+            self.location.check_header()
+        except StorageLayoutChanged as exc:
+            # The layout changed between the check and the writes
+            logger.error(
+                "Fronius Modbus register layout changed while writing (%s). "
+                "Writes to registers %s may have changed other inverter "
+                "settings, e.g. the minimum reserve; please check them",
+                exc, [write.register for write in writes])
+            raise
 
     def _write_restrictive_mode(self, mode_name: str, build_writes):
         if self._is_restrictive_mode_allowed(mode_name):

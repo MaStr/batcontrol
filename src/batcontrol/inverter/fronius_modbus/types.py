@@ -4,14 +4,6 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
-class ModbusExceptionResponse(RuntimeError):
-    """The device answered with a Modbus exception, e.g. 2: illegal address."""
-
-    def __init__(self, code: int):
-        super().__init__(f"Modbus exception: {code}")
-        self.code = code
-
-
 @dataclass(frozen=True)
 class RegisterWrite:
     """Single holding-register write."""
