@@ -90,7 +90,8 @@ def test_decode_storage_status_raises_for_missing_required_register():
     except KeyError as exc:
         assert str(exc) == "'Missing required register offset 5'"
     else:
-        raise AssertionError('Expected decode_storage_status to raise for missing register')
+        raise AssertionError(
+            'Expected decode_storage_status to raise for missing register')
 
 
 def _storage_registers(overrides):

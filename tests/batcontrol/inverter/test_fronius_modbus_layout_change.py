@@ -311,5 +311,3 @@ def test_startup_closes_both_transports_without_inverter_frequency_model(
 
     assert inverter_device.close_count == 1
     assert meter_device.close_count == 1
-
-
