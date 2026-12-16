@@ -119,6 +119,7 @@ class SchedulePlan:  # pylint: disable=too-many-instance-attributes
     max_soc: Optional[float]    # percent, None when unknown
     overrides: Tuple[str, ...]
     slots: Tuple[ScheduleSlot, ...]
+    estimated_savings: float    # currency units, see _estimate_savings
 
 
 # --------------------------------------------------------------------------
@@ -289,6 +290,48 @@ def _plan_slot(inputs: ScheduleInputs, forecast: _Forecast,  # pylint: disable=t
     )
 
 
+def _estimate_savings(slots, prices, stored: float, min_wh: float,  # pylint: disable=too-many-locals
+                      max_wh: float) -> float:
+    """ What the plan saves against a battery without batcontrol, in
+    currency units.
+
+    The plain battery starts at the same content and sees the same
+    forecast, but always takes the PV surplus and always covers the deficit
+    (mode ALLOW DISCHARGE in every slot). The savings are the difference in
+    the cost of the grid energy: from grid charging in cheap slots and from
+    holding the battery for expensive ones. Exported solar is worth
+    nothing here, a feed-in tariff is not known.
+
+    Energy the plan holds on top of the plain battery at its end is not
+    valued: what it cost (mean price of that extra energy) is taken out
+    again. No losses, like the rest of the plan.
+
+    slots: the simulated slots (no past ones), prices: one per slot.
+    """
+    planned = plain = stored
+    extra = 0.0         # Wh the planned battery holds above the plain one
+    extra_cost = 0.0    # what that energy cost (price * Wh)
+    savings = 0.0
+    for slot, price in zip(slots, prices):
+        surplus = slot.production - slot.consumption
+        plain_after = _clamp(plain, surplus, min_wh, max_wh)
+        plain_import = max(0.0, plain_after - plain - surplus)
+        planned_import = max(0.0, slot.stored_energy - planned - surplus)
+        savings += (plain_import - planned_import) * price
+        plain, planned = plain_after, slot.stored_energy
+
+        # Only imports can lift the planned battery above the plain one:
+        # the plain one never leaves out solar it has room for.
+        extra_after = max(0.0, planned - plain)
+        if extra_after > extra:
+            extra_cost += (extra_after - extra) * price
+        elif extra > 0:
+            extra_cost *= extra_after / extra
+        extra = extra_after
+    # Cents are enough for an estimate; + 0.0 turns -0.0 into 0.0
+    return round((savings + extra_cost) / 1000, 2) + 0.0
+
+
 def simulate(inputs: ScheduleInputs, now: float,  # pylint: disable=too-many-locals
              previous: Optional[SchedulePlan] = None) -> Optional[SchedulePlan]:
     """ The plan from the slot containing now on.
@@ -365,4 +408,7 @@ def simulate(inputs: ScheduleInputs, now: float,  # pylint: disable=too-many-loc
         max_soc=max_soc,
         overrides=inputs.overrides,
         slots=kept + tuple(slots),
+        estimated_savings=_estimate_savings(
+            slots, forecast.prices[first:], float(battery.stored_energy),
+            forecast.min_wh, forecast.max_wh),
     )

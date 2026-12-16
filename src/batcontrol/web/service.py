@@ -428,6 +428,8 @@ class BatcontrolService:
             'min_soc': _round(plan.min_soc),
             'max_soc': _round(plan.max_soc),
             'overrides': list(plan.overrides),
+            'currency': self._currency(),
+            'estimated_savings': _round(plan.estimated_savings, PRICE_DIGITS),
             'slots': [self._schedule_slot(slot) for slot in plan.slots],
         }
 

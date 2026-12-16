@@ -64,6 +64,13 @@ const stats = computed(() => {
         <dd>{{ money(stats.spread, p.currency) }}</dd>
         <dt>GRID_CHARGE Δ</dt>
         <dd>{{ money(p.minDynamicDiff, p.currency) }}</dd>
+        <template v-if="p.savings">
+          <dt title="Estimate: the 24 h plan compared with a battery without batcontrol, no losses">EST. SAVINGS 24h</dt>
+          <dd class="savings">
+            {{ money(p.savings.value, p.savings.currency, 2) }}
+            <span v-if="p.savings.overridden" class="dim">(ignores active override)</span>
+          </dd>
+        </template>
       </dl>
     </template>
   </section>

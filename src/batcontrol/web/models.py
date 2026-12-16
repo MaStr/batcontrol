@@ -399,6 +399,17 @@ class Schedule(BaseModel):
         ...,
         description='Active interventions the plan ignores: api_mode,'
                     ' discharge_block, grid_charge_lock, evcc_peak_shaving.')
+    currency: str = Field(
+        ..., description='ISO 4217 code of estimated_savings'
+                         ' (utility.currency).')
+    estimated_savings: float = Field(
+        ...,
+        description='Estimated savings of the plan in the currency of'
+                    ' `currency`, compared with a battery without batcontrol'
+                    ' that always takes solar surplus and always discharges.'
+                    ' Extra energy left in the battery at the end is not'
+                    ' valued. No losses, no feed-in tariff. Negative when'
+                    ' the plan costs more.')
     slots: list[ScheduleSlot] = Field(
         ...,
         description='From the start of the current hour (past quarters as'

@@ -100,7 +100,7 @@ def sample_schedule_plan(run_time: float) -> SchedulePlan:
     return SchedulePlan(
         computed_at=run_time, interval_minutes=60, horizon_end=start + 4 * 3600,
         gross_capacity=11000.0, min_soc=7.0, max_soc=100.0,
-        overrides=(), slots=slots)
+        overrides=(), slots=slots, estimated_savings=0.8425)
 
 
 class FakeInverter:

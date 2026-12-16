@@ -289,12 +289,22 @@ describe('schedule', () => {
     expect(v.soc).toBe(65)
   })
 
+  it('a plan without estimated_savings (older backend) only hides the savings', async () => {
+    const { data } = generateSchedule()
+    delete data.estimated_savings
+    stubApi({ schedule: [200, { ok: true, data }] })
+    const v = await fetchAll()
+    expect(v.schedule.slots.length).toBeGreaterThan(0)
+    expect(v.price.savings).toBeNull()
+  })
+
   it('maps the GET /schedule fields', async () => {
     stubApi({})
     const v = await fetchAll()
     expect(v.schedule.slots.length).toBeGreaterThan(0)
     expect(v.schedule.slots[0].socStart).toBeTypeOf('number')
     expect(v.schedule.capacity).toBe(10000)
+    expect(v.price.savings).toEqual({ value: 0.84, currency: 'EUR', overridden: false })
     expect(v.schedule.overrides).toEqual([])
     expect(v.schedule.horizonEnd).toBeTypeOf('number')
   })

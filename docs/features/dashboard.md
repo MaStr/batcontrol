@@ -75,6 +75,28 @@ The current price, a 24-hour sparkline of hourly means, the cheapest and most ex
 with their times, the spread, and `GRID_CHARGE Δ` - the price difference a future slot has to
 beat before batcontrol charges from the grid.
 
+The last line, `EST. SAVINGS 24h`, estimates what batcontrol saves over the
+[schedule](#schedule-24h). The plan is compared with a **battery without batcontrol**: same
+state of charge now, same solar, consumption and price forecast, but it always stores solar
+surplus and always covers the house until it is empty. The savings are the difference in the cost
+of grid energy.
+
+- Both ways to save count: **charging from the grid** in cheap hours and **holding the battery**
+  for expensive ones. Holding 2 kWh at 0.25 and using them at 0.40 saves 0.30.
+- **Energy already in the battery and solar energy** are there in both cases. Only using them at
+  a better time makes a difference.
+- **Extra energy left in the battery** at the end of the plan is not valued, neither as cost nor
+  as benefit.
+- **Displaced solar**: if a grid charge or a PV charge limit means that less solar is stored in
+  the end, that reduces the savings. The value can be negative.
+
+It is a rough estimate: no charging losses, so the real savings from grid charging are lower, and
+no feed-in tariff or benefit of peak shaving. It only looks ahead from now and is not a daily
+total: what has been charged or held before counts as battery content in both cases, so the value
+drops over the day. It covers the hours the schedule covers: when the forecast ends at midnight,
+only the hours until then count, and the value changes once the next day-ahead prices arrive.
+Like the schedule it ignores active interventions and says so.
+
 ### SCHEDULE 24H
 
 What batcontrol is expected to do over the next 24 hours: one box per hour, 25 of them - the

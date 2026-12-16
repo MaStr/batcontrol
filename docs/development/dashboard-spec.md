@@ -181,6 +181,10 @@ Below that, as text: RESERVED (raw value, plus
   `_,.-~=#` equivalents (`U+2581` to `U+2588`), axis labels now / +12h / +24h.
 - MIN 24h and MAX 24h each with their time and **SPREAD 24h = max - min**, all from
   `/api/v1/price/status`, and **GRID_CHARGE delta = `min_dynamic_price_difference`**.
+- **EST. SAVINGS 24h** as the last line, below GRID_CHARGE: `estimated_savings` from `/api/v1/schedule`,
+  computed in `schedule_simulation._estimate_savings` against a battery that is always in mode
+  10. Hidden without a plan, with a note while `overrides` is not empty. Not on MQTT, like the
+  rest of `/schedule`.
 
 ### SCHEDULE 24H
 

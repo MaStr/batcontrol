@@ -19,6 +19,8 @@ def test_rest_reports_the_plan_in_epoch_ms_with_units(client, fake_bc):
     assert data['interval_minutes'] == 60
     assert data['gross_capacity_wh'] == 11000.0
     assert data['overrides'] == []
+    assert data['currency'] == 'EUR'
+    assert data['estimated_savings'] == 0.8425
     first = data['slots'][0]
     assert first['time_start'] == int(plan.slots[0].start * 1000)
     assert first['time_end'] - first['time_start'] == 3_600_000
