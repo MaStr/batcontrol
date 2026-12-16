@@ -98,9 +98,11 @@ expensive slot**:
    when it is reached, and the plan would not be kept.
 2. These slots are sorted by price; with equal prices the earlier slot comes
    first.
-3. Each slot takes what it can charge at `max_grid_charge_rate` (divided by
-   `charge_rate_multiplier`, the same capacity the default logic plans with).
-   The current slot only counts with the time left in it.
+3. Each slot takes what it can charge at
+   `max_grid_charge_rate / max(charge_rate_multiplier, 1)`, the same capacity
+   the default logic plans with: a multiplier below 1 counts as 1, because the
+   inverter cannot charge more than `max_grid_charge_rate`. The current slot
+   only counts with the time left in it.
 4. Slots are added until the missing energy is covered.
 
 If the current slot is one of them, batcontrol charges its share now (mode
