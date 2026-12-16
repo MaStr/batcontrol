@@ -76,6 +76,8 @@ const DEFAULTS = {
   startup: false,
   // Active interventions the plan ignores, e.g. ['api_mode']
   overrides: [],
+  // Fixed value: the generator has no prices
+  savings: 0.84,
 }
 
 const SUNRISE_H = 7.5
@@ -171,6 +173,8 @@ export function generateSchedule(options = {}, now = Date.now()) {
       min_soc: o.minSoc,
       max_soc: o.maxSoc,
       overrides: o.overrides,
+      currency: 'EUR',
+      estimated_savings: o.savings,
       slots,
     },
   }

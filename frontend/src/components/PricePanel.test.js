@@ -90,6 +90,21 @@ describe('PricePanel sparkline', () => {
     expect(text).not.toContain('€')
   })
 
+  it.each([
+    ['the amount', { value: 0.84, currency: 'SEK', overridden: false }, '0.84 SEK'],
+    ['a loss', { value: -0.12, currency: 'EUR', overridden: false }, '-0.12 €'],
+    ['zero', { value: 0, currency: 'EUR', overridden: false }, '0.00 €'],
+    ['an ignored override', { value: 1, currency: 'EUR', overridden: true }, 'ignores active override'],
+  ])('shows %s as estimated savings', (_, savings, text) => {
+    const wrapper = mount(PricePanel, { props: props({}, { savings }) })
+    expect(wrapper.find('.savings').text()).toContain(text)
+  })
+
+  it('hides the savings without a plan', () => {
+    const wrapper = mount(PricePanel, { props: props({}, { savings: null }) })
+    expect(wrapper.find('.savings').exists()).toBe(false)
+  })
+
   it('says so instead of drawing nothing when there is no forecast', () => {
     const wrapper = mount(PricePanel, {
       props: { p: { current: null, intervalMinutes: 60, minDynamicDiff: null, slots: [],

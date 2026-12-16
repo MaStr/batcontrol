@@ -30,6 +30,8 @@ from batcontrol.schedule_simulation import (
     OVERRIDE_GRID_CHARGE_LOCK,
     PLAN_HOURS,
     ScheduleInputs,
+    ScheduleSlot,
+    _estimate_savings,
     _mode_of,
     simulate,
 )
@@ -419,3 +421,101 @@ def test_default_max_charge_plans_to_the_last_slot():
         return next(s.soc_start_percent for s in slot_plan.slots
                     if s.start == morning)
     assert soc_at(plan) > soc_at(default_plan)
+
+
+# --------------------------------------------------------------------------
+# Estimated savings
+# --------------------------------------------------------------------------
+
+def _savings(rows, stored=1000.0):
+    """_estimate_savings over hourly slots of a 1000..10000 Wh battery.
+
+    rows: (mode, price, surplus Wh, stored Wh at the end, grid Wh)
+    """
+    slots = [
+        ScheduleSlot(
+            start=i * 3600, end=(i + 1) * 3600, mode=mode,
+            soc_start_percent=0, soc_percent=0, stored_energy=after,
+            battery_energy=0, grid_charge_energy=grid,
+            production=max(0, surplus), consumption=max(0, -surplus),
+            charge_rate_w=None, charge_limit_w=None, lookahead_hours=0)
+        for i, (mode, _price, surplus, after, grid) in enumerate(rows)]
+    return _estimate_savings(slots, [row[1] for row in rows], stored,
+                             1000.0, 10000.0)
+
+
+def test_savings_value_only_the_energy_used_within_the_plan():
+    """3 kWh bought at 0.10, 2 kWh used at 0.40, 1 kWh is left over."""
+    assert _savings([
+        (MODE_FORCE_CHARGING, 0.10, 0, 4000, 3000),
+        (MODE_ALLOW_DISCHARGING, 0.40, -2000, 2000, 0),
+    ]) == pytest.approx(2 * 0.30)
+
+
+def test_savings_do_not_count_energy_already_stored():
+    """The stored 2 kWh cover the first hour with or without the charge."""
+    assert _savings([
+        (MODE_FORCE_CHARGING, 0.10, 0, 5000, 2000),
+        (MODE_ALLOW_DISCHARGING, 0.50, -2000, 3000, 0),
+        (MODE_ALLOW_DISCHARGING, 0.40, -2000, 1000, 0),
+    ], stored=3000.0) == pytest.approx(2 * 0.30)
+
+
+def test_savings_do_not_count_solar_energy():
+    assert _savings([
+        (MODE_FORCE_CHARGING, 0.10, 1000, 4000, 2000),
+        (MODE_ALLOW_DISCHARGING, 0.40, -3000, 1000, 0),
+    ]) == pytest.approx(2 * 0.30)
+
+
+def test_savings_charge_for_displaced_solar():
+    """The grid charge fills the battery, the solar after it finds no room:
+    without the charge the battery would be just as full."""
+    assert _savings([
+        (MODE_FORCE_CHARGING, 0.10, 0, 10000, 9000),
+        (MODE_ALLOW_DISCHARGING, 0.20, 9000, 10000, 0),
+        (MODE_ALLOW_DISCHARGING, 0.40, -9000, 1000, 0),
+    ]) == pytest.approx(-9 * 0.10)
+
+
+def test_savings_count_holding_the_battery_without_a_grid_charge():
+    """2 kWh held at 0.25 instead of used, then used at 0.40."""
+    assert _savings([
+        (MODE_AVOID_DISCHARGING, 0.25, -2000, 3000, 0),
+        (MODE_ALLOW_DISCHARGING, 0.40, -2000, 1000, 0),
+    ], stored=3000.0) == pytest.approx(2 * 0.15)
+
+
+def test_savings_do_not_value_held_energy_that_is_left_over():
+    assert _savings([
+        (MODE_AVOID_DISCHARGING, 0.25, -2000, 3000, 0),
+    ], stored=3000.0) == 0
+
+
+def test_savings_are_zero_when_the_plan_is_a_plain_battery():
+    assert _savings([
+        (MODE_ALLOW_DISCHARGING, 0.40, 1000, 2000, 0),
+        (MODE_ALLOW_DISCHARGING, 0.40, -3000, 1000, 0),
+    ]) == 0
+
+
+def test_savings_ignore_solar_that_is_only_charged_later():
+    """Peak shaving: the battery is behind the plain one, then catches up."""
+    assert _savings([
+        (MODE_LIMIT_BATTERY_CHARGE_RATE, 0.30, 9000, 5000, 0),
+        (MODE_ALLOW_DISCHARGING, 0.30, 5000, 10000, 0),
+        (MODE_ALLOW_DISCHARGING, 0.40, -9000, 1000, 0),
+    ]) == 0
+
+
+def test_savings_subtract_solar_that_was_never_caught_up():
+    assert _savings([
+        (MODE_LIMIT_BATTERY_CHARGE_RATE, 0.30, 9000, 8000, 0),
+        (MODE_ALLOW_DISCHARGING, 0.40, -9000, 1000, 0),
+    ]) == pytest.approx(-2 * 0.40)
+
+
+def test_plan_reports_positive_savings():
+    """The stored energy is held for the evening, the night charges."""
+    plan = simulate(make_inputs(stored=2500), NOW)
+    assert plan.estimated_savings > 0

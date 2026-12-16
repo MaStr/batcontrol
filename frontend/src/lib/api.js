@@ -173,6 +173,20 @@ function scheduleView(schedule) {
 }
 
 /**
+ * Estimated savings of the plan against a battery without batcontrol
+ * (GET /schedule). Null without a plan or against a batcontrol that does not
+ * report them.
+ */
+function savingsView(schedule) {
+  if (schedule?.estimated_savings == null) return null
+  return {
+    value: schedule.estimated_savings,
+    currency: schedule.currency ?? 'EUR',
+    overridden: (schedule.overrides ?? []).length > 0,
+  }
+}
+
+/**
  * Build the view model from the API responses.
  *
  * Exported separately from fetchAll so it can be unit tested against the
@@ -244,6 +258,7 @@ export function normalize({
       minDynamicDiff: current?.price?.min_dynamic_price_difference ?? null,
       slots: priceSlots(price),
       stats: priceStats(priceStatus),
+      savings: savingsView(schedule),
     },
 
     schedule: scheduleView(schedule),
