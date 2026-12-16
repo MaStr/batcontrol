@@ -380,8 +380,11 @@ class BatteryAccounting:
             return None
         except Exception as error:  # pylint: disable=broad-exception-caught
             # Whatever is wrong with the file, it must not stop the startup
-            logger.warning('Ignoring unusable battery accounting state: %r',
-                           error)
+            # - the first cycle writes a new one.
+            logger.error(
+                'Battery accounting file %s is damaged or unreadable (%s: %s).'
+                ' Starting again with a new file.',
+                self._path, type(error).__name__, error)
             return None
 
     def save(self) -> None:

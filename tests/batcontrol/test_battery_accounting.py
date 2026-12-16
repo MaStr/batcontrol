@@ -1,6 +1,7 @@
 """ Tests for the origin and cost of the battery content, and for the battery
 without batcontrol behind the estimated savings. """
 import json
+import logging
 
 import pytest
 
@@ -393,10 +394,24 @@ def test_state_is_not_written_every_cycle(tmp_path):
     '', 'no json', '[]', '{"version": 99}', '{"version": 1}',
     '{"version": 1, "reading": 5}', '[' * 100000,
 ])
-def test_an_unusable_file_is_ignored(tmp_path, content):
+def test_a_damaged_file_is_replaced_with_an_error(tmp_path, caplog, content):
     path = tmp_path / 'state.json'
     path.write_text(content, encoding='utf-8')
-    assert BatteryAccounting(path).state is None
+    with caplog.at_level(logging.ERROR, logger='batcontrol.battery_accounting'):
+        accounting = BatteryAccounting(path)
+    assert accounting.state is None
+    assert [r.levelname for r in caplog.records] == ['ERROR']
+    assert str(path) in caplog.text
+
+    state = accounting.update(None, reading(T0, 3000))      # the first cycle
+    caplog.clear()
+    assert BatteryAccounting(path).state == state
+    assert not caplog.records
+
+
+def test_a_missing_file_is_not_an_error(tmp_path, caplog):
+    assert BatteryAccounting(tmp_path / 'state.json').state is None
+    assert not caplog.records
 
 
 @pytest.mark.parametrize('section, key, value', [
