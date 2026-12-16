@@ -3,9 +3,9 @@
 DefaultLogic charges from the grid only the energy the upcoming high price
 slots need (issue #112). This variant behaves exactly like DefaultLogic,
 except for grid charging: as soon as a later hour is more expensive than
-the current slot by the minimum price difference (and has a demand), the
-battery is filled up to ``max_charging_from_grid_limit``, whatever the
-consumption forecast says.
+the current slot by the minimum price difference, the battery is filled up
+to ``max_charging_from_grid_limit``. Only the prices decide; the
+consumption and solar forecast are not used for it.
 
 A single expensive 15-minute slot does not start a charge event: the
 price is compared with the average price of an hour (four slots at
@@ -164,9 +164,10 @@ class DefaultMaxChargeLogic(DefaultLogic):
             net_consumption: np.ndarray
     ) -> Optional[Tuple[int, int, int, float]]:
         """First hour that is more expensive than the current slot by the
-        minimum (dynamic) price difference and whose slots above that
-        threshold have a demand of at least the minimum charge amount
-        left after production.
+        minimum (dynamic) price difference.
+
+        The price alone decides: the consumption and solar forecast are
+        not used, the battery is filled whatever they say (issue #112).
 
         The hour is a sliding window of consecutive slots starting at
         slot 1, 2, ...: its average price is compared, so a single
@@ -190,19 +191,14 @@ class DefaultMaxChargeLogic(DefaultLogic):
         high_price = (current_price
                       + self._calculate_min_dynamic_price_difference(
                           current_price))
-        min_demand = max(0.0, self.common.min_charge_energy)
         width = min(self._window_slots(), horizon - 1)
         for start in range(1, horizon - width + 1):
             slots = range(start, start + width)
             average = sum(prices[slot] for slot in slots) / width
-            if average <= high_price:
-                continue
-            # Demand counts only in the slots above the threshold: the
-            # battery would cover them, the cheaper ones are bought anyway.
-            expensive = [slot for slot in slots if prices[slot] > high_price]
-            demand = sum(net_consumption[slot] for slot in expensive)
-            if demand > 0 and demand >= min_demand:
-                return expensive[0], start, start + width - 1, average
+            if average > high_price:
+                high_price_slot = next(
+                    slot for slot in slots if prices[slot] > high_price)
+                return high_price_slot, start, start + width - 1, average
         return None
 
     def _allocate_fill_energy(self, prices: Union[np.ndarray, dict],  # pylint: disable=too-many-arguments,too-many-positional-arguments

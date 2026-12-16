@@ -307,16 +307,6 @@ class TestSameAsDefault:
         assert logic.get_decision_trace().records == \
             default.get_decision_trace().records
 
-    def test_high_price_slot_without_demand_is_no_event(self):
-        """Solar covers the expensive slots: nothing to fill for."""
-        prices = [CHEAP] * 4 + [EXPENSIVE] * 4
-        production = [0] * 4 + [CONSUMPTION + 100] * 4
-        default_settings = _run(_logic(DefaultLogic), prices,
-                                production=production)
-        settings = _run(_logic(DefaultMaxChargeLogic), prices,
-                        production=production)
-        assert settings == default_settings
-
     def test_one_slot_horizon(self):
         """Regression: a single slot left (end of the price horizon, last
         slot of the schedule preview) raised ZeroDivisionError."""
@@ -324,17 +314,29 @@ class TestSameAsDefault:
         settings = _run(_logic(DefaultMaxChargeLogic), [CHEAP], soc=30)
         assert settings == default_settings
 
-    def test_tiny_demand_is_no_event(self):
-        """Less demand in the expensive hour than min_recharge_amount does
-        not trigger a full charge."""
+
+class TestForecastIgnored:
+    """Only the prices decide about a charge event (issue #112)."""
+
+    @pytest.mark.parametrize('expensive_consumption', [0, 10])
+    def test_full_charge_without_demand_in_expensive_hour(
+            self, expensive_consumption):
+        """Solar covers the expensive hour or it has hardly any demand:
+        DefaultLogic does not charge, the full charge still happens."""
         prices = [CHEAP] * 4 + [EXPENSIVE] * 4
-        consumption = [CONSUMPTION] * 4 + [10] * 4
-        default_settings = _run(_logic(DefaultLogic), prices,
-                                consumption=consumption)
-        settings = _run(_logic(DefaultMaxChargeLogic), prices,
-                        consumption=consumption)
-        assert settings == default_settings
-        assert not settings.charge_from_grid
+        consumption = [CONSUMPTION] * 4 + [expensive_consumption] * 4
+        production = [0] * 4 + [CONSUMPTION + 100] * 4
+
+        default = _run(_logic(DefaultLogic), prices,
+                       consumption=consumption, production=production)
+        assert not default.charge_from_grid
+
+        logic = _logic(DefaultMaxChargeLogic)
+        settings = _run(logic, prices, consumption=consumption,
+                        production=production)
+        assert settings.charge_from_grid
+        [record] = _records(logic, Reason.GRID_RECHARGE_FILL_UP)
+        assert record.inputs['fill_energy'] == pytest.approx(_fill_energy())
 
 
 class TestHoldAtLimit:

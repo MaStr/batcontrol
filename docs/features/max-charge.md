@@ -26,9 +26,9 @@ This type is deliberately simple. Read this before you switch:
   even if solar production would fill it later the same day. On a cheap night
   before a sunny day this means more grid energy now and more feed-in later.
   Lower `max_charging_from_grid_limit` if that matters.
-- **Consumption is not taken into account for the amount.** The battery is
-  filled even if the stored energy already covers the expensive hours. The
-  forecast is only used to check that an expensive slot has a demand at all.
+- **Consumption is not taken into account at all.** Only the prices decide
+  about a charge event, and the battery is filled even if the stored energy
+  already covers the expensive hours or the expensive hour has no demand.
 - **It overrides "discharge allowed".** In a planned slot the battery charges
   from the grid even if `default` would allow discharging because the reserve
   for the expensive hours is covered. Otherwise the battery could not be
@@ -48,9 +48,8 @@ This type is deliberately simple. Read this before you switch:
 
 A **charge event** is a later **hour** whose average price is above the
 current price by at least the minimum price difference (`min_price_difference`
-or `min_price_difference_rel`, the higher one), and whose expensive slots still
-have a demand of at least `min_recharge_amount` after solar production. A
-nearly covered expensive hour does not trigger a full charge.
+or `min_price_difference_rel`, the higher one). Only the prices decide; the
+consumption and solar forecast are not used.
 
 The hour is a **sliding window** of four 15-minute slots (one slot at 60-minute
 resolution), starting at every slot after the current one. A single expensive

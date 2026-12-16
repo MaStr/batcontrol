@@ -99,7 +99,7 @@ overrides - is the same for all types.
 | Type | Grid charging | Uses consumption and solar forecast for the amount |
 |------|---------------|----------------------------------------------------|
 | `default` | Only the energy the upcoming expensive slots need, minus what is stored and what solar is forecast to deliver; at least up to `min_grid_charge_soc` if set | yes |
-| `default_max_charge` | On every economical charge event up to `max_charging_from_grid_limit`, spread over the cheapest slots before the expensive ones | no (only to detect that an expensive slot has a demand) |
+| `default_max_charge` | On every economical charge event up to `max_charging_from_grid_limit`, spread over the cheapest slots before the expensive ones | no, only the prices decide |
 | `next` | historical alias of `default` | yes |
 
 ### `default`
@@ -114,8 +114,8 @@ few hundred Wh or several kWh.
 For users who want the battery as full as possible whenever grid charging pays
 off. A charge event is a later hour (sliding window of four 15-minute slots)
 whose average price is above the current price by at least the minimum price
-difference and that still has a demand of at least `min_recharge_amount` after
-solar; a single expensive 15-minute slot is not enough. The missing energy up to
+difference; a single expensive 15-minute slot is not enough. The forecasts
+are not used. The missing energy up to
 `max_charging_from_grid_limit` is planned over the cheapest slots before that
 slot (several slots at 15-minute resolution); the current slot charges only if
 it is one of them. Details and an example:
@@ -126,8 +126,9 @@ Keep in mind:
 - **Solar is not taken into account for the amount.** The battery is filled
   even if PV would fill it later the same day; a cheap night before a sunny day
   means grid energy now and more feed-in later.
-- **Consumption is not taken into account either.** The battery is filled even
-  if the stored energy already covers the expensive hours.
+- **Consumption is not taken into account either.** Only the prices decide
+  about a charge event; the battery is filled even if the stored energy
+  already covers the expensive hours.
 - **It overrides "discharge allowed".** In a planned slot the battery charges
   from the grid even if `default` would allow discharging because the reserve
   is covered. At the grid charge limit it holds the battery during a charge
