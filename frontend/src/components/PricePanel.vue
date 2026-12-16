@@ -68,7 +68,7 @@ const stats = computed(() => {
         <NotesLine v-if="p.content" class="content" label="BATTERY PRICE" :quality="p.content.quality">
           <template #default>{{ money(p.content.price, p.content.currency) }}<span v-if="p.content.price != null" class="dim">/kWh</span></template>
           <template #notes>
-            <p>What the energy in the battery price on average.</p>
+            <p>What a kWh in the battery cost on average.</p>
             <p>Above MIN_SOC, estimated:</p>
             <ul>
               <li>grid {{ kwh(p.content.grid.energy) }}, {{ money(p.content.grid.cost, p.content.currency, 2) }}</li>
