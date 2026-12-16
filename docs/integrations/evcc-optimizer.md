@@ -146,8 +146,9 @@ Same names, meaning and defaults as in the batcontrol configuration, see
 Left out on purpose, because evcc's request already carries the information: inverter settings
 (battery size, SoC limits and charge powers come from the request), tariff and forecast providers
 (prices and forecasts come from the request), `production_offset_percent` (evcc's PV forecast is
-used as sent), `market_price_refresh_time` and `battery_control.type` (`next` is only an alias of
-the default logic, so the optimizer always runs the default logic). The inverter's `max_pv_charge_rate` and
+used as sent), `market_price_refresh_time` and `battery_control.type` (the optimizer always runs
+the default logic; `next` is only an alias of it, and `default_max_charge` is not simulated, so with
+that type evcc's plan charges less from the grid than batcontrol does). The inverter's `max_pv_charge_rate` and
 `min_pv_charge_rate` are not modelled either.
 
 There is no token option on purpose, see [evcc side](#evcc-side).

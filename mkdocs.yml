@@ -73,6 +73,7 @@ plugins:
           - configuration/solar-forecast.md: Forecast.Solar, Solar-Prognose.de, evcc, and Home Assistant ML
           - configuration/consumption-forecast.md: CSV load profile and Home Assistant API forecast
         Features:
+          - features/max-charge.md: Logic type default_max_charge, fills the battery on every economical grid charge event
           - features/peak-shaving.md: Dynamic PV charge rate limiting to maximize solar absorption
           - features/peak-shaving-scenarios.md: Worked example day for every peak shaving rule combination
           - features/battery-control-expert.md: Advanced tuning parameters
@@ -113,6 +114,7 @@ nav:
       - Consumption Forecast: configuration/consumption-forecast.md
   - Features:
       - Battery Control Expert: features/battery-control-expert.md
+      - Fill Battery on Cheap Prices: features/max-charge.md
       - Peak Shaving: features/peak-shaving.md
       - Peak Shaving Scenarios: features/peak-shaving-scenarios.md
       - Price Difference Calculation: features/price-difference-calculation.md

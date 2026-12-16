@@ -573,7 +573,8 @@ class DecisionHistory(BaseModel):
 
 class BatteryControlConfig(BaseModel):
     """ The parameters that drive the price decision. """
-    type: str = Field(..., description='Logic type: default (or its alias next).')
+    type: str = Field(..., description=(
+        'Logic type: default (or its alias next) or default_max_charge.'))
     min_price_difference: Optional[float] = Field(
         None, description='Absolute price delta in currency/kWh to justify charging.')
     min_price_difference_rel: Optional[float] = Field(

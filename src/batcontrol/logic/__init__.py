@@ -9,3 +9,4 @@ from .logic_interface import (
 )
 from .common import CommonLogic
 from .next import NextLogic
+from .default_max_charge import DefaultMaxChargeLogic

@@ -45,7 +45,8 @@ LOGLEVELS = ('debug', 'info', 'warning', 'error')
 # Every key the file may contain. The sections are passed on to the logic
 # parser; their keys are the ones with an effect on a simulation (e.g.
 # production_offset_percent is left out: evcc sends the PV forecast;
-# battery_control.type too: 'next' is only an alias of the default logic).
+# battery_control.type too: the simulation always runs the default logic,
+# also for default_max_charge, see docs/integrations/evcc-optimizer.md).
 TOP_LEVEL_KEYS = (
     'host', 'port', 'loglevel', 'timezone',
     'max_grid_charge_rate', 'block_battery_while_charging',

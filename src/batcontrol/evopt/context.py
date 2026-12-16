@@ -17,6 +17,7 @@ from typing import Any, Mapping, Optional
 
 from ..logic.default import DefaultLogic
 from ..logic.next import NextLogic
+from ..logic.default_max_charge import DefaultMaxChargeLogic
 from ..logic.logic_interface import CalculationParameters, LogicInterface
 from ..logic.parameters import (
     LogicSettings,
@@ -31,6 +32,7 @@ EVOPT_INTERVAL_MINUTES = 15
 _LOGIC_CLASSES = {
     'default': DefaultLogic,
     'next': NextLogic,
+    'default_max_charge': DefaultMaxChargeLogic,
 }
 
 

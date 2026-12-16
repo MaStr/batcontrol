@@ -16,7 +16,7 @@ logfile_path: logs/batcontrol.log
 #  https://mastr.github.io/batcontrol/configuration/batcontrol-configuration/
 #--------------------------
 battery_control:
-  type: default # 'default' is the standard logic; 'next' is a historical alias, same behaviour
+  type: default # 'default' standard logic; 'default_max_charge' fills the battery on a grid charge event; 'next' alias of default. Default: default
   min_price_difference: 0.05 # currency/kWh, absolute gain needed to charge from grid
   min_price_difference_rel: 0.10 # ... or this share of the current price; the higher one wins
   always_allow_discharge_limit: 0.90 # 0.01-1.00 (0 is rejected), above this SoC discharging is always allowed
