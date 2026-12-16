@@ -32,7 +32,7 @@ caller classifies the slots and feeds them in order, nearest slot first:
 
 The asymmetry is intended. The reserve is the cautious side in both
 directions: it sees more demand and fewer chances to recharge, because
-keeping energy that is already in the battery prices nothing. Charging from
+keeping energy that is already in the battery costs nothing. Charging from
 the grid costs money and has losses, so it only pays off for slots that are
 more expensive by the minimum price difference, and any slot that is not
 more expensive than now is a reason to wait. PV of the current slot only
