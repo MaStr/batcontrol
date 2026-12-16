@@ -289,6 +289,16 @@ describe('schedule', () => {
     expect(v.soc).toBe(65)
   })
 
+  it('maps the battery content, null when it is missing (older backend)', () => {
+    const view = (battery) => normalize({ status: {}, battery }).price.content
+    expect(view(defaultFixture.battery.data)).toEqual({
+      price: 0.0909, currency: 'EUR',
+      grid: { energy: 2000, cost: 0.5 }, pv: { energy: 3500, cost: 0 },
+      quality: { accurate: true, tracked_percent: 100 },
+    })
+    expect(view({ soc_limits: {} })).toBeNull()
+  })
+
   it('a plan without estimated_savings (older backend) only hides the savings', async () => {
     const { data } = generateSchedule()
     delete data.estimated_savings

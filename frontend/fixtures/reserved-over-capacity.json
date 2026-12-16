@@ -4,6 +4,15 @@
     "data": {
       "soc": 42.0,
       "stored_energy_capacity": 4200.0,
+      "content": {
+        "grid_energy": 3200.0,
+        "pv_energy": 0.0,
+        "grid_cost": 0.8,
+        "pv_cost": 0.0,
+        "average_price": 0.25,
+        "currency": "EUR",
+        "data_quality": { "accurate": true, "tracked_percent": 100.0 }
+      },
       "stored_usable_energy_capacity": 3200.0,
       "free_capacity": 5300.0,
       "reserved_energy_capacity": 17100.0,

@@ -166,6 +166,56 @@ describe('PricePanel sparkline', () => {
     })
   })
 
+  describe('battery cost', () => {
+    const content = (extra = {}) => ({
+      price: 0.0909, currency: 'EUR',
+      grid: { energy: 2000, cost: 0.5 }, pv: { energy: 3500, cost: 0 },
+      quality: { accurate: true, tracked_percent: 100 }, ...extra,
+    })
+    const cost = (extra) =>
+      mount(PricePanel, { props: props({}, { content: content(extra) }) }).find('.content')
+
+    it('shows the mean price and the accounts in the notes', () => {
+      const line = cost()
+      expect(line.find('dd').text()).toContain('0.091 €/kWh*')
+      expect(line.findAll('.notes li').map((li) => li.text()))
+        .toEqual(['grid 2.00 kWh, 0.50 €', 'PV 3.50 kWh, 0.00 €'])
+    })
+
+    it('shows negative costs', () => {
+      const line = cost({ price: -0.05, grid: { energy: 6000, cost: -0.3 } })
+      expect(line.find('dd').text()).toContain('-0.050 €/kWh')
+      expect(line.find('.notes li').text()).toBe('grid 6.00 kWh, -0.30 €')
+    })
+
+    it('has no price for an empty battery', () => {
+      const text = cost({ price: null }).find('dd').text()
+      expect(text).toMatch(/^—\s*\*/)
+    })
+
+    it('has its own data quality', () => {
+      const line = cost({ quality: { accurate: false, tracked_percent: 10 } })
+      expect(line.find('.star').classes('inaccurate')).toBe(true)
+    })
+
+    it('is hidden without accounting', () => {
+      const wrapper = mount(PricePanel, { props: props({}, { content: null }) })
+      expect(wrapper.find('.content').exists()).toBe(false)
+    })
+
+    it('opening its notes closes the ones of the savings', async () => {
+      const w = mount(PricePanel, {
+        props: props({}, { content: content(), savings: { value: 1, currency: 'EUR' } }),
+        attachTo: document.body,
+      })
+      await w.find('.savings').trigger('click')
+      await w.find('.content').trigger('click')
+      expect(w.find('.savings .notes').isVisible()).toBe(false)
+      expect(w.find('.content .notes').isVisible()).toBe(true)
+      w.unmount()
+    })
+  })
+
   it('hides the savings without a plan', () => {
     const wrapper = mount(PricePanel, { props: props({}, { savings: null }) })
     expect(wrapper.find('.savings').exists()).toBe(false)

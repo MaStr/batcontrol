@@ -181,12 +181,16 @@ Below that, as text: RESERVED (raw value, plus
   `_,.-~=#` equivalents (`U+2581` to `U+2588`), axis labels now / +12h / +24h.
 - MIN 24h and MAX 24h each with their time and **SPREAD 24h = max - min**, all from
   `/api/v1/price/status`, and **GRID_CHARGE delta = `min_dynamic_price_difference`**.
-- **EST. SAVINGS 24h** as the last line, below GRID_CHARGE: `estimated_savings` from `/api/v1/schedule`,
+- **BATTERY COST** below GRID_CHARGE: `content.average_price` from `/api/v1/battery`, with energy
+  and cost per account (grid, PV) in its notes. Hidden while `content` is null, `—` for an empty
+  battery. Not on MQTT yet.
+- **EST. SAVINGS 24h** as the last line: `estimated_savings` from `/api/v1/schedule`,
   computed in `schedule_simulation._estimate_savings` against a battery that is always in mode
   10. That battery is tracked across cycles (`battery_accounting.py`, reporting only, never read by
   the control loop), so energy charged or held before the plan counts. Hidden without a plan. Not
   on MQTT, like the rest of `/schedule`.
-- The amount carries a `*`, amber while `estimated_savings_quality.accurate` is false. The notes
+- Both carry a `*` (`NotesLine.vue`), amber while the data quality (`content.data_quality`,
+  `estimated_savings_quality`) is not `accurate`. The notes
   behind it (experimental, the missing data, what it is based on, what is not included, and the
   ignored override while `overrides` is not empty) open on mouse hover or on a tap/click on the
   line, and close with Escape or a click outside.

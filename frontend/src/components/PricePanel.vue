@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
-import { money, clock } from '../lib/format.js'
+import { computed } from 'vue'
+import { money, clock, kwh } from '../lib/format.js'
+import NotesLine from './NotesLine.vue'
 
 const props = defineProps({ p: { type: Object, required: true } })
 
@@ -37,43 +38,6 @@ const stats = computed(() => {
     .join('')
   return { min: status.min, max: status.max, spread: status.spread, spark }
 })
-
-// Notes on the savings, hidden behind the *: a mouse over the line previews
-// them, a tap/click (or Enter on the label) pins them.
-const notesId = useId()
-// Null quality: a backend that does not report it
-const inaccurate = computed(() => props.p.savings?.quality?.accurate === false)
-const savingsRow = ref(null)
-const pinned = ref(false)
-const hovered = ref(false)
-const notesOpen = computed(() => pinned.value || hovered.value)
-
-function closeNotes() {
-  pinned.value = false
-  hovered.value = false
-}
-// A tap also fires pointerenter; only a real mouse may open by hovering,
-// otherwise the click that follows would toggle against it.
-function onHover(e, inside) {
-  if (e.pointerType === 'mouse') hovered.value = inside
-}
-function onRowClick(e) {
-  if (!e.target.closest?.('.notes')) pinned.value = !pinned.value
-}
-function onDocClick(e) {
-  if (!savingsRow.value?.contains(e.target)) closeNotes()
-}
-function onKey(e) {
-  if (e.key === 'Escape') closeNotes()
-}
-onMounted(() => {
-  document.addEventListener('click', onDocClick)
-  document.addEventListener('keydown', onKey)
-})
-onUnmounted(() => {
-  document.removeEventListener('click', onDocClick)
-  document.removeEventListener('keydown', onKey)
-})
 </script>
 
 <template>
@@ -101,36 +65,31 @@ onUnmounted(() => {
         <dd>{{ money(stats.spread, p.currency) }}</dd>
         <dt>GRID_CHARGE Δ</dt>
         <dd>{{ money(p.minDynamicDiff, p.currency) }}</dd>
-        <div
-          v-if="p.savings"
-          ref="savingsRow"
-          class="savings"
-          @pointerenter="onHover($event, true)"
-          @pointerleave="onHover($event, false)"
-          @click="onRowClick"
-        >
-          <dt>
-            <button type="button" :aria-expanded="notesOpen" :aria-controls="notesId">EST. SAVINGS 24h</button>
-          </dt>
-          <dd>
-            {{ money(p.savings.value, p.savings.currency, 2) }}<span class="star" :class="inaccurate ? 'inaccurate' : 'dim'" aria-hidden="true">*</span>
-            <div v-show="notesOpen" :id="notesId" class="notes" role="note">
-              <p><strong>* Experimental feature.</strong></p>
-              <p v-if="inaccurate" class="inaccurate">
-                Not accurate yet: not enough data
-                ({{ Math.floor(p.savings.quality.tracked_percent) }} % of the last 24 h).
-              </p>
-              <p>Based on charging from the grid and holding the battery.</p>
-              <p>Compared with a battery without batcontrol, earlier charges included.</p>
-              <p>Not included:</p>
-              <ul>
-                <li>conversion losses, in and out of the battery</li>
-                <li>the value of solar energy (feed-in tariff)</li>
-              </ul>
-              <p v-if="p.savings.overridden">Ignores the active override.</p>
-            </div>
-          </dd>
-        </div>
+        <NotesLine v-if="p.content" class="content" label="BATTERY COST" :quality="p.content.quality">
+          <template #default>{{ money(p.content.price, p.content.currency) }}<span v-if="p.content.price != null" class="dim">/kWh</span></template>
+          <template #notes>
+            <p>What the energy in the battery cost on average.</p>
+            <p>Above MIN_SOC, estimated:</p>
+            <ul>
+              <li>grid {{ kwh(p.content.grid.energy) }}, {{ money(p.content.grid.cost, p.content.currency, 2) }}</li>
+              <li>PV {{ kwh(p.content.pv.energy) }}, {{ money(p.content.pv.cost, p.content.currency, 2) }}</li>
+            </ul>
+            <p>Grid energy is used up first. No conversion losses, no feed-in tariff.</p>
+          </template>
+        </NotesLine>
+        <NotesLine v-if="p.savings" class="savings" label="EST. SAVINGS 24h" :quality="p.savings.quality">
+          <template #default>{{ money(p.savings.value, p.savings.currency, 2) }}</template>
+          <template #notes>
+            <p>Based on charging from the grid and holding the battery.</p>
+            <p>Compared with a battery without batcontrol, earlier charges included.</p>
+            <p>Not included:</p>
+            <ul>
+              <li>conversion losses, in and out of the battery</li>
+              <li>the value of solar energy (feed-in tariff)</li>
+            </ul>
+            <p v-if="p.savings.overridden">Ignores the active override.</p>
+          </template>
+        </NotesLine>
       </dl>
     </template>
   </section>
@@ -165,42 +124,4 @@ onUnmounted(() => {
   padding-top: 10px;
   border-top: 1px dashed var(--fg-faint);
 }
-.savings {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: space-between;
-  gap: 14px;
-  position: relative;
-  cursor: pointer;
-}
-.savings button {
-  font: inherit;
-  color: inherit;
-  text-shadow: inherit;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: inherit;
-}
-.savings button:focus-visible { outline: 1px solid var(--fg); }
-/* Opens upwards: this is the last line of the panel, on a phone of the page. */
-.notes {
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  z-index: 5;
-  width: max-content;
-  max-width: 100%;
-  padding: 8px 10px;
-  background: var(--bg);
-  border: 1px solid var(--fg-dim);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.7);
-  font-size: 12px;
-  text-align: left;
-  cursor: auto;
-}
-.notes p { margin: 0; }
-.savings .inaccurate { color: var(--amber); }
-.notes * + p { margin-top: 4px; }
-.notes ul { margin: 0; padding-left: 2ch; list-style: '- '; }
 </style>

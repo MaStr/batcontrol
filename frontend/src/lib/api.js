@@ -189,6 +189,22 @@ function savingsView(schedule) {
 }
 
 /**
+ * Origin and cost of the energy in the battery (GET /battery, content). Null
+ * before the first cycle or against a batcontrol that does not report it.
+ */
+function contentView(content) {
+  if (!content) return null
+  return {
+    // Null for an empty battery
+    price: content.average_price,
+    currency: content.currency,
+    grid: { energy: content.grid_energy, cost: content.grid_cost },
+    pv: { energy: content.pv_energy, cost: content.pv_cost },
+    quality: content.data_quality ?? null,
+  }
+}
+
+/**
  * Build the view model from the API responses.
  *
  * Exported separately from fetchAll so it can be unit tested against the
@@ -261,6 +277,7 @@ export function normalize({
       slots: priceSlots(price),
       stats: priceStats(priceStatus),
       savings: savingsView(schedule),
+      content: contentView(battery.content),
     },
 
     schedule: scheduleView(schedule),
