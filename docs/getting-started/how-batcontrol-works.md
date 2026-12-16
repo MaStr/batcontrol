@@ -114,8 +114,8 @@ few hundred Wh or several kWh.
 For users who want the battery as full as possible whenever grid charging pays
 off. A charge event is a later hour (sliding window of four 15-minute slots)
 whose average price is above the current price by at least the minimum price
-difference and that still has a demand after solar; a single expensive
-15-minute slot is not enough. The missing energy up to
+difference and that still has a demand of at least `min_recharge_amount` after
+solar; a single expensive 15-minute slot is not enough. The missing energy up to
 `max_charging_from_grid_limit` is planned over the cheapest slots before that
 slot (several slots at 15-minute resolution); the current slot charges only if
 it is one of them. Details and an example:
@@ -130,7 +130,9 @@ Keep in mind:
   if the stored energy already covers the expensive hours.
 - **It overrides "discharge allowed".** In a planned slot the battery charges
   from the grid even if `default` would allow discharging because the reserve
-  is covered.
+  is covered. At the grid charge limit it holds the battery during a charge
+  event instead of discharging it.
+- **Cheaper slots after the expensive hour are not considered.**
 - Without a charge event the behaviour is identical to `default`.
 - The evcc optimizer API (`python -m batcontrol.evopt`) always simulates
   `default`.

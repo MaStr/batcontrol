@@ -6,6 +6,7 @@ above all, that it stays isolated from the control loop: no write to the
 CommonLogic singleton, no decision journal entry, no log output, no
 inverter access.
 """
+import dataclasses
 import datetime
 import logging
 from types import SimpleNamespace
@@ -397,3 +398,24 @@ def test_startup_job_computes_the_first_plan_and_then_stops(core):
     bc.run()
     assert bc._first_schedule_plan() is True    # pylint: disable=protected-access
     assert bc.schedule_plan is not None
+
+
+def test_default_max_charge_plans_to_the_last_slot():
+    """Regression: with battery_control.type default_max_charge the last
+    slot of a forecast that ends with the plan has a one-slot horizon,
+    which raised ZeroDivisionError and dropped the whole preview."""
+    slots = int((PLAN_HOURS * 3600 - (SLOT0 - HOUR0)) // QUARTER)
+    inputs = dataclasses.replace(
+        make_inputs(stored=1500, slots=slots),
+        logic_config={'battery_control': {'type': 'default_max_charge'}})
+    plan = simulate(inputs, NOW)
+    assert len(plan.slots) == slots
+    # at the end of the cheap night the battery is fuller than with the
+    # default logic
+    default_plan = simulate(make_inputs(stored=1500, slots=slots), NOW)
+    morning = local(2026, 12, 4, 5, 0)
+
+    def soc_at(slot_plan):
+        return next(s.soc_start_percent for s in slot_plan.slots
+                    if s.start == morning)
+    assert soc_at(plan) > soc_at(default_plan)

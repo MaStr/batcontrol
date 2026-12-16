@@ -32,7 +32,11 @@ This type is deliberately simple. Read this before you switch:
 - **It overrides "discharge allowed".** In a planned slot the battery charges
   from the grid even if `default` would allow discharging because the reserve
   for the expensive hours is covered. Otherwise the battery could not be
-  filled.
+  filled. At the grid charge limit it holds the battery during a charge event
+  (see below).
+- **Cheaper slots after the expensive hour are not considered.** The energy is
+  bought before the first expensive hour, even if prices are lower later (for
+  example negative prices at noon after an expensive morning).
 - **The evcc optimizer API** (`python -m batcontrol.evopt`) does not read
   `battery_control.type` and always simulates `default`.
 - If you only want a minimum level, `min_grid_charge_soc` in the `default`
@@ -45,7 +49,8 @@ This type is deliberately simple. Read this before you switch:
 A **charge event** is a later **hour** whose average price is above the
 current price by at least the minimum price difference (`min_price_difference`
 or `min_price_difference_rel`, the higher one), and whose expensive slots still
-have a demand after solar production.
+have a demand of at least `min_recharge_amount` after solar production. A
+nearly covered expensive hour does not trigger a full charge.
 
 The hour is a **sliding window** of four 15-minute slots (one slot at 60-minute
 resolution), starting at every slot after the current one. A single expensive
@@ -71,9 +76,15 @@ amount of `default`.
 
 During a charge event the battery is filled up to
 `max_charging_from_grid_limit`. The stored energy and the consumption forecast
-do not reduce that amount. Without a charge event, at the grid charge limit or
-when less than `min_recharge_amount` is missing, nothing changes compared with
+do not reduce that amount. Without a charge event nothing changes compared with
 `default`.
+
+**At the grid charge limit** (less than `min_recharge_amount` missing) the
+battery is held during a charge event (mode *Avoid Discharge*), even if
+`default` would allow discharging. Otherwise it would cover the house at the
+cheap price now and be recharged from the grid at the same price a few minutes
+later, switching between discharging and charging. Above
+`always_allow_discharge_limit` discharging stays allowed.
 
 ## Spreading the energy over the cheapest slots
 
@@ -82,20 +93,26 @@ several slots, and one slot cannot fill the battery alone. batcontrol
 therefore plans the missing energy over the **cheapest slots before the first
 expensive slot**:
 
-1. The slots before the expensive slot are sorted by price; with equal prices
-   the earlier slot comes first.
-2. Each slot takes what it can charge at `max_grid_charge_rate` (divided by
+1. Only slots that are themselves cheaper than the expensive hour by the
+   minimum price difference (of their own price) are planned. A slot that is
+   more expensive than the current one would otherwise see no charge event
+   when it is reached, and the plan would not be kept.
+2. These slots are sorted by price; with equal prices the earlier slot comes
+   first.
+3. Each slot takes what it can charge at `max_grid_charge_rate` (divided by
    `charge_rate_multiplier`, the same capacity the default logic plans with).
    The current slot only counts with the time left in it.
-3. Slots are added until the missing energy is covered.
+4. Slots are added until the missing energy is covered.
 
 If the current slot is one of them, batcontrol charges its share now (mode
 *Charge from Grid*). Otherwise it behaves like `default` in this slot and
 leaves the charging to the cheaper slots. The plan is made again every cycle,
 so energy used in between is planned again in the remaining slots.
 
-Without a known `max_grid_charge_rate` a slot is assumed to charge any amount,
-so the whole energy is planned in the cheapest slot.
+Without a known `max_grid_charge_rate` one full slot is assumed to charge the
+whole energy, so it is planned in the cheapest slot; the current slot plans
+only its share of the remaining time, which keeps the requested rate at the
+missing energy per slot length.
 
 If `default` needs to charge more right now than the plan (for example because
 the cheaper slots are too short for the expensive hours), the higher rate of
@@ -103,9 +120,10 @@ the cheaper slots are too short for the expensive hours), the higher rate of
 
 ### Example
 
-15-minute slots, 10 kWh battery at 10 % SoC, `max_charging_from_grid_limit:
-0.89`, `max_grid_charge_rate` 5000 W, `charge_rate_multiplier` 1.1. One slot
-can charge 5000 W / 1.1 x 0.25 h = 1136 Wh, 8090 Wh are missing.
+15-minute slots, 10.24 kWh battery at 10 % SoC (1024 Wh),
+`max_charging_from_grid_limit: 0.89` (9114 Wh), `max_grid_charge_rate`
+5000 W, `charge_rate_multiplier` 1.1. One slot can charge
+5000 W / 1.1 x 0.25 h = 1136 Wh, 8090 Wh are missing, so 8 slots are needed.
 
 | Prices before the expensive slot | Planned slots | Now |
 |---|---|---|
@@ -116,5 +134,7 @@ can charge 5000 W / 1.1 x 0.25 h = 1136 Wh, 8090 Wh are missing.
 ## Decision sensor
 
 The [Decision sensor](decision-sensor.md) shows the charging as
-`GRID_RECHARGE_FILL_UP`. A slot that leaves the charging to cheaper slots
-carries a `FILL_UP_IN_CHEAPER_SLOTS` step in the trace.
+`GRID_RECHARGE_FILL_UP` and the holding at the limit as `FILL_UP_LIMIT_HOLD`.
+A slot that leaves the charging to cheaper slots carries a
+`FILL_UP_IN_CHEAPER_SLOTS` step in the trace; the sensor then shows the
+decision of `default`.

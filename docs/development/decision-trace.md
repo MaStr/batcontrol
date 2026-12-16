@@ -37,6 +37,7 @@ explains why something did **not** happen.
 | `grid_recharge` | `charge` | `GRID_RECHARGE_REQUIRED`, `GRID_RECHARGE_CHEAPER_SLOTS_INSUFFICIENT` | yes |
 | `grid_recharge` | `charge` | `GRID_RECHARGE_FILL_UP` (only `type: default_max_charge`) | yes |
 | `grid_recharge` | `no_charge` | `FILL_UP_IN_CHEAPER_SLOTS` (only `type: default_max_charge`) | no |
+| `grid_recharge` | `no_charge` | `FILL_UP_LIMIT_HOLD` (only `type: default_max_charge`) | yes |
 | `grid_recharge` | `no_charge` | `GRID_CHARGE_LIMIT_REACHED`, `NO_HIGH_PRICE_SLOTS`, `HIGH_PRICE_DEMAND_COVERED_BY_PRODUCTION`, `NO_RECHARGE_REQUIRED`, `RECHARGE_BELOW_MINIMUM` | yes |
 | `peak_shaving` | `limit_set` | `PV_CHARGE_LIMITED` | yes |
 | `peak_shaving` | `not_needed` | `NO_LIMIT_NEEDED` | no |
@@ -86,7 +87,8 @@ one record after the rules above:
 - `GRID_RECHARGE_FILL_UP` (decisive): the current slot is one of the planned
   cheapest slots and charges its share. Inputs: `charge_limit_capacity`,
   `fill_energy` (Wh missing to the limit), `high_price_window` (first and last
-  slot of the first hour whose average price is above the threshold),
+  slot of the first hour whose average price is above the threshold, shorter
+  at the end of the horizon),
   `high_price_window_average` (its average price), `high_price_slot` (first
   slot of that hour above the threshold; the energy is planned before it), `charge_slots` (planned slots, relative indices),
   `recharge_energy` (Wh planned in this slot), `remaining_time`,
@@ -95,6 +97,13 @@ one record after the rules above:
 - `FILL_UP_IN_CHEAPER_SLOTS` (not decisive): a charge event, but cheaper
   slots do the charging; the decision of the default rules stands. Same
   inputs without `recharge_energy`, `remaining_time` and `charge_rate`.
+- `FILL_UP_LIMIT_HOLD` (decisive, mode Avoid Discharge): a charge event, but
+  less than the minimum charge amount is missing to the limit, and the
+  default rules would allow discharging. The battery is held instead of being
+  discharged at the cheap price and recharged a few cycles later. Not used
+  above `always_allow_discharge_limit`. Inputs: `charge_limit_capacity`,
+  `fill_energy`, `high_price_window`, `high_price_window_average`,
+  `high_price_slot`, `current_price`, `stored_energy`.
 
 Without a charge event no record is added, and the trace is the one of
 `default`.

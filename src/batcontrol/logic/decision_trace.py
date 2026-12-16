@@ -69,6 +69,7 @@ class Reason:
     # grid recharge, battery_control.type default_max_charge
     GRID_RECHARGE_FILL_UP = 'GRID_RECHARGE_FILL_UP'
     FILL_UP_IN_CHEAPER_SLOTS = 'FILL_UP_IN_CHEAPER_SLOTS'
+    FILL_UP_LIMIT_HOLD = 'FILL_UP_LIMIT_HOLD'
     # peak shaving / solar limit
     PV_CHARGE_LIMITED = 'PV_CHARGE_LIMITED'
     CLIP_ABSORPTION_LIMIT = 'CLIP_ABSORPTION_LIMIT'
@@ -273,14 +274,16 @@ _REASON_EXPLANATIONS: Dict[str, Union[str, Callable[[Dict[str, Any]], str]]] = {
         _HELD + 'the missing {recharge_energy_before_minimum:.0f} Wh are '
         'below the minimum charge amount',
     Reason.GRID_RECHARGE_FILL_UP:
-        'charging from the grid pays off before the more expensive hours, '
-        'so the battery is filled to the {charge_limit_capacity:.0f} Wh grid '
-        'charge limit: {fill_energy:.0f} Wh are planned in the cheapest '
-        'slots before them, {recharge_energy:.0f} Wh in this one',
+        'filling the battery to the {charge_limit_capacity:.0f} Wh grid '
+        'charge limit before more expensive hours: {fill_energy:.0f} Wh '
+        'planned in the cheapest slots, {recharge_energy:.0f} Wh in this one',
     Reason.FILL_UP_IN_CHEAPER_SLOTS:
         'the battery is filled to the {charge_limit_capacity:.0f} Wh grid '
-        'charge limit in cheaper slots before the more expensive hours, '
-        'not in this one',
+        'charge limit in cheaper slots before more expensive hours',
+    Reason.FILL_UP_LIMIT_HOLD:
+        'battery is at the {charge_limit_capacity:.0f} Wh grid charge limit '
+        'and held for more expensive hours; the house uses the cheap grid '
+        'price now',
     Reason.PV_CHARGE_LIMITED: _peak_shaving_explanation,
     Reason.CLIP_ABSORPTION_LIMIT:
         'PV charging is limited to keep battery room for the solar surplus '
