@@ -118,7 +118,8 @@ simulated SoC.
   and `lookahead_hours` - how much forecast is left after the slot. The logic plans less
   reliably when little is left.
 - `estimated_savings`, in `currency`: what the plan saves compared with a battery without
-  batcontrol, without losses. Extra energy left in the battery at the end is not valued, see
+  batcontrol, without losses. Energy that batcontrol charged or held back earlier counts when the
+  plan uses it, minus its grid price at that time. Extra energy left in the battery at the end is not valued, see
   [how it is estimated](../features/dashboard.md#price).
 - Active interventions are ignored by the plan and listed in `overrides`: `api_mode`,
   `discharge_block`, `grid_charge_lock`, `evcc_peak_shaving`.

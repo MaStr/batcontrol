@@ -407,6 +407,8 @@ class Schedule(BaseModel):
         description='Estimated savings of the plan in the currency of'
                     ' `currency`, compared with a battery without batcontrol'
                     ' that always takes solar surplus and always discharges.'
+                    ' Energy charged or held back earlier counts when the'
+                    ' plan uses it, minus its grid price at that time.'
                     ' Extra energy left in the battery at the end is not'
                     ' valued. No losses, no feed-in tariff. Negative when'
                     ' the plan costs more.')

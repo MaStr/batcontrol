@@ -48,6 +48,7 @@ from .logic.decision_trace import (
 from .decision_journal import DecisionJournal
 from .web import config as web_config
 from .web.snapshot import ForecastSnapshot
+from .reference_battery import ReferenceBattery, ReferenceState
 from .schedule_simulation import (
     OVERRIDE_API_MODE,
     OVERRIDE_DISCHARGE_BLOCK,
@@ -82,7 +83,7 @@ from .forecastconsumption import Consumption as consumption_factory
 from .forecast_metrics import ForecastMetrics
 from .runtime_state import (
     BatteryState, CalculationResult, ConfiguredParameters, PeakShavingState,
-    SolarMetrics, as_number, cap_reserved_energy,
+    SolarMetrics, UNKNOWN, as_number, cap_reserved_energy,
 )
 from .config import (
     parse_currency,
@@ -260,6 +261,11 @@ class Batcontrol:
         self.schedule_inputs: Optional[ScheduleInputs] = None
         self.schedule_plan: Optional[SchedulePlan] = None
         self._schedule_quarter = None
+        # The battery without batcontrol, for the estimated savings only.
+        # The control decisions never read it.
+        self._reference_battery = ReferenceBattery(
+            Path(data_directory) / 'savings' / 'reference_battery.json'
+            if data_directory is not None else None)
 
         self.last_logic_instance = None
 
@@ -1304,7 +1310,37 @@ class Batcontrol:
             min_pv_charge_rate=self.min_pv_charge_rate,
             max_pv_charge_rate=self.max_pv_charge_rate,
             overrides=tuple(overrides),
+            reference=self.__track_reference_battery(),
         )
+
+    def __track_reference_battery(self) -> Optional[ReferenceState]:
+        """ Advance the battery without batcontrol to this cycle.
+
+            Runs before the cycle sets a mode, so last_mode is the mode since
+            the previous cycle. Reporting only: a failure is logged and the
+            savings then start from the real battery content.
+        """
+        try:
+            battery = self.battery_state
+            snapshot = self.forecast_snapshot
+            gross = battery.gross_capacity
+            if gross <= 0 or battery.stored_energy == UNKNOWN:
+                return None
+            return self._reference_battery.update(
+                now=self.last_run_time,
+                mode=self.last_mode,
+                gross=gross,
+                stored=float(battery.stored_energy),
+                min_wh=gross * max(0, battery.min_soc) / 100,
+                max_wh=(gross * battery.max_soc / 100
+                        if battery.max_soc != UNKNOWN else gross),
+                price=snapshot.prices[0],
+                surplus_w=((snapshot.production[0] - snapshot.consumption[0])
+                           * 3600 / snapshot.interval_seconds),
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception('Tracking the reference battery failed')
+            return None
 
     def _first_schedule_plan(self) -> bool:
         """ The first plan after startup, without waiting for the next

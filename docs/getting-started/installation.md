@@ -211,6 +211,9 @@ hash of its name. Configuration and credentials are not copied into cache files;
 provider responses may still contain private installation or household data.
 Files are atomically replaced with owner-only (`0600`) permissions.
 
+`data/savings/reference_battery.json` keeps the state behind the
+[estimated savings](../features/dashboard.md#price). Deleting it only resets that estimate.
+
 On startup, providers load usable cached responses and attempt their normal
 refresh. If the provider is unavailable, the cached response remains usable only
 until its original TTL expires. The default TTL is 12 hours; the HA solar

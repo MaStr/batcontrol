@@ -42,6 +42,7 @@ src/batcontrol/
   fetcher/                # HTTP caching helper
   scheduler.py            # Main loop
   mqtt_api.py             # State publishing + runtime config overrides
+  reference_battery.py    # Battery without batcontrol, tracked for the estimated savings only
   runtime_state.py        # Frozen per-cycle state groups shared by MQTT and the web API
   evcc_api.py             # evcc integration
   modes.py                # Inverter mode constants (core re-exports them)

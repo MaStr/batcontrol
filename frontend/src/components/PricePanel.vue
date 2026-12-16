@@ -116,11 +116,11 @@ onUnmounted(() => {
               <p><strong>* Experimental feature.</strong></p>
               <p>Based on charging from the grid and holding the battery.</p>
               <p>Compares the 24 h plan with a battery without batcontrol.</p>
+              <p>Energy charged or held earlier counts when the plan uses it.</p>
               <p>Not included:</p>
               <ul>
                 <li>conversion losses, in and out of the battery</li>
                 <li>the value of solar energy (feed-in tariff)</li>
-                <li>where the energy already stored came from and what it cost</li>
               </ul>
               <p v-if="p.savings.overridden">Ignores the active override.</p>
             </div>

@@ -343,7 +343,8 @@ def build_server(service: BatcontrolService):  # pylint: disable=too-many-locals
         `estimated_savings` is what the plan saves in `currency` compared
         with a battery without batcontrol, which always charges from solar
         surplus and always discharges (no losses, energy left in the
-        battery at the end is not valued). It only looks ahead from now.
+        battery at the end is not valued). It looks ahead from now; energy
+        batcontrol charged or held back earlier counts when the plan uses it.
 
         It is a forecast, not a promise: an ideal battery, the consumption
         and solar forecasts, and nothing after `horizon_end` (before the

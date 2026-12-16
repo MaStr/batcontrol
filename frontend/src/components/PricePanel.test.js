@@ -113,7 +113,7 @@ describe('PricePanel sparkline', () => {
       await row.trigger('pointerenter', { pointerType: 'mouse' })
       expect(w.find('.notes').isVisible()).toBe(true)
       expect(w.find('.notes').text()).toContain('Experimental feature')
-      expect(w.findAll('.notes li')).toHaveLength(3)
+      expect(w.findAll('.notes li')).toHaveLength(2)
       await row.trigger('pointerleave', { pointerType: 'mouse' })
       expect(w.find('.notes').isVisible()).toBe(false)
       w.unmount()
