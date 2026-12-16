@@ -334,10 +334,10 @@ class FroniusWR(InverterBaseclass):
         path = self.api_config.powerflow_path
         response = self.send_request(path)
         if not response:
-            logger.error(
-                'Failed to get SOC. Returning default value of 99.0'
-            )
-            return 99.0
+            # Never guess a SOC: the control loop would act on it. The
+            # exception makes it skip the cycle, like a lost connection.
+            raise RuntimeError(
+                'Failed to get SOC: the inverter kept refusing the request')
         result = json.loads(response.text)
         soc = result['Body']['Data']['Inverters'][self.inverter_id]['SOC']
 
