@@ -114,6 +114,10 @@ onUnmounted(() => {
             {{ money(p.savings.value, p.savings.currency, 2) }}<span class="dim" aria-hidden="true">*</span>
             <div v-show="notesOpen" :id="notesId" class="notes" role="note">
               <p><strong>* Experimental feature.</strong></p>
+              <p v-if="p.savings.quality && !p.savings.quality.accurate" class="inaccurate">
+                Not accurate yet: not enough data
+                ({{ Math.floor(p.savings.quality.tracked_percent) }} % of the last 24 h).
+              </p>
               <p>Based on charging from the grid and holding the battery.</p>
               <p>Compares the 24 h plan with a battery without batcontrol.</p>
               <p>Energy charged or held earlier counts when the plan uses it.</p>
@@ -195,6 +199,7 @@ onUnmounted(() => {
   cursor: auto;
 }
 .notes p { margin: 0; }
+.notes .inaccurate { color: var(--amber); }
 .notes * + p { margin-top: 4px; }
 .notes ul { margin: 0; padding-left: 2ch; list-style: '- '; }
 </style>

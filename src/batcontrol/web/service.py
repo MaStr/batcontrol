@@ -271,11 +271,37 @@ class BatcontrolService:
                 self._bc.max_charging_from_grid_limit * 100, 2),
             'effective_min_grid_charge_soc_percent': (
                 None if effective_soc is None else _round(effective_soc * 100, 2)),
+            'content': self._battery_content(),
             # Cached by the core per cycle, -1 until the first read.
             'soc_limits': {
                 'min_soc': _cached(state.min_soc, 2),
                 'max_soc': _cached(state.max_soc, 2),
             },
+        }
+
+    def _battery_content(self) -> Optional[Dict[str, Any]]:
+        """ Where the stored energy came from and what it cost. """
+        state = self._bc.accounting_state
+        if state is None:
+            return None
+        accounts = state.accounts
+        return {
+            'grid_energy': _round(accounts.grid_wh),
+            'pv_energy': _round(accounts.pv_wh),
+            'grid_cost': _round(accounts.grid_cost / 1000, PRICE_DIGITS),
+            'pv_cost': _round(accounts.pv_cost / 1000, PRICE_DIGITS),
+            'average_price': _round(accounts.average_price, PRICE_DIGITS),
+            'currency': self._bc.currency,
+            'data_quality': self._accounting_quality(),
+        }
+
+    def _accounting_quality(self) -> Dict[str, Any]:
+        """ How complete the data behind the accounting is. """
+        state = self._bc.accounting_state
+        return {
+            'accurate': state is not None and state.accurate,
+            'tracked_percent': 0.0 if state is None
+            else _round(state.tracked_share * 100, 1),
         }
 
     def _min_dynamic_price_difference(self) -> Optional[float]:
@@ -430,6 +456,7 @@ class BatcontrolService:
             'overrides': list(plan.overrides),
             'currency': self._currency(),
             'estimated_savings': _round(plan.estimated_savings, PRICE_DIGITS),
+            'estimated_savings_quality': self._accounting_quality(),
             'slots': [self._schedule_slot(slot) for slot in plan.slots],
         }
 

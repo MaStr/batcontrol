@@ -54,7 +54,7 @@ from .modes import (
     MODE_FORCE_CHARGING,
     MODE_LIMIT_BATTERY_CHARGE_RATE,
 )
-from .reference_battery import (
+from .battery_accounting import (
     ReferenceState, clamp_energy, extra_energy_cost,
 )
 from .runtime_state import UNKNOWN, BatteryState
@@ -294,7 +294,7 @@ def _estimate_savings(slots, prices, stored: float, min_wh: float,  # pylint: di
     currency units.
 
     The plain battery starts at the content of the reference battery
-    (reference_battery.py), without one at the same content. What the real
+    (battery_accounting.py), without one at the same content. What the real
     battery holds on top was charged or held back earlier; using it in the
     plan saves the price difference to what it cost then. It sees the same
     forecast, but always takes the PV surplus and always covers the deficit
@@ -313,8 +313,9 @@ def _estimate_savings(slots, prices, stored: float, min_wh: float,  # pylint: di
     extra = 0.0         # Wh the planned battery holds above the plain one
     extra_cost = 0.0    # what that energy cost (price * Wh)
     if reference is not None:
-        plain, extra, extra_cost = (
-            reference.reference, reference.extra, reference.extra_cost)
+        # The difference counts: the accounting may lag the content by a step
+        plain = stored - (reference.stored - reference.reference)
+        extra, extra_cost = reference.extra, reference.extra_cost
     # Energy taken over from earlier was not paid for in this plan
     savings = -extra_cost
     for slot, price in zip(slots, prices):

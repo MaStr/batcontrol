@@ -146,6 +146,18 @@ describe('PricePanel sparkline', () => {
       w.unmount()
     })
 
+    it.each([
+      [{ accurate: false, tracked_percent: 62.5 }, true],
+      [{ accurate: true, tracked_percent: 99 }, false],
+      [null, false],
+    ])('warn while there is not enough data (%o)', (quality, warns) => {
+      const w = mount(PricePanel, {
+        props: props({}, { savings: { value: 1, currency: 'EUR', overridden: false, quality } }),
+      })
+      expect(w.find('.inaccurate').exists()).toBe(warns)
+      if (warns) expect(w.find('.inaccurate').text()).toContain('62 % of the last 24 h')
+    })
+
     it.each([true, false])('mention an active override only when there is one (%s)', (overridden) => {
       const w = mountSavings(overridden)
       expect(w.find('.notes').text().includes('Ignores the active override')).toBe(overridden)

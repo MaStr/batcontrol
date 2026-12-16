@@ -48,7 +48,9 @@ from .logic.decision_trace import (
 from .decision_journal import DecisionJournal
 from .web import config as web_config
 from .web.snapshot import ForecastSnapshot
-from .reference_battery import ReferenceBattery, ReferenceState
+from .battery_accounting import (
+    AccountingState, BatteryAccounting, Reading, ReferenceState,
+)
 from .schedule_simulation import (
     OVERRIDE_API_MODE,
     OVERRIDE_DISCHARGE_BLOCK,
@@ -261,11 +263,12 @@ class Batcontrol:
         self.schedule_inputs: Optional[ScheduleInputs] = None
         self.schedule_plan: Optional[SchedulePlan] = None
         self._schedule_quarter = None
-        # The battery without batcontrol, for the estimated savings only.
-        # The control decisions never read it.
-        self._reference_battery = ReferenceBattery(
-            Path(data_directory) / 'savings' / 'reference_battery.json'
+        # Where the battery content came from and what batcontrol saves, for
+        # reporting only. The control decisions never read it.
+        self._battery_accounting = BatteryAccounting(
+            Path(data_directory) / 'accounting' / 'battery.json'
             if data_directory is not None else None)
+        self.accounting_state: Optional[AccountingState] = None
 
         self.last_logic_instance = None
 
@@ -760,6 +763,10 @@ class Batcontrol:
                 self.scheduler.stop()
                 self.scheduler.clear_jobs()
                 del self.scheduler
+
+            # No more cycles from here on
+            if getattr(self, '_battery_accounting', None) is not None:
+                self._battery_accounting.save()
 
             # No new MQTT commands; waits for one that is running
             if getattr(self, '_command_executor', None) is not None:
@@ -1310,36 +1317,41 @@ class Batcontrol:
             min_pv_charge_rate=self.min_pv_charge_rate,
             max_pv_charge_rate=self.max_pv_charge_rate,
             overrides=tuple(overrides),
-            reference=self.__track_reference_battery(),
+            reference=self.__update_battery_accounting(),
         )
 
-    def __track_reference_battery(self) -> Optional[ReferenceState]:
-        """ Advance the battery without batcontrol to this cycle.
+    def __update_battery_accounting(self) -> Optional[ReferenceState]:
+        """ Advance the battery accounting to this cycle.
 
             Runs before the cycle sets a mode, so last_mode is the mode since
-            the previous cycle. Reporting only: a failure is logged and the
-            savings then start from the real battery content.
+            the previous cycle. Reporting only: a failure is logged, the
+            accounts are then unknown and the savings start from the real
+            battery content.
         """
         try:
             battery = self.battery_state
             snapshot = self.forecast_snapshot
             gross = battery.gross_capacity
             if gross <= 0 or battery.stored_energy == UNKNOWN:
+                self.accounting_state = None
                 return None
-            return self._reference_battery.update(
-                now=self.last_run_time,
-                mode=self.last_mode,
-                gross=gross,
+            watts = 3600 / snapshot.interval_seconds
+            state = self._battery_accounting.update(self.last_mode, Reading(
+                timestamp=self.last_run_time,
+                gross_capacity=gross,
                 stored=float(battery.stored_energy),
                 min_wh=gross * max(0, battery.min_soc) / 100,
                 max_wh=(gross * battery.max_soc / 100
                         if battery.max_soc != UNKNOWN else gross),
                 price=snapshot.prices[0],
-                surplus_w=((snapshot.production[0] - snapshot.consumption[0])
-                           * 3600 / snapshot.interval_seconds),
-            )
+                production_w=snapshot.production[0] * watts,
+                consumption_w=snapshot.consumption[0] * watts,
+            ))
+            self.accounting_state = state
+            return state.reference
         except Exception:  # pylint: disable=broad-exception-caught
-            logger.exception('Tracking the reference battery failed')
+            logger.exception('Battery accounting failed')
+            self.accounting_state = None
             return None
 
     def _first_schedule_plan(self) -> bool:

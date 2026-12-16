@@ -181,6 +181,8 @@ function savingsView(schedule) {
   if (schedule?.estimated_savings == null) return null
   return {
     value: schedule.estimated_savings,
+    // Null: a backend that does not report it
+    quality: schedule.estimated_savings_quality ?? null,
     currency: schedule.currency ?? 'EUR',
     overridden: (schedule.overrides ?? []).length > 0,
   }

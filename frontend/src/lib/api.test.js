@@ -304,7 +304,10 @@ describe('schedule', () => {
     expect(v.schedule.slots.length).toBeGreaterThan(0)
     expect(v.schedule.slots[0].socStart).toBeTypeOf('number')
     expect(v.schedule.capacity).toBe(10000)
-    expect(v.price.savings).toEqual({ value: 0.84, currency: 'EUR', overridden: false })
+    expect(v.price.savings).toEqual({
+      value: 0.84, currency: 'EUR', overridden: false,
+      quality: { accurate: true, tracked_percent: 100 },
+    })
     expect(v.schedule.overrides).toEqual([])
     expect(v.schedule.horizonEnd).toBeTypeOf('number')
   })

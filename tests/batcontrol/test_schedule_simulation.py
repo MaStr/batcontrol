@@ -25,7 +25,7 @@ from batcontrol.modes import (
     MODE_LIMIT_BATTERY_CHARGE_RATE,
 )
 from batcontrol.runtime_state import BatteryState
-from batcontrol.reference_battery import ReferenceBattery, ReferenceState
+from batcontrol.battery_accounting import BatteryAccounting, ReferenceState
 from batcontrol.schedule_simulation import (
     OVERRIDE_API_MODE,
     OVERRIDE_GRID_CHARGE_LOCK,
@@ -545,10 +545,8 @@ def test_savings_use_the_prices_of_the_planned_slots():
 
 def _reference(stored, reference, price):
     """ReferenceState whose extra energy was bought at price."""
-    return ReferenceState(
-        timestamp=NOW, gross_capacity=10000, stored=stored,
-        reference=reference, extra_cost=(stored - reference) * price,
-        price=price, surplus_w=0)
+    return ReferenceState(stored=stored, reference=reference,
+                          extra_cost=(stored - reference) * price)
 
 
 def test_savings_count_energy_left_over_from_the_night():
@@ -564,21 +562,35 @@ def test_savings_do_not_value_energy_from_earlier_that_stays():
     assert _savings(rows, 3000.0, _reference(3000.0, 1000.0, 0.30)) == 0
 
 
-def test_cycle_tracks_the_reference_battery(core):
+def test_savings_ignore_an_accounting_that_lags_by_one_step():
+    rows = [(MODE_ALLOW_DISCHARGING, 0.39, -2000, 1100, 0)]
+    assert _savings(rows, 3100.0, _reference(3000.0, 3000.0, 0.30)) == 0
+
+
+def test_cycle_updates_the_battery_accounting(core):
     bc, _backend = core
     bc.run()
     reference = bc.schedule_inputs.reference
-    assert reference.timestamp == bc.last_run_time
     assert reference.stored == reference.reference == \
         bc.battery_state.stored_energy
+    assert bc.accounting_state.accounts.energy == pytest.approx(
+        bc.battery_state.stored_usable_energy)
 
 
-def test_a_failing_reference_battery_does_not_affect_the_control(core, mocker):
+def test_a_failing_accounting_does_not_affect_the_control(core, mocker):
     bc, _backend = core
-    mocker.patch.object(ReferenceBattery, 'update',
+    mocker.patch.object(BatteryAccounting, 'update',
                         side_effect=RuntimeError('boom'))
     bc.run()
     assert bc.last_mode is not None
+    assert bc.accounting_state is None
     assert bc.schedule_inputs.reference is None
     bc.refresh_schedule_plan(force=True)
     assert bc.schedule_plan is not None
+
+
+def test_shutdown_stores_the_battery_accounting(core, mocker):
+    bc, _backend = core
+    save = mocker.patch.object(BatteryAccounting, 'save')
+    bc.shutdown()
+    save.assert_called_once()

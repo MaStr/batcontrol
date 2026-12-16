@@ -78,6 +78,7 @@ const DEFAULTS = {
   overrides: [],
   // Fixed value: the generator has no prices
   savings: 0.84,
+  savingsQuality: { accurate: true, tracked_percent: 100 },
 }
 
 const SUNRISE_H = 7.5
@@ -175,6 +176,7 @@ export function generateSchedule(options = {}, now = Date.now()) {
       overrides: o.overrides,
       currency: 'EUR',
       estimated_savings: o.savings,
+      estimated_savings_quality: o.savingsQuality,
       slots,
     },
   }
