@@ -287,7 +287,8 @@ def _plan_slot(inputs: ScheduleInputs, forecast: _Forecast,  # pylint: disable=t
     )
 
 
-def _estimate_savings(slots, prices, stored: float, min_wh: float,  # pylint: disable=too-many-locals,too-many-arguments,too-many-positional-arguments
+# pylint: disable-next=too-many-locals,too-many-arguments,too-many-positional-arguments
+def _estimate_savings(slots, prices, stored: float, min_wh: float,
                       max_wh: float,
                       reference: Optional[ReferenceState] = None) -> float:
     """ What the plan saves against a battery without batcontrol, in

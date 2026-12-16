@@ -144,7 +144,8 @@ class FakePeakShavingConfig:
 
 
 def accounting_state(now, gap_hours=0.0):
-    """6.8 kWh PV and 2 kWh grid energy, with a gap that has just ended."""
+    """6.8 kWh PV and 2 kWh grid energy; gap_hours > 0 adds a gap that has
+    just ended."""
     return AccountingState(
         reading=Reading(
             timestamp=now, gross_capacity=11000.0, stored=9614.0,

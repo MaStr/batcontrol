@@ -177,20 +177,20 @@ describe('PricePanel sparkline', () => {
 
     it('shows the mean price and the accounts in the notes', () => {
       const line = cost()
-      expect(line.find('dd').text()).toContain('0.091 €/kWh*')
+      expect(line.find('dd').text()).toContain('0.091 \u20AC/kWh*')
       expect(line.findAll('.notes li').map((li) => li.text()))
-        .toEqual(['grid 2.00 kWh, 0.50 €', 'PV 3.50 kWh, 0.00 €'])
+        .toEqual(['grid 2.00 kWh, 0.50 \u20AC', 'PV 3.50 kWh, 0.00 \u20AC'])
     })
 
     it('shows negative costs', () => {
       const line = cost({ price: -0.05, grid: { energy: 6000, cost: -0.3 } })
-      expect(line.find('dd').text()).toContain('-0.050 €/kWh')
-      expect(line.find('.notes li').text()).toBe('grid 6.00 kWh, -0.30 €')
+      expect(line.find('dd').text()).toContain('-0.050 \u20AC/kWh')
+      expect(line.find('.notes li').text()).toBe('grid 6.00 kWh, -0.30 \u20AC')
     })
 
     it('has no price for an empty battery', () => {
       const text = cost({ price: null }).find('dd').text()
-      expect(text).toMatch(/^—\s*\*/)
+      expect(text).toMatch(/^\u2014\s*\*/)
     })
 
     it('has its own data quality', () => {

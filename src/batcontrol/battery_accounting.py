@@ -207,7 +207,8 @@ def _book(state: AccountingState, reading: Reading) -> float:
     return reading.stored
 
 
-def _house_surplus(state: AccountingState, mode: Optional[int],  # pylint: disable=too-many-return-statements
+# pylint: disable-next=too-many-return-statements
+def _house_surplus(state: AccountingState, mode: Optional[int],
                    reading: Reading, forecast: float) -> float:
     """ PV surplus (+) or deficit (-) of the house in a step, in Wh.
 
@@ -392,6 +393,8 @@ class BatteryAccounting:
         temporary = self._path.with_name(self._path.name + '.tmp')
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
+            # Only for the owner, like the provider caches
+            temporary.touch(mode=0o600)
             temporary.write_text(json.dumps(
                 {'version': FILE_VERSION, **dataclasses.asdict(self.state)}),
                 encoding='utf-8')

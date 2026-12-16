@@ -268,6 +268,7 @@ class Batcontrol:
         self._battery_accounting = BatteryAccounting(
             Path(data_directory) / 'accounting' / 'battery.json'
             if data_directory is not None else None)
+        # Frozen and replaced with one assignment, for the web API to read
         self.accounting_state: Optional[AccountingState] = None
 
         self.last_logic_instance = None
@@ -1331,7 +1332,8 @@ class Batcontrol:
             battery = self.battery_state
             snapshot = self.forecast_snapshot
             gross = battery.gross_capacity
-            if gross <= 0 or battery.stored_energy == UNKNOWN:
+            if (gross <= 0 or battery.stored_energy == UNKNOWN
+                    or battery.min_soc == UNKNOWN or not snapshot.has_data()):
                 self.accounting_state = None
                 return None
             watts = 3600 / snapshot.interval_seconds
@@ -1339,7 +1341,7 @@ class Batcontrol:
                 timestamp=self.last_run_time,
                 gross_capacity=gross,
                 stored=float(battery.stored_energy),
-                min_wh=gross * max(0, battery.min_soc) / 100,
+                min_wh=gross * battery.min_soc / 100,
                 max_wh=(gross * battery.max_soc / 100
                         if battery.max_soc != UNKNOWN else gross),
                 price=snapshot.prices[0],

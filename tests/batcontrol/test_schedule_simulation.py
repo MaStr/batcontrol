@@ -24,7 +24,7 @@ from batcontrol.modes import (
     MODE_FORCE_CHARGING,
     MODE_LIMIT_BATTERY_CHARGE_RATE,
 )
-from batcontrol.runtime_state import BatteryState
+from batcontrol.runtime_state import UNKNOWN, BatteryState
 from batcontrol.battery_accounting import BatteryAccounting, ReferenceState
 from batcontrol.schedule_simulation import (
     OVERRIDE_API_MODE,
@@ -560,6 +560,27 @@ def test_savings_count_energy_left_over_from_the_night():
 def test_savings_do_not_value_energy_from_earlier_that_stays():
     rows = [(MODE_AVOID_DISCHARGING, 0.39, 0, 3000, 0)]
     assert _savings(rows, 3000.0, _reference(3000.0, 1000.0, 0.30)) == 0
+
+
+def test_savings_of_an_empty_plan_are_zero():
+    assert _savings([], 3000.0, _reference(3000.0, 1000.0, 0.30)) == 0
+
+
+def test_savings_at_a_price_of_zero():
+    rows = [(MODE_ALLOW_DISCHARGING, 0.0, -2000, 1000, 0)]
+    assert _savings(rows, 3000.0, _reference(3000.0, 1000.0, 0.30)) \
+        == pytest.approx(-0.60)
+
+
+@pytest.mark.parametrize('change', [
+    {'min_soc': UNKNOWN}, {'stored_energy': UNKNOWN}])
+def test_no_accounting_without_the_battery_values(core, change):
+    bc, _backend = core
+    bc.run()
+    assert bc.accounting_state is not None
+    bc.battery_state = bc.battery_state.update(**change)
+    assert bc._Batcontrol__update_battery_accounting() is None  # pylint: disable=protected-access
+    assert bc.accounting_state is None
 
 
 def test_savings_ignore_an_accounting_that_lags_by_one_step():

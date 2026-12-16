@@ -134,6 +134,12 @@ def test_grid_charge_at_a_negative_price_without_pv():
     assert accounts.average_price == pytest.approx(-0.05)
 
 
+def test_grid_charge_at_a_price_of_zero():
+    accounts = House(1000).hour(MODE_FORCE_CHARGING, 3000, price=0.0).accounts
+    assert accounts.grid_wh == pytest.approx(2000)
+    assert accounts.average_price == 0
+
+
 def test_the_forecast_cannot_book_more_pv_than_was_charged():
     accounts = House(1000).hour(
         MODE_FORCE_CHARGING, 3000, production=5000).accounts
@@ -366,6 +372,12 @@ def test_state_survives_a_restart(tmp_path):
         MODE_FORCE_CHARGING, 5000, price=0.20, production=500)
     house.accounting.save()
     assert BatteryAccounting(path).state == house.accounting.state
+
+
+def test_the_file_is_only_readable_by_the_owner(tmp_path):
+    path = tmp_path / 'state.json'
+    House(3000, path)
+    assert path.stat().st_mode & 0o777 == 0o600
 
 
 def test_state_is_not_written_every_cycle(tmp_path):
