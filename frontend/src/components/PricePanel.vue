@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 import { money, clock } from '../lib/format.js'
 
 const props = defineProps({ p: { type: Object, required: true } })
@@ -37,6 +37,41 @@ const stats = computed(() => {
     .join('')
   return { min: status.min, max: status.max, spread: status.spread, spark }
 })
+
+// Notes on the savings, hidden behind the *: a mouse over the line previews
+// them, a tap/click (or Enter on the label) pins them.
+const notesId = useId()
+const savingsRow = ref(null)
+const pinned = ref(false)
+const hovered = ref(false)
+const notesOpen = computed(() => pinned.value || hovered.value)
+
+function closeNotes() {
+  pinned.value = false
+  hovered.value = false
+}
+// A tap also fires pointerenter; only a real mouse may open by hovering,
+// otherwise the click that follows would toggle against it.
+function onHover(e, inside) {
+  if (e.pointerType === 'mouse') hovered.value = inside
+}
+function onRowClick(e) {
+  if (!e.target.closest?.('.notes')) pinned.value = !pinned.value
+}
+function onDocClick(e) {
+  if (!savingsRow.value?.contains(e.target)) closeNotes()
+}
+function onKey(e) {
+  if (e.key === 'Escape') closeNotes()
+}
+onMounted(() => {
+  document.addEventListener('click', onDocClick)
+  document.addEventListener('keydown', onKey)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', onDocClick)
+  document.removeEventListener('keydown', onKey)
+})
 </script>
 
 <template>
@@ -64,13 +99,33 @@ const stats = computed(() => {
         <dd>{{ money(stats.spread, p.currency) }}</dd>
         <dt>GRID_CHARGE Δ</dt>
         <dd>{{ money(p.minDynamicDiff, p.currency) }}</dd>
-        <template v-if="p.savings">
-          <dt title="Estimate: the 24 h plan compared with a battery without batcontrol, no losses">EST. SAVINGS 24h</dt>
-          <dd class="savings">
-            {{ money(p.savings.value, p.savings.currency, 2) }}
-            <span v-if="p.savings.overridden" class="dim">(ignores active override)</span>
+        <div
+          v-if="p.savings"
+          ref="savingsRow"
+          class="savings"
+          @pointerenter="onHover($event, true)"
+          @pointerleave="onHover($event, false)"
+          @click="onRowClick"
+        >
+          <dt>
+            <button type="button" :aria-expanded="notesOpen" :aria-controls="notesId">EST. SAVINGS 24h</button>
+          </dt>
+          <dd>
+            {{ money(p.savings.value, p.savings.currency, 2) }}<span class="dim" aria-hidden="true">*</span>
+            <div v-show="notesOpen" :id="notesId" class="notes" role="note">
+              <p><strong>* Experimental feature.</strong></p>
+              <p>Based on charging from the grid and holding the battery.</p>
+              <p>Compares the 24 h plan with a battery without batcontrol.</p>
+              <p>Not included:</p>
+              <ul>
+                <li>conversion losses, in and out of the battery</li>
+                <li>the value of solar energy (feed-in tariff)</li>
+                <li>where the energy already stored came from and what it cost</li>
+              </ul>
+              <p v-if="p.savings.overridden">Ignores the active override.</p>
+            </div>
           </dd>
-        </template>
+        </div>
       </dl>
     </template>
   </section>
@@ -105,4 +160,41 @@ const stats = computed(() => {
   padding-top: 10px;
   border-top: 1px dashed var(--fg-faint);
 }
+.savings {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  position: relative;
+  cursor: pointer;
+}
+.savings button {
+  font: inherit;
+  color: inherit;
+  text-shadow: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: inherit;
+}
+.savings button:focus-visible { outline: 1px solid var(--fg); }
+/* Opens upwards: this is the last line of the panel, on a phone of the page. */
+.notes {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 5;
+  width: max-content;
+  max-width: 100%;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--fg-dim);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.7);
+  font-size: 12px;
+  text-align: left;
+  cursor: auto;
+}
+.notes p { margin: 0; }
+.notes * + p { margin-top: 4px; }
+.notes ul { margin: 0; padding-left: 2ch; list-style: '- '; }
 </style>

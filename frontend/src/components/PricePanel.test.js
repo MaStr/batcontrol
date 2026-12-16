@@ -94,10 +94,63 @@ describe('PricePanel sparkline', () => {
     ['the amount', { value: 0.84, currency: 'SEK', overridden: false }, '0.84 SEK'],
     ['a loss', { value: -0.12, currency: 'EUR', overridden: false }, '-0.12 €'],
     ['zero', { value: 0, currency: 'EUR', overridden: false }, '0.00 €'],
-    ['an ignored override', { value: 1, currency: 'EUR', overridden: true }, 'ignores active override'],
   ])('shows %s as estimated savings', (_, savings, text) => {
     const wrapper = mount(PricePanel, { props: props({}, { savings }) })
-    expect(wrapper.find('.savings').text()).toContain(text)
+    expect(wrapper.find('.savings dd').text()).toContain(`${text}*`)
+  })
+
+  describe('savings notes', () => {
+    const open = (w) => w.find('.savings button').attributes('aria-expanded') === 'true'
+    const mountSavings = (overridden = false) => mount(PricePanel, {
+      props: props({}, { savings: { value: 0.84, currency: 'EUR', overridden } }),
+      attachTo: document.body,
+    })
+
+    it('are hidden until the mouse is over the line', async () => {
+      const w = mountSavings()
+      const row = w.find('.savings')
+      expect(w.find('.notes').isVisible()).toBe(false)
+      await row.trigger('pointerenter', { pointerType: 'mouse' })
+      expect(w.find('.notes').isVisible()).toBe(true)
+      expect(w.find('.notes').text()).toContain('Experimental feature')
+      expect(w.findAll('.notes li')).toHaveLength(3)
+      await row.trigger('pointerleave', { pointerType: 'mouse' })
+      expect(w.find('.notes').isVisible()).toBe(false)
+      w.unmount()
+    })
+
+    it('a tap on the label or the amount toggles them', async () => {
+      const w = mountSavings()
+      for (const target of ['.savings button', '.savings dd']) {
+        await w.find('.savings').trigger('pointerenter', { pointerType: 'touch' })
+        await w.find(target).trigger('click')
+        expect(open(w)).toBe(true)
+        await w.find('.notes').trigger('click')
+        expect(open(w)).toBe(true)
+        await w.find(target).trigger('click')
+        expect(open(w)).toBe(false)
+      }
+      w.unmount()
+    })
+
+    it('Escape and a click outside close them', async () => {
+      const w = mountSavings()
+      await w.find('.savings').trigger('click')
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await w.vm.$nextTick()
+      expect(open(w)).toBe(false)
+      await w.find('.savings').trigger('click')
+      document.body.click()
+      await w.vm.$nextTick()
+      expect(open(w)).toBe(false)
+      w.unmount()
+    })
+
+    it.each([true, false])('mention an active override only when there is one (%s)', (overridden) => {
+      const w = mountSavings(overridden)
+      expect(w.find('.notes').text().includes('Ignores the active override')).toBe(overridden)
+      w.unmount()
+    })
   })
 
   it('hides the savings without a plan', () => {

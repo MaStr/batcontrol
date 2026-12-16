@@ -75,7 +75,8 @@ The current price, a 24-hour sparkline of hourly means, the cheapest and most ex
 with their times, the spread, and `GRID_CHARGE Δ` - the price difference a future slot has to
 beat before batcontrol charges from the grid.
 
-The last line, `EST. SAVINGS 24h`, estimates what batcontrol saves over the
+The last line, `EST. SAVINGS 24h`, is an **experimental feature**. Hover over it, or tap it on a
+phone, to see the notes behind the `*`. It estimates what batcontrol saves over the
 [schedule](#schedule-24h). The plan is compared with a **battery without batcontrol**: same
 state of charge now, same solar, consumption and price forecast, but it always stores solar
 surplus and always covers the house until it is empty. The savings are the difference in the cost
@@ -90,12 +91,13 @@ of grid energy.
 - **Displaced solar**: if a grid charge or a PV charge limit means that less solar is stored in
   the end, that reduces the savings. The value can be negative.
 
-It is a rough estimate: no charging losses, so the real savings from grid charging are lower, and
-no feed-in tariff or benefit of peak shaving. It only looks ahead from now and is not a daily
-total: what has been charged or held before counts as battery content in both cases, so the value
-drops over the day. It covers the hours the schedule covers: when the forecast ends at midnight,
+It is a rough estimate: no conversion losses, neither into nor out of the battery, so the real
+savings from grid charging are lower. What the energy already in the battery cost, and whether it
+came from solar or from the grid, is not known and not counted. There is also no feed-in tariff
+or benefit of peak shaving. It only looks ahead from now and is not a daily total: what has been charged or
+held before counts as battery content in both cases, so the value drops over the day. It covers the hours the schedule covers: when the forecast ends at midnight,
 only the hours until then count, and the value changes once the next day-ahead prices arrive.
-Like the schedule it ignores active interventions and says so.
+Like the schedule it ignores active interventions; the notes say so while one is active.
 
 ### SCHEDULE 24H
 

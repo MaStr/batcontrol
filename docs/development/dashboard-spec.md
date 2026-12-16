@@ -183,8 +183,10 @@ Below that, as text: RESERVED (raw value, plus
   `/api/v1/price/status`, and **GRID_CHARGE delta = `min_dynamic_price_difference`**.
 - **EST. SAVINGS 24h** as the last line, below GRID_CHARGE: `estimated_savings` from `/api/v1/schedule`,
   computed in `schedule_simulation._estimate_savings` against a battery that is always in mode
-  10. Hidden without a plan, with a note while `overrides` is not empty. Not on MQTT, like the
-  rest of `/schedule`.
+  10. Hidden without a plan. The amount carries a `*`; the notes behind it (experimental, what it
+  is based on, what is not included, and the ignored override while `overrides` is not empty) open on mouse
+  hover or on a tap/click on the line, and close with Escape or a click outside. Not on MQTT,
+  like the rest of `/schedule`.
 
 ### SCHEDULE 24H
 
