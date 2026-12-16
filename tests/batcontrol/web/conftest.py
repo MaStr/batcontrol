@@ -150,7 +150,7 @@ def accounting_state(now, gap_hours=0.0):
             timestamp=now, gross_capacity=11000.0, stored=9614.0,
             min_wh=770.0, max_wh=11000.0, price=0.308,
             production_w=0.0, consumption_w=450.0),
-        direction=1, pending_pv=0.0,
+        direction=1, pending_pv=0.0, credited_pv=0.0,
         accounts=BatteryAccounts(grid_wh=2000.0, grid_cost=500.0, pv_wh=6844.0),
         reference=ReferenceState(stored=9614.0, reference=9614.0, extra_cost=0.0),
         gaps=((now - gap_hours * 3600, now),) if gap_hours else ())

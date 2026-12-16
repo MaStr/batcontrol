@@ -5,7 +5,8 @@ import json
 import pytest
 
 from batcontrol.battery_accounting import (
-    MAX_GAP_SECONDS, MAX_STEP_SECONDS, BatteryAccounting, BatteryAccounts, Reading,
+    FULL_SURPLUS_FACTOR, MAX_GAP_SECONDS, MAX_STEP_SECONDS, BatteryAccounting,
+    BatteryAccounts, Reading,
 )
 from batcontrol.modes import (
     MODE_ALLOW_DISCHARGING,
@@ -225,12 +226,63 @@ def test_solar_that_was_limited_is_missing_in_the_real_battery():
     assert reference.extra == 0
 
 
-def test_a_full_battery_in_the_sun_leaves_no_extra():
-    """ Even if the forecast is far too low: the grid charge pushed PV out. """
+@pytest.mark.parametrize('mode', [
+    MODE_ALLOW_DISCHARGING, MODE_AVOID_DISCHARGING,
+    MODE_LIMIT_BATTERY_CHARGE_RATE])
+def test_a_grid_charge_pushes_pv_out_of_a_full_battery(mode):
+    """ The other battery still has room for it, with a margin for a
+    forecast that is too low. """
     house = House(1000).hour(MODE_FORCE_CHARGING, 10000, price=0.20)
     assert house.reference.extra == pytest.approx(9000)
-    house.hour(MODE_ALLOW_DISCHARGING, 10000, production=100)
+    house.hour(mode, 10000, production=1000)
+    assert house.reference.reference == pytest.approx(
+        1000 + 1000 * FULL_SURPLUS_FACTOR)
+    house.hour(mode, 10000, production=5000)
     assert house.reference.extra == house.reference.extra_cost == 0
+
+
+@pytest.mark.parametrize('mode', [
+    MODE_ALLOW_DISCHARGING, MODE_LIMIT_BATTERY_CHARGE_RATE])
+def test_the_reference_battery_also_runs_empty(mode):
+    """ The limit left it 2 kWh ahead; at MIN_SOC the SoC stands still. """
+    house = House(5000).hour(
+        MODE_LIMIT_BATTERY_CHARGE_RATE, 6000, production=3000)
+    house.hour(MODE_ALLOW_DISCHARGING, 1000, consumption=5000)
+    assert house.reference.reference == pytest.approx(3000)
+    house.hour(mode, 1000, consumption=800)
+    assert house.reference.reference == pytest.approx(2200)
+    for _ in range(3):
+        house.hour(mode, 1000, consumption=800)
+    assert house.reference.reference == pytest.approx(1000)
+
+
+def test_an_empty_battery_gets_no_extra_from_the_forecast():
+    house = House(1000).hour(MODE_ALLOW_DISCHARGING, 1000, consumption=800)
+    assert house.reference.extra == 0
+
+
+@pytest.mark.parametrize('soc_step', [1, 100, 200])
+@pytest.mark.parametrize('forecast, expected', [
+    (1000, 5000),      # exact, the limit does not bind
+    (500, 5000),       # too low
+    (2000, 7000),      # the limit binds
+])
+def test_limited_surplus_counts_once(soc_step, forecast, expected):
+    """ 2 h with 1 kW into the battery, whatever the SoC resolution. """
+    accounting = BatteryAccounting()
+    for i in range(41):
+        stored = (3000 + 50 * i) // soc_step * soc_step
+        state = accounting.update(
+            MODE_LIMIT_BATTERY_CHARGE_RATE if i else None,
+            reading(T0 + i * CYCLE, stored, production=forecast))
+    assert state.reference.reference == pytest.approx(expected, abs=soc_step)
+
+
+def test_a_long_gap_does_not_turn_unknown_energy_into_pv():
+    house = House(1000, production=3500)
+    state = house.accounting.update(None, reading(T0 + 12 * 3600, 6000))
+    assert state.accounts.pv_wh == 0
+    assert state.accounts.grid_wh == pytest.approx(5000)
 
 
 def test_a_full_battery_at_night_keeps_the_extra():
@@ -327,11 +379,27 @@ def test_state_is_not_written_every_cycle(tmp_path):
 
 @pytest.mark.parametrize('content', [
     '', 'no json', '[]', '{"version": 99}', '{"version": 1}',
-    '{"version": 1, "reading": 5}',
+    '{"version": 1, "reading": 5}', '[' * 100000,
 ])
 def test_an_unusable_file_is_ignored(tmp_path, content):
     path = tmp_path / 'state.json'
     path.write_text(content, encoding='utf-8')
+    assert BatteryAccounting(path).state is None
+
+
+@pytest.mark.parametrize('section, key, value', [
+    (None, 'direction', float('inf')),
+    (None, 'gaps', [[T0 + 5, T0]]),
+    ('accounts', 'grid_wh', -5),
+    ('reading', 'price', float('nan')),
+])
+def test_a_file_with_impossible_values_is_ignored(tmp_path, section, key, value):
+    path = tmp_path / 'state.json'
+    House(3000, path)
+    document = json.loads(path.read_text(encoding='utf-8'))
+    assert BatteryAccounting(path).state is not None
+    (document[section] if section else document)[key] = value
+    path.write_text(json.dumps(document), encoding='utf-8')
     assert BatteryAccounting(path).state is None
 
 

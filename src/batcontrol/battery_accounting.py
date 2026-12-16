@@ -55,9 +55,13 @@ ACCURATE_SHARE = 0.97
 SAVE_INTERVAL_SECONDS = 900
 # Relative change of the gross capacity that counts as a different battery
 CAPACITY_TOLERANCE = 0.05
-# At this distance to max_wh (share of the gross capacity) the battery counts
-# as full: the SoC no longer shows the surplus.
-FULL_TOLERANCE = 0.01
+# At this distance to MIN_SOC or MAX_SOC (share of the gross capacity) the
+# battery counts as empty or full: the SoC no longer shows deficit or surplus.
+LIMIT_TOLERANCE = 0.01
+# While the real battery is full, only the forecast tells how much PV the
+# reference battery takes. Assume more than that: a forecast that is too low
+# would report savings where a grid charge pushed PV out of the battery.
+FULL_SURPLUS_FACTOR = 2.0
 # A change against the last direction counts from this share of the gross
 # capacity on. Many inverters report whole percents and flip between two of
 # them; without this every flip would be charged and discharged energy.
@@ -165,6 +169,9 @@ class AccountingState:
     direction: int              # last booked change: 1 up, -1 down, 0 none
     # PV surplus during a grid charge that no SoC step has shown yet, Wh
     pending_pv: float
+    # Forecast surplus the reference battery got while the charge rate was
+    # limited and no SoC step has shown yet, Wh
+    credited_pv: float
     accounts: BatteryAccounts
     reference: ReferenceState
     # (start, end) in epoch seconds of the times nobody watched the battery,
@@ -200,40 +207,43 @@ def _book(state: AccountingState, reading: Reading) -> float:
     return reading.stored
 
 
-def _house_surplus(mode: Optional[int], delta: float, forecast: float,
-                   full: bool) -> float:
+def _house_surplus(state: AccountingState, mode: Optional[int],  # pylint: disable=too-many-return-statements
+                   reading: Reading, forecast: float) -> float:
     """ PV surplus (+) or deficit (-) of the house in a step, in Wh.
 
-    delta: booked change of the real battery, forecast: forecast surplus.
-    Where the two disagree the reference battery gets the higher content:
-    the savings are then too low rather than too high.
+    forecast: the forecast surplus. Where the SoC cannot tell, the reference
+    battery rather gets too much: the savings are then too low, not too high.
     """
+    delta = reading.stored - state.reading.stored
+    tolerance = LIMIT_TOLERANCE * reading.gross_capacity
     if mode == MODE_FORCE_CHARGING:
         # The change is mostly grid energy
         return forecast
+    if forecast > 0 and reading.stored >= reading.max_wh - tolerance:
+        # No telling how much PV the full battery turns away
+        return max(delta, forecast * FULL_SURPLUS_FACTOR)
     if mode is None and delta > 0:
         # Perhaps a grid charge
         return min(delta, max(0.0, forecast))
-    if mode == MODE_AVOID_DISCHARGING:
-        # PV surplus shows in the SoC, the deficit is covered by the grid
-        return forecast if forecast < 0 and delta <= 0 else delta
-    if full and forecast > 0:
-        # No telling how much PV the full battery turns away. Assume enough
-        # to fill the other one, too.
-        return math.inf
-    if mode == MODE_LIMIT_BATTERY_CHARGE_RATE:
+    if mode == MODE_AVOID_DISCHARGING and forecast < 0 and delta <= 0:
+        # The grid covers the deficit
+        return forecast
+    if forecast < 0 and reading.stored <= reading.min_wh + tolerance:
+        # The empty battery does not show the deficit. The other one covers
+        # it with what it has left above the real one.
+        left = max(0.0, state.reference.reference - reading.stored)
+        return min(delta, max(forecast, -left))
+    if mode == MODE_LIMIT_BATTERY_CHARGE_RATE and delta >= 0:
         # The battery takes less than there is
-        return max(delta, forecast) if delta >= 0 else delta
+        return max(delta - state.credited_pv, forecast)
+    if delta > 0:
+        return max(0.0, delta - state.credited_pv)
     return delta
 
 
-def _step_reference(state: AccountingState, mode: Optional[int],
-                    reading: Reading, forecast: float) -> ReferenceState:
+def _step_reference(state: AccountingState, reading: Reading,
+                    surplus: float) -> ReferenceState:
     before = state.reference
-    full = (reading.stored
-            >= reading.max_wh - FULL_TOLERANCE * reading.gross_capacity)
-    surplus = _house_surplus(mode, reading.stored - before.stored, forecast,
-                             full)
     reference = clamp_energy(before.reference, surplus, reading.min_wh,
                              reading.max_wh)
     return ReferenceState(
@@ -275,8 +285,14 @@ def step(state: AccountingState, mode: Optional[int],
     reading = dataclasses.replace(reading, stored=_book(state, reading))
     forecast = (last.production_w - last.consumption_w) * elapsed / 3600
     pending_pv = state.pending_pv
-    if mode is None or mode == MODE_FORCE_CHARGING:
+    if elapsed > MAX_GAP_SECONDS:
+        # The forecast of its start says nothing about a long gap
+        pending_pv = 0.0
+    elif mode is None or mode == MODE_FORCE_CHARGING:
         pending_pv += max(0.0, forecast)
+    credited_pv = state.credited_pv
+    if mode == MODE_LIMIT_BATTERY_CHARGE_RATE:
+        credited_pv += max(0.0, forecast)
     change = reading.stored - last.stored
     gaps = tuple(gap for gap in state.gaps
                  if gap[1] > reading.timestamp - QUALITY_WINDOW_SECONDS)
@@ -286,11 +302,13 @@ def step(state: AccountingState, mode: Optional[int],
     if elapsed > MAX_GAP_SECONDS:
         reference = _equal_batteries(reading)
     else:
-        reference = _step_reference(state, mode, reading, forecast)
+        reference = _step_reference(
+            state, reading, _house_surplus(state, mode, reading, forecast))
     return AccountingState(
         reading=reading,
         direction=(change > 0) - (change < 0) or state.direction,
         pending_pv=0.0 if change else pending_pv,
+        credited_pv=0.0 if change else credited_pv,
         accounts=_step_accounts(state, mode, reading, pending_pv),
         reference=reference,
         gaps=gaps)
@@ -306,6 +324,7 @@ def start(reading: Reading) -> AccountingState:
     as grid energy at the current price, and is used up first. """
     return AccountingState(
         reading=reading, direction=0, pending_pv=0.0,
+        credited_pv=0.0,
         accounts=BatteryAccounts().charge(
             grid=_content(reading), pv=0.0, price=reading.price),
         reference=_equal_batteries(reading),
@@ -345,17 +364,21 @@ class BatteryAccounting:
             document = json.loads(self._path.read_text(encoding='utf-8'))
             if document['version'] != FILE_VERSION:
                 raise ValueError('unknown version')
-            return AccountingState(
+            state = AccountingState(
                 reading=_parse(Reading, document['reading']),
                 direction=int(document['direction']),
                 pending_pv=_finite(document['pending_pv']),
+                credited_pv=_finite(document['credited_pv']),
                 accounts=_parse(BatteryAccounts, document['accounts']),
                 reference=_parse(ReferenceState, document['reference']),
                 gaps=tuple((_finite(begin), _finite(end))
                            for begin, end in document['gaps']))
+            _check(state)
+            return state
         except FileNotFoundError:
             return None
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            # Whatever is wrong with the file, it must not stop the startup
             logger.warning('Ignoring unusable battery accounting state: %r',
                            error)
             return None
@@ -373,7 +396,7 @@ class BatteryAccounting:
                 {'version': FILE_VERSION, **dataclasses.asdict(self.state)}),
                 encoding='utf-8')
             os.replace(temporary, self._path)
-        except OSError as error:
+        except Exception as error:  # pylint: disable=broad-exception-caught
             logger.warning('Cannot store the battery accounting state: %s',
                            error)
 
@@ -383,6 +406,18 @@ def _finite(value) -> float:
     if not math.isfinite(number):
         raise ValueError('value is not finite')
     return number
+
+
+def _check(state: AccountingState) -> None:
+    """ Raise ValueError for a state no run can have written. """
+    energies = (state.reading.gross_capacity, state.reading.stored,
+                state.pending_pv, state.credited_pv,
+                state.accounts.grid_wh, state.accounts.pv_wh,
+                state.reference.stored, state.reference.reference)
+    if min(energies) < 0 or state.direction not in (-1, 0, 1):
+        raise ValueError('value out of range')
+    if any(begin > end for begin, end in state.gaps):
+        raise ValueError('gap ends before it starts')
 
 
 def _parse(cls, document: dict):

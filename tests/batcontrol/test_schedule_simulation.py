@@ -589,8 +589,19 @@ def test_a_failing_accounting_does_not_affect_the_control(core, mocker):
     assert bc.schedule_plan is not None
 
 
-def test_shutdown_stores_the_battery_accounting(core, mocker):
+def test_the_accounting_gets_the_mode_since_the_last_cycle(core, mocker):
     bc, _backend = core
-    save = mocker.patch.object(BatteryAccounting, 'save')
+    bc.run()
+    bc.api_set_mode(MODE_FORCE_CHARGING)
+    update = mocker.spy(bc._battery_accounting, 'update')  # pylint: disable=protected-access
+    bc.run()
+    assert update.call_args.args[0] == MODE_FORCE_CHARGING
+
+
+def test_shutdown_stores_the_accounting_after_restoring_the_inverter(core, mocker):
+    bc, backend = core
+    def save():
+        backend.shutdown.assert_called_once()
+    stored = mocker.patch.object(BatteryAccounting, 'save', side_effect=save)
     bc.shutdown()
-    save.assert_called_once()
+    stored.assert_called_once()

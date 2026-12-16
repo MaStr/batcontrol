@@ -103,8 +103,9 @@ house until it is empty. The savings are the difference in the cost of grid ener
 It is a rough estimate: no conversion losses, neither into nor out of the battery, so the real
 savings from grid charging are lower, and no feed-in tariff or benefit of peak shaving. What the
 other battery would contain is estimated from the state of charge and, while the battery is held
-or charged from the grid, from the forecast. When in doubt the estimate is rather too low: once the
-real battery is full and the sun is up, the other one counts as full, too. It is stored in the data directory
+or charged from the grid, from the forecast. While the real battery is full,
+the other one is assumed to take twice the PV surplus of the forecast; if the sun shines even more
+than that, the savings are too high. It is stored in the data directory
 (`accounting/battery.json`); after the first start, or when batcontrol was off for more
 than an hour, both batteries start with the same content. The `*`
 turns amber and the notes say "Not accurate yet" while more than 3 % of the last 24 hours are missing, for example on the day

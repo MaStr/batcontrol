@@ -141,7 +141,8 @@ forecast; batcontrol does not measure power, and it never decides anything with 
 | Content at the first start | grid energy at the current price |
 
 Below MIN_SOC nothing is booked, so an inverter that charges for its backup reserve does not
-count. There are no losses and no feed-in tariff. A single step back of the SoC (50, 51, 50 %) is
+count. Changing MIN_SOC moves energy into or out of the accounts and can change its origin. There are
+no losses and no feed-in tariff. A single step back of the SoC (50, 51, 50 %) is
 ignored.
 
 At negative prices the cost becomes negative. Example: -0.05 per kWh, 5 kW PV surplus and a grid

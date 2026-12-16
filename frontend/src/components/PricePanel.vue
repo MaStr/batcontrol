@@ -57,14 +57,22 @@ const stats = computed(() => {
       </div>
 
       <dl class="kv">
-        <dt>MIN 24h</dt>
-        <dd>{{ money(stats.min.price, p.currency) }} <span class="dim">@ {{ clock(stats.min.start) }}</span></dd>
-        <dt>MAX 24h</dt>
-        <dd>{{ money(stats.max.price, p.currency) }} <span class="dim">@ {{ clock(stats.max.start) }}</span></dd>
-        <dt>SPREAD 24h</dt>
-        <dd>{{ money(stats.spread, p.currency) }}</dd>
-        <dt>GRID_CHARGE Δ</dt>
-        <dd>{{ money(p.minDynamicDiff, p.currency) }}</dd>
+        <div class="pair">
+          <dt>MIN 24h</dt>
+          <dd>{{ money(stats.min.price, p.currency) }} <span class="dim">@ {{ clock(stats.min.start) }}</span></dd>
+        </div>
+        <div class="pair">
+          <dt>MAX 24h</dt>
+          <dd>{{ money(stats.max.price, p.currency) }} <span class="dim">@ {{ clock(stats.max.start) }}</span></dd>
+        </div>
+        <div class="pair">
+          <dt>SPREAD 24h</dt>
+          <dd>{{ money(stats.spread, p.currency) }}</dd>
+        </div>
+        <div class="pair">
+          <dt>GRID_CHARGE Δ</dt>
+          <dd>{{ money(p.minDynamicDiff, p.currency) }}</dd>
+        </div>
         <NotesLine v-if="p.content" class="content" label="BATTERY PRICE" :quality="p.content.quality">
           <template #default>{{ money(p.content.price, p.content.currency) }}<span v-if="p.content.price != null" class="dim">/kWh</span></template>
           <template #notes>
@@ -124,4 +132,6 @@ const stats = computed(() => {
   padding-top: 10px;
   border-top: 1px dashed var(--fg-faint);
 }
+/* A dl holds either plain dt/dd or divs, not both; NotesLine is a div */
+.pair { display: contents; }
 </style>

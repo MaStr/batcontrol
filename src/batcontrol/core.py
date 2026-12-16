@@ -764,10 +764,6 @@ class Batcontrol:
                 self.scheduler.clear_jobs()
                 del self.scheduler
 
-            # No more cycles from here on
-            if getattr(self, '_battery_accounting', None) is not None:
-                self._battery_accounting.save()
-
             # No new MQTT commands; waits for one that is running
             if getattr(self, '_command_executor', None) is not None:
                 self._command_executor.shutdown()
@@ -782,6 +778,9 @@ class Batcontrol:
             with self._control_lock:
                 self.__shutdown_inverter('during shutdown')
                 del self.inverter
+            # No more cycles; only after the inverter has been restored
+            if getattr(self, '_battery_accounting', None) is not None:
+                self._battery_accounting.save()
             # One by one: a client that fails to stop must not keep the
             # others running.
             for attr in ('evcc_api', 'mqtt_api', 'web_server'):
