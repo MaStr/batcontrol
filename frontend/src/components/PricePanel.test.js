@@ -154,8 +154,9 @@ describe('PricePanel sparkline', () => {
       const w = mount(PricePanel, {
         props: props({}, { savings: { value: 1, currency: 'EUR', overridden: false, quality } }),
       })
-      expect(w.find('.inaccurate').exists()).toBe(warns)
-      if (warns) expect(w.find('.inaccurate').text()).toContain('62 % of the last 24 h')
+      expect(w.find('.star').classes('inaccurate')).toBe(warns)
+      expect(w.find('.notes .inaccurate').exists()).toBe(warns)
+      if (warns) expect(w.find('.notes .inaccurate').text()).toContain('62 % of the last 24 h')
     })
 
     it.each([true, false])('mention an active override only when there is one (%s)', (overridden) => {

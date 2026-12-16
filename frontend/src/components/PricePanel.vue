@@ -41,6 +41,8 @@ const stats = computed(() => {
 // Notes on the savings, hidden behind the *: a mouse over the line previews
 // them, a tap/click (or Enter on the label) pins them.
 const notesId = useId()
+// Null quality: a backend that does not report it
+const inaccurate = computed(() => props.p.savings?.quality?.accurate === false)
 const savingsRow = ref(null)
 const pinned = ref(false)
 const hovered = ref(false)
@@ -111,16 +113,15 @@ onUnmounted(() => {
             <button type="button" :aria-expanded="notesOpen" :aria-controls="notesId">EST. SAVINGS 24h</button>
           </dt>
           <dd>
-            {{ money(p.savings.value, p.savings.currency, 2) }}<span class="dim" aria-hidden="true">*</span>
+            {{ money(p.savings.value, p.savings.currency, 2) }}<span class="star" :class="inaccurate ? 'inaccurate' : 'dim'" aria-hidden="true">*</span>
             <div v-show="notesOpen" :id="notesId" class="notes" role="note">
               <p><strong>* Experimental feature.</strong></p>
-              <p v-if="p.savings.quality && !p.savings.quality.accurate" class="inaccurate">
+              <p v-if="inaccurate" class="inaccurate">
                 Not accurate yet: not enough data
                 ({{ Math.floor(p.savings.quality.tracked_percent) }} % of the last 24 h).
               </p>
               <p>Based on charging from the grid and holding the battery.</p>
-              <p>Compares the 24 h plan with a battery without batcontrol.</p>
-              <p>Energy charged or held earlier counts when the plan uses it.</p>
+              <p>Compared with a battery without batcontrol, earlier charges included.</p>
               <p>Not included:</p>
               <ul>
                 <li>conversion losses, in and out of the battery</li>
@@ -199,7 +200,7 @@ onUnmounted(() => {
   cursor: auto;
 }
 .notes p { margin: 0; }
-.notes .inaccurate { color: var(--amber); }
+.savings .inaccurate { color: var(--amber); }
 .notes * + p { margin-top: 4px; }
 .notes ul { margin: 0; padding-left: 2ch; list-style: '- '; }
 </style>

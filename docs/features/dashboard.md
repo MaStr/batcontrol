@@ -99,8 +99,8 @@ other battery would contain is estimated from the state of charge and, while the
 or charged from the grid, from the forecast. When in doubt the estimate is rather too low: once the
 real battery is full and the sun is up, the other one counts as full, too. It is stored in the data directory
 (`accounting/battery.json`); after the first start, or when batcontrol was off for more
-than an hour, both batteries start with the same content. The notes say
-"Not accurate yet" while more than 3 % of the last 24 hours are missing, for example on the day
+than an hour, both batteries start with the same content. The `*`
+turns amber and the notes say "Not accurate yet" while more than 3 % of the last 24 hours are missing, for example on the day
 after the first start. The value only looks ahead from now and
 is not a daily total, so it drops as the energy is used. It covers the hours the schedule covers:
 when the forecast ends at midnight, only the hours until then count, and the value changes once
