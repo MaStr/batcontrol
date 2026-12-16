@@ -93,7 +93,9 @@ of grid energy.
 It is a rough estimate: no charging losses, so the real savings from grid charging are lower, and
 no feed-in tariff or benefit of peak shaving. It only looks ahead from now and is not a daily
 total: what has been charged or held before counts as battery content in both cases, so the value
-drops over the day. Like the schedule it ignores active interventions and says so.
+drops over the day. It covers the hours the schedule covers: when the forecast ends at midnight,
+only the hours until then count, and the value changes once the next day-ahead prices arrive.
+Like the schedule it ignores active interventions and says so.
 
 ### SCHEDULE 24H
 

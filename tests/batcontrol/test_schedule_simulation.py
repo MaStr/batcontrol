@@ -519,3 +519,24 @@ def test_plan_reports_positive_savings():
     """The stored energy is held for the evening, the night charges."""
     plan = simulate(make_inputs(stored=2500), NOW)
     assert plan.estimated_savings > 0
+
+
+def test_savings_use_the_prices_of_the_planned_slots():
+    """An old snapshot (failing cycles) starts in the past: its first hour
+    must not shift the prices, and past quarters kept from the previous
+    plan must not count."""
+    fresh = make_inputs(stored=2500)
+    snapshot = fresh.snapshot
+    old = dataclasses.replace(fresh, snapshot=ForecastSnapshot.build(
+        run_time=snapshot.run_time - 3600, interval_minutes=15,
+        prices=(9.99,) * 4 + snapshot.prices,
+        production=(0.0,) * 4 + snapshot.production,
+        consumption=(500.0,) * 4 + snapshot.consumption,
+        net_consumption=(500.0,) * 4 + snapshot.net_consumption))
+    expected = simulate(fresh, NOW).estimated_savings
+    assert expected > 0
+
+    previous = simulate(old, HOUR0 + 60)
+    plan = simulate(old, NOW, previous=previous)
+    assert plan.slots[0].start == HOUR0         # the kept past quarter
+    assert plan.estimated_savings == expected
