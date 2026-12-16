@@ -267,7 +267,8 @@ class TestErrors:
     def test_unknown_logic_type(self):
         report = check_battery_control(with_value('type', 'fancy'))
         assert report.errors == [
-            "battery_control.type must be one of ('default', 'next'), "
+            "battery_control.type must be one of "
+            "('default', 'next', 'default_max_charge'), "
             "got 'fancy'"]
 
     def test_existing_parser_message_is_kept(self):

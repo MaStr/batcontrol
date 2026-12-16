@@ -4,6 +4,7 @@ import logging
 from .logic_interface import LogicInterface
 from .default import DefaultLogic
 from .next import NextLogic
+from .default_max_charge import DefaultMaxChargeLogic
 from ..value_utils import (
     parse_bool_config,
     parse_integer,
@@ -74,6 +75,14 @@ class Logic:
                 Logic.print_class_message = False
             logic = NextLogic(timezone, interval_minutes=time_resolution_minutes,
                               common=common)
+        elif request_type == 'default_max_charge':
+            if Logic.print_class_message:
+                logger.info('Using "default_max_charge" logic (default, but '
+                            'fills the battery on a grid charge event)')
+                Logic.print_class_message = False
+            logic = DefaultMaxChargeLogic(
+                timezone, interval_minutes=time_resolution_minutes,
+                common=common)
         else:
             raise RuntimeError(
                 f'[Logic] Unknown logic type "{request_type}" specified in configuration')

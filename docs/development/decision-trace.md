@@ -35,6 +35,8 @@ explains why something did **not** happen.
 | `discharge` | `allowed` | `ALWAYS_ALLOW_DISCHARGE_LIMIT`, `USABLE_ENERGY_EXCEEDS_RESERVE` | yes |
 | `discharge` | `forbidden` | `RESERVE_REQUIRED` | no |
 | `grid_recharge` | `charge` | `GRID_RECHARGE_REQUIRED`, `GRID_RECHARGE_CHEAPER_SLOTS_INSUFFICIENT` | yes |
+| `grid_recharge` | `charge` | `GRID_RECHARGE_FILL_UP` (only `type: default_max_charge`) | yes |
+| `grid_recharge` | `no_charge` | `FILL_UP_IN_CHEAPER_SLOTS` (only `type: default_max_charge`) | no |
 | `grid_recharge` | `no_charge` | `GRID_CHARGE_LIMIT_REACHED`, `NO_HIGH_PRICE_SLOTS`, `HIGH_PRICE_DEMAND_COVERED_BY_PRODUCTION`, `NO_RECHARGE_REQUIRED`, `RECHARGE_BELOW_MINIMUM` | yes |
 | `peak_shaving` | `limit_set` | `PV_CHARGE_LIMITED` | yes |
 | `peak_shaving` | `not_needed` | `NO_LIMIT_NEEDED` | no |
@@ -76,6 +78,26 @@ slots have filled the battery, so `higher_price_slots_behind`,
   charge 5682 Wh of 8500 Wh, the battery takes 8090 Wh from the grid, so
   2408 Wh fit and are charged now (plus the minimum charge amount), not the
   2818 Wh that are missing.
+
+With `battery_control.type: default_max_charge` a charge event fills the
+battery to the grid charge limit (see
+[Fill the Battery on Cheap Prices](../features/max-charge.md)). The logic adds
+one record after the rules above:
+- `GRID_RECHARGE_FILL_UP` (decisive): the current slot is one of the planned
+  cheapest slots and charges its share. Inputs: `charge_limit_capacity`,
+  `fill_energy` (Wh missing to the limit), `high_price_window` (first and last
+  slot of the first hour whose average price is above the threshold),
+  `high_price_window_average` (its average price), `high_price_slot` (first
+  slot of that hour above the threshold; the energy is planned before it), `charge_slots` (planned slots, relative indices),
+  `recharge_energy` (Wh planned in this slot), `remaining_time`,
+  `charge_rate`, `max_grid_charge_rate`, `interval_minutes`. It supersedes
+  the earlier `discharge`/`grid_recharge` record of the default rules.
+- `FILL_UP_IN_CHEAPER_SLOTS` (not decisive): a charge event, but cheaper
+  slots do the charging; the decision of the default rules stands. Same
+  inputs without `recharge_energy`, `remaining_time` and `charge_rate`.
+
+Without a charge event no record is added, and the trace is the one of
+`default`.
 
 `grid_recharge`/`no_charge` has five reasons for the same outcome, told
 apart purely from `high_price_slots`/`high_price_energy_demand`/

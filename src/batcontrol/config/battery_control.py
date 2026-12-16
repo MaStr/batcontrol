@@ -50,7 +50,7 @@ from ..value_utils import (
 SECTION = 'battery_control'
 EXPERT_SECTION = 'battery_control_expert'
 
-KNOWN_LOGIC_TYPES = ('default', 'next')
+KNOWN_LOGIC_TYPES = ('default', 'next', 'default_max_charge')
 
 # Upper limit of the production offset, as applied by api_set_production_offset
 MAX_PRODUCTION_OFFSET = 2.0
@@ -168,7 +168,8 @@ def _with_parser(parser: Callable, key: str) -> BeforeValidator:
 
 
 def _parse_logic_type(value) -> str:
-    """Mirror Logic.create_logic(): case-insensitive, default or next."""
+    """Mirror Logic.create_logic(): case-insensitive, one of
+    KNOWN_LOGIC_TYPES."""
     if not isinstance(value, str) or value.lower() not in KNOWN_LOGIC_TYPES:
         raise ValueError(
             f'{SECTION}.type must be one of {KNOWN_LOGIC_TYPES}, '

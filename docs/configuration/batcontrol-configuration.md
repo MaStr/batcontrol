@@ -86,6 +86,7 @@ Amount of logsize bevore a logswitch is applied. The logs switches from log.1 to
 
 ```
 battery_control:
+  type: default
   min_price_difference: 0.05 
   min_price_difference_rel: 0.10
   always_allow_discharge_limit: 0.90
@@ -94,6 +95,12 @@ battery_control:
   grid_charge_target_strategy: fixed # optional: fixed or forecast
   min_recharge_amount: 100          
 ```
+`type` selects the logic:
+
+- `default` (default): charges from the grid only the energy the upcoming expensive hours need.
+- `default_max_charge`: like `default`, but every economical grid charge event fills the battery up to `max_charging_from_grid_limit`, spread over the cheapest slots before the expensive hours. Ignores the solar and consumption forecast for the amount. See [Logic Types](../getting-started/how-batcontrol-works.md#logic-types) and [Fill the Battery on Cheap Prices](../features/max-charge.md).
+- `next`: historical alias of `default`, same behaviour.
+
 Details about the Price configuration can be found on [price difference calculation](../features/price-difference-calculation.md) page.
 `always_allow_discharge_limit` & `max_charging_from_grid_limit` is explained [here](../getting-started/how-batcontrol-works.md). `always_allow_discharge_limit: 0` (or a negative value) is rejected at startup: it would allow discharging at every SoC, so batcontrol would never control anything. `1.0` allows discharging freely only at a full battery.
 

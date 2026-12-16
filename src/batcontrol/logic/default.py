@@ -280,6 +280,12 @@ class DefaultLogic(LogicInterface):
                     interval_minutes=self.interval_minutes),
                     logger)
 
+        # Hook for subclasses that charge differently from the grid
+        # (default_max_charge); DefaultLogic leaves the settings as they are.
+        inverter_control_settings = self._apply_grid_charge_strategy(
+            inverter_control_settings, calc_input, net_consumption, prices,
+            calc_timestamp)
+
         # ----- Peak Shaving Post-Processing ----- #
         if self.calculation_parameters.peak_shaving.enabled:
             inverter_control_settings = self._apply_peak_shaving(
@@ -288,6 +294,19 @@ class DefaultLogic(LogicInterface):
                 inverter_control_settings, calc_input, calc_timestamp)
 
         return inverter_control_settings
+
+    def _apply_grid_charge_strategy(  # pylint: disable=unused-argument,too-many-arguments,too-many-positional-arguments
+            self, settings: InverterControlSettings,
+            calc_input: CalculationInput,
+            net_consumption: np.ndarray,
+            prices: Union[np.ndarray, dict],
+            calc_timestamp: datetime.datetime) -> InverterControlSettings:
+        """Adjust the result of the discharge and grid recharge rules
+        before peak shaving runs. DefaultLogic charges only what the
+        high price slots need and returns the settings unchanged; see
+        :py:class:`batcontrol.logic.default_max_charge.DefaultMaxChargeLogic`.
+        """
+        return settings
 
     # ------------------------------------------------------------------ #
     #  Shared helpers                                                     #
