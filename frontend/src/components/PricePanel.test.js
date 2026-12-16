@@ -166,7 +166,7 @@ describe('PricePanel sparkline', () => {
     })
   })
 
-  describe('battery cost', () => {
+  describe('battery price', () => {
     const content = (extra = {}) => ({
       price: 0.0909, currency: 'EUR',
       grid: { energy: 2000, cost: 0.5 }, pv: { energy: 3500, cost: 0 },

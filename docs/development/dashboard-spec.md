@@ -181,7 +181,7 @@ Below that, as text: RESERVED (raw value, plus
   `_,.-~=#` equivalents (`U+2581` to `U+2588`), axis labels now / +12h / +24h.
 - MIN 24h and MAX 24h each with their time and **SPREAD 24h = max - min**, all from
   `/api/v1/price/status`, and **GRID_CHARGE delta = `min_dynamic_price_difference`**.
-- **BATTERY COST** below GRID_CHARGE: `content.average_price` from `/api/v1/battery`, with energy
+- **BATTERY PRICE** below GRID_CHARGE: `content.average_price` from `/api/v1/battery`, with energy
   and cost per account (grid, PV) in its notes. Hidden while `content` is null, `—` for an empty
   battery. Not on MQTT yet.
 - **EST. SAVINGS 24h** as the last line: `estimated_savings` from `/api/v1/schedule`,

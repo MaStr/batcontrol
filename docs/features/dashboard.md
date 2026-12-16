@@ -78,7 +78,7 @@ beat before batcontrol charges from the grid.
 The last two lines are **experimental features**. Hover over them, or tap them on a phone, to see
 the notes behind the `*`.
 
-`BATTERY COST` is the mean price per kWh of the energy in the battery above MIN_SOC. The notes show
+`BATTERY PRICE` is the mean price per kWh of the energy in the battery above MIN_SOC. The notes show
 how much of it came from the grid and from PV, and what it cost. PV counts as free, and grid energy
 is used up first; see [how it is booked](../integrations/rest-api.md#battery-content). It is not
 what batcontrol saves.

@@ -65,10 +65,10 @@ const stats = computed(() => {
         <dd>{{ money(stats.spread, p.currency) }}</dd>
         <dt>GRID_CHARGE Δ</dt>
         <dd>{{ money(p.minDynamicDiff, p.currency) }}</dd>
-        <NotesLine v-if="p.content" class="content" label="BATTERY COST" :quality="p.content.quality">
+        <NotesLine v-if="p.content" class="content" label="BATTERY PRICE" :quality="p.content.quality">
           <template #default>{{ money(p.content.price, p.content.currency) }}<span v-if="p.content.price != null" class="dim">/kWh</span></template>
           <template #notes>
-            <p>What the energy in the battery cost on average.</p>
+            <p>What the energy in the battery price on average.</p>
             <p>Above MIN_SOC, estimated:</p>
             <ul>
               <li>grid {{ kwh(p.content.grid.energy) }}, {{ money(p.content.grid.cost, p.content.currency, 2) }}</li>

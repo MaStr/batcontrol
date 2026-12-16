@@ -2,7 +2,7 @@
 
 Two separate books, advanced together once per control cycle:
 
-BatteryAccounts answers "what did the content of my battery cost?". The energy
+BatteryAccounts answers "what did the content of my battery price?". The energy
 between MIN_SOC and MAX_SOC is split into a grid and a PV account, each with
 its energy and its cost. Discharging takes from the grid account first, so a
 rest of grid energy does not stay in the books for days in spring.
@@ -77,7 +77,7 @@ def clamp_energy(stored, delta, min_wh, max_wh):
 
 def extra_energy_cost(extra: float, extra_cost: float, extra_after: float,
                       price: float) -> float:
-    """ What the energy above the reference battery cost after a step.
+    """ What the energy above the reference battery price after a step.
 
     Growth is bought at the price of the step: only imports can lift the real
     battery above the reference one, which never leaves out solar it has room
