@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
-import { money, clock } from '../lib/format.js'
+import { money, clock, kwh } from '../lib/format.js'
+import NotesLine from './NotesLine.vue'
 
 const props = defineProps({ p: { type: Object, required: true } })
 
@@ -56,21 +57,47 @@ const stats = computed(() => {
       </div>
 
       <dl class="kv">
-        <dt>MIN 24h</dt>
-        <dd>{{ money(stats.min.price, p.currency) }} <span class="dim">@ {{ clock(stats.min.start) }}</span></dd>
-        <dt>MAX 24h</dt>
-        <dd>{{ money(stats.max.price, p.currency) }} <span class="dim">@ {{ clock(stats.max.start) }}</span></dd>
-        <dt>SPREAD 24h</dt>
-        <dd>{{ money(stats.spread, p.currency) }}</dd>
-        <dt>GRID_CHARGE Δ</dt>
-        <dd>{{ money(p.minDynamicDiff, p.currency) }}</dd>
-        <template v-if="p.savings">
-          <dt title="Estimate: the 24 h plan compared with a battery without batcontrol, no losses">EST. SAVINGS 24h</dt>
-          <dd class="savings">
-            {{ money(p.savings.value, p.savings.currency, 2) }}
-            <span v-if="p.savings.overridden" class="dim">(ignores active override)</span>
-          </dd>
-        </template>
+        <div class="pair">
+          <dt>MIN 24h</dt>
+          <dd>{{ money(stats.min.price, p.currency) }} <span class="dim">@ {{ clock(stats.min.start) }}</span></dd>
+        </div>
+        <div class="pair">
+          <dt>MAX 24h</dt>
+          <dd>{{ money(stats.max.price, p.currency) }} <span class="dim">@ {{ clock(stats.max.start) }}</span></dd>
+        </div>
+        <div class="pair">
+          <dt>SPREAD 24h</dt>
+          <dd>{{ money(stats.spread, p.currency) }}</dd>
+        </div>
+        <div class="pair">
+          <dt>GRID_CHARGE Δ</dt>
+          <dd>{{ money(p.minDynamicDiff, p.currency) }}</dd>
+        </div>
+        <NotesLine v-if="p.content" class="content" label="BATTERY PRICE" :quality="p.content.quality">
+          <template #default>{{ money(p.content.price, p.content.currency) }}<span v-if="p.content.price != null" class="dim">/kWh</span></template>
+          <template #notes>
+            <p>What a kWh in the battery cost on average.</p>
+            <p>Above MIN_SOC, estimated:</p>
+            <ul>
+              <li>grid {{ kwh(p.content.grid.energy) }}, {{ money(p.content.grid.cost, p.content.currency, 2) }}</li>
+              <li>PV {{ kwh(p.content.pv.energy) }}, {{ money(p.content.pv.cost, p.content.currency, 2) }}</li>
+            </ul>
+            <p>Grid energy is used up first. No conversion losses, no feed-in tariff.</p>
+          </template>
+        </NotesLine>
+        <NotesLine v-if="p.savings" class="savings" label="EST. SAVINGS 24h" :quality="p.savings.quality">
+          <template #default>{{ money(p.savings.value, p.savings.currency, 2) }}</template>
+          <template #notes>
+            <p>Based on charging from the grid and holding the battery.</p>
+            <p>Compared with a battery without batcontrol, earlier charges included.</p>
+            <p>Not included:</p>
+            <ul>
+              <li>conversion losses, in and out of the battery</li>
+              <li>the value of solar energy (feed-in tariff)</li>
+            </ul>
+            <p v-if="p.savings.overridden">Ignores the active override.</p>
+          </template>
+        </NotesLine>
       </dl>
     </template>
   </section>
@@ -105,4 +132,6 @@ const stats = computed(() => {
   padding-top: 10px;
   border-top: 1px dashed var(--fg-faint);
 }
+/* A dl holds either plain dt/dd or divs, not both; NotesLine is a div */
+.pair { display: contents; }
 </style>

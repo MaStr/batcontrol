@@ -75,27 +75,45 @@ The current price, a 24-hour sparkline of hourly means, the cheapest and most ex
 with their times, the spread, and `GRID_CHARGE Δ` - the price difference a future slot has to
 beat before batcontrol charges from the grid.
 
-The last line, `EST. SAVINGS 24h`, estimates what batcontrol saves over the
+The last two lines are **experimental features**. Hover over them, or tap them on a phone, to see
+the notes behind the `*`.
+
+`BATTERY PRICE` is the mean price per kWh of the energy in the battery above MIN_SOC. The notes show
+how much of it came from the grid and from PV, and what it cost. PV counts as free, and grid energy
+is used up first; see [how it is booked](../integrations/rest-api.md#battery-content). It is not
+what batcontrol saves.
+
+`EST. SAVINGS 24h` estimates what batcontrol saves over the
 [schedule](#schedule-24h). The plan is compared with a **battery without batcontrol**: same
-state of charge now, same solar, consumption and price forecast, but it always stores solar
-surplus and always covers the house until it is empty. The savings are the difference in the cost
-of grid energy.
+solar, consumption and price forecast, but it always stores solar surplus and always covers the
+house until it is empty. The savings are the difference in the cost of grid energy.
 
 - Both ways to save count: **charging from the grid** in cheap hours and **holding the battery**
   for expensive ones. Holding 2 kWh at 0.25 and using them at 0.40 saves 0.30.
-- **Energy already in the battery and solar energy** are there in both cases. Only using them at
-  a better time makes a difference.
+- **Energy from earlier counts too.** batcontrol keeps track of what a battery without it would
+  contain. In the morning that one is often empty, while the real one still holds energy that was
+  charged or held during the night. It is valued at the grid price of that time: 2 kWh held at
+  0.30 and used at 0.39 save 0.18, also without a grid charge in the plan.
+- **Solar energy** is free in both cases. Only using it at a better time makes a difference.
 - **Extra energy left in the battery** at the end of the plan is not valued, neither as cost nor
   as benefit.
 - **Displaced solar**: if a grid charge or a PV charge limit means that less solar is stored in
   the end, that reduces the savings. The value can be negative.
 
-It is a rough estimate: no charging losses, so the real savings from grid charging are lower, and
-no feed-in tariff or benefit of peak shaving. It only looks ahead from now and is not a daily
-total: what has been charged or held before counts as battery content in both cases, so the value
-drops over the day. It covers the hours the schedule covers: when the forecast ends at midnight,
-only the hours until then count, and the value changes once the next day-ahead prices arrive.
-Like the schedule it ignores active interventions and says so.
+It is a rough estimate: no conversion losses, neither into nor out of the battery, so the real
+savings from grid charging are lower, and no feed-in tariff or benefit of peak shaving. What the
+other battery would contain is estimated from the state of charge and, while the battery is held
+or charged from the grid, from the forecast. While the real battery is full,
+the other one is assumed to take twice the PV surplus of the forecast; if the sun shines even more
+than that, the savings are too high. It is stored in the data directory
+(`accounting/battery.json`); after the first start, or when batcontrol was off for more
+than an hour, both batteries start with the same content. The `*`
+turns amber and the notes say "Not accurate yet" while more than 3 % of the last 24 hours are missing, for example on the day
+after the first start. The value only looks ahead from now and
+is not a daily total, so it drops as the energy is used. It covers the hours the schedule covers:
+when the forecast ends at midnight, only the hours until then count, and the value changes once
+the next day-ahead prices arrive.
+Like the schedule it ignores active interventions; the notes say so while one is active.
 
 ### SCHEDULE 24H
 

@@ -13,6 +13,9 @@ import time
 import numpy as np
 import pytest
 
+from batcontrol.battery_accounting import (
+    AccountingState, BatteryAccounts, Reading, ReferenceState,
+)
 from batcontrol.decision_journal import DecisionJournal
 from batcontrol.inverter.api_values import InverterValues
 from batcontrol.logic.decision_trace import (
@@ -140,6 +143,20 @@ class FakePeakShavingConfig:
     feed_in_limit_w = 0.0
 
 
+def accounting_state(now, gap_hours=0.0):
+    """6.8 kWh PV and 2 kWh grid energy; gap_hours > 0 adds a gap that has
+    just ended."""
+    return AccountingState(
+        reading=Reading(
+            timestamp=now, gross_capacity=11000.0, stored=9614.0,
+            min_wh=770.0, max_wh=11000.0, price=0.308,
+            production_w=0.0, consumption_w=450.0),
+        direction=1, pending_pv=0.0, credited_pv=0.0,
+        accounts=BatteryAccounts(grid_wh=2000.0, grid_cost=500.0, pv_wh=6844.0),
+        reference=ReferenceState(stored=9614.0, reference=9614.0, extra_cost=0.0),
+        gaps=((now - gap_hours * 3600, now),) if gap_hours else ())
+
+
 class FakeBatcontrol:  # pylint: disable=too-many-instance-attributes
     """Stand-in exposing exactly the attributes the service layer reads."""
 
@@ -184,6 +201,7 @@ class FakeBatcontrol:  # pylint: disable=too-many-instance-attributes
             max_soc=self.inverter.max_soc,
             always_allow_discharge_limit_capacity=9900.0,
         )
+        self.accounting_state = accounting_state(run_time) if with_data else None
         self.configured_parameters = ConfiguredParameters(
             min_price_difference=0.05,
             min_price_difference_rel=0.10,

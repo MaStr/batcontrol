@@ -181,8 +181,26 @@ function savingsView(schedule) {
   if (schedule?.estimated_savings == null) return null
   return {
     value: schedule.estimated_savings,
+    // Null: a backend that does not report it
+    quality: schedule.estimated_savings_quality ?? null,
     currency: schedule.currency ?? 'EUR',
     overridden: (schedule.overrides ?? []).length > 0,
+  }
+}
+
+/**
+ * Origin and cost of the energy in the battery (GET /battery, content). Null
+ * before the first cycle or against a batcontrol that does not report it.
+ */
+function contentView(content) {
+  if (!content) return null
+  return {
+    // Null for an empty battery
+    price: content.average_price,
+    currency: content.currency,
+    grid: { energy: content.grid_energy, cost: content.grid_cost },
+    pv: { energy: content.pv_energy, cost: content.pv_cost },
+    quality: content.data_quality ?? null,
   }
 }
 
@@ -259,6 +277,7 @@ export function normalize({
       slots: priceSlots(price),
       stats: priceStats(priceStatus),
       savings: savingsView(schedule),
+      content: contentView(battery.content),
     },
 
     schedule: scheduleView(schedule),

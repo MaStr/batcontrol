@@ -54,6 +54,9 @@ from .modes import (
     MODE_FORCE_CHARGING,
     MODE_LIMIT_BATTERY_CHARGE_RATE,
 )
+from .battery_accounting import (
+    ReferenceState, clamp_energy, extra_energy_cost,
+)
 from .runtime_state import UNKNOWN, BatteryState
 from .web.snapshot import ForecastSnapshot
 
@@ -88,6 +91,9 @@ class ScheduleInputs:  # pylint: disable=too-many-instance-attributes
     min_pv_charge_rate: float      # W, 0 = none
     max_pv_charge_rate: float      # W, 0 = none
     overrides: Tuple[str, ...] = ()
+    # The battery without batcontrol, for the savings only. None: starts
+    # with the same content as the real one.
+    reference: Optional[ReferenceState] = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -208,15 +214,6 @@ def _battery_delta(mode, surplus, hours, charge_rate, charge_limit):
     return grid + max(0.0, surplus), grid
 
 
-def _clamp(stored, delta, min_wh, max_wh):
-    """ Apply delta within MIN/MAX SoC. A battery already outside the window
-    is not pushed back into it, it only stops moving further out. """
-    target = stored + delta
-    if delta < 0:
-        return max(target, min(stored, min_wh))
-    return min(target, max(stored, max_wh))
-
-
 @dataclasses.dataclass(frozen=True)
 class _Forecast:  # pylint: disable=too-many-instance-attributes
     """ The snapshot as arrays, plus the battery window, for one run. """
@@ -270,7 +267,7 @@ def _plan_slot(inputs: ScheduleInputs, forecast: _Forecast,  # pylint: disable=t
     delta, grid = _battery_delta(
         mode, float(production[0] - consumption[0]),
         (slot_end - begin) / 3600, charge_rate, charge_limit)
-    after = _clamp(stored, delta, forecast.min_wh, forecast.max_wh)
+    after = clamp_energy(stored, delta, forecast.min_wh, forecast.max_wh)
     moved = after - stored
     gross = forecast.gross
     return ScheduleSlot(
@@ -290,12 +287,17 @@ def _plan_slot(inputs: ScheduleInputs, forecast: _Forecast,  # pylint: disable=t
     )
 
 
-def _estimate_savings(slots, prices, stored: float, min_wh: float,  # pylint: disable=too-many-locals
-                      max_wh: float) -> float:
+# pylint: disable-next=too-many-locals,too-many-arguments,too-many-positional-arguments
+def _estimate_savings(slots, prices, stored: float, min_wh: float,
+                      max_wh: float,
+                      reference: Optional[ReferenceState] = None) -> float:
     """ What the plan saves against a battery without batcontrol, in
     currency units.
 
-    The plain battery starts at the same content and sees the same
+    The plain battery starts at the content of the reference battery
+    (battery_accounting.py), without one at the same content. What the real
+    battery holds on top was charged or held back earlier; using it in the
+    plan saves the price difference to what it cost then. It sees the same
     forecast, but always takes the PV surplus and always covers the deficit
     (mode ALLOW DISCHARGE in every slot). The savings are the difference in
     the cost of the grid energy: from grid charging in cheap slots and from
@@ -311,22 +313,22 @@ def _estimate_savings(slots, prices, stored: float, min_wh: float,  # pylint: di
     planned = plain = stored
     extra = 0.0         # Wh the planned battery holds above the plain one
     extra_cost = 0.0    # what that energy cost (price * Wh)
-    savings = 0.0
+    if reference is not None:
+        # The difference counts: the accounting may lag the content by a step
+        plain = stored - (reference.stored - reference.reference)
+        extra, extra_cost = reference.extra, reference.extra_cost
+    # Energy taken over from earlier was not paid for in this plan
+    savings = -extra_cost
     for slot, price in zip(slots, prices):
         surplus = slot.production - slot.consumption
-        plain_after = _clamp(plain, surplus, min_wh, max_wh)
+        plain_after = clamp_energy(plain, surplus, min_wh, max_wh)
         plain_import = max(0.0, plain_after - plain - surplus)
         planned_import = max(0.0, slot.stored_energy - planned - surplus)
         savings += (plain_import - planned_import) * price
         plain, planned = plain_after, slot.stored_energy
 
-        # Only imports can lift the planned battery above the plain one:
-        # the plain one never leaves out solar it has room for.
         extra_after = max(0.0, planned - plain)
-        if extra_after > extra:
-            extra_cost += (extra_after - extra) * price
-        elif extra > 0:
-            extra_cost *= extra_after / extra
+        extra_cost = extra_energy_cost(extra, extra_cost, extra_after, price)
         extra = extra_after
     # Cents are enough for an estimate; + 0.0 turns -0.0 into 0.0
     return round((savings + extra_cost) / 1000, 2) + 0.0
@@ -410,5 +412,5 @@ def simulate(inputs: ScheduleInputs, now: float,  # pylint: disable=too-many-loc
         slots=kept + tuple(slots),
         estimated_savings=_estimate_savings(
             slots, forecast.prices[first:], float(battery.stored_energy),
-            forecast.min_wh, forecast.max_wh),
+            forecast.min_wh, forecast.max_wh, inputs.reference),
     )

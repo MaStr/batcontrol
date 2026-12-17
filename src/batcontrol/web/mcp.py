@@ -205,9 +205,13 @@ def build_server(service: BatcontrolService):  # pylint: disable=too-many-locals
         `reserved_energy_capacity` is what batcontrol wants to hold back for
         upcoming expensive hours and can exceed the battery capacity -
         `reserved_energy_capacity_effective` is the part the battery can
-        actually hold back. A null value means not read yet, never zero. The
-        values are the ones cached by the last control cycle: this tool does
-        not query the inverter.
+        actually hold back. `content` splits the energy above min_soc into
+        grid and PV with its cost and mean price per kWh; it is an estimate,
+        and it is not the savings by batcontrol (see
+        `batcontrol_get_schedule`). Say so when its `data_quality` is not
+        `accurate`. A null value means not read yet, never zero. The values
+        are the ones cached by the last control cycle: this tool does not
+        query the inverter.
         """
         return _call(Battery, service.battery)
 
@@ -343,7 +347,9 @@ def build_server(service: BatcontrolService):  # pylint: disable=too-many-locals
         `estimated_savings` is what the plan saves in `currency` compared
         with a battery without batcontrol, which always charges from solar
         surplus and always discharges (no losses, energy left in the
-        battery at the end is not valued). It only looks ahead from now.
+        battery at the end is not valued). It looks ahead from now; energy
+        batcontrol charged or held back earlier counts when the plan uses it.
+        Say so when `estimated_savings_quality` is not `accurate`.
 
         It is a forecast, not a promise: an ideal battery, the consumption
         and solar forecasts, and nothing after `horizon_end` (before the

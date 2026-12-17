@@ -132,6 +132,41 @@ class SocLimits(BaseModel):
         None, description='Highest SoC the inverter will charge to, percent.')
 
 
+class AccountingQuality(BaseModel):
+    """ How complete the data is that the battery accounting is based on. """
+    accurate: bool = Field(
+        ..., description='False while more than 3 percent of the last 24 h'
+                         ' are missing, e.g. after the first start or an'
+                         ' outage: not enough data, do not rely on the value.')
+    tracked_percent: float = Field(
+        ..., description='Share of the last 24 h batcontrol has tracked the'
+                         ' battery, in percent (0-100).')
+
+
+class BatteryContent(BaseModel):
+    """ Where the energy between min_soc and max_soc came from and what it
+    cost. An estimate from the SoC and the forecast, without losses. """
+    grid_energy: float = Field(
+        ..., description='Energy from the grid in Wh. Discharging uses it up'
+                         ' first. Content of unknown origin counts here.')
+    pv_energy: float = Field(
+        ..., description='Energy from PV in Wh.')
+    grid_cost: float = Field(
+        ..., description='What grid_energy cost, in the currency of'
+                         ' `currency`. Negative after charging at negative'
+                         ' prices.')
+    pv_cost: float = Field(
+        ..., description='What pv_energy cost, in the currency of `currency`.'
+                         ' Always 0 for now: no feed-in tariff.')
+    average_price: Optional[float] = Field(
+        None, description='Mean price of the content in `currency` per kWh.'
+                          ' Null for an empty battery.')
+    currency: str = Field(
+        ..., description='ISO 4217 code of the costs (utility.currency).')
+    data_quality: AccountingQuality = Field(
+        ..., description='Whether enough data was tracked for these values.')
+
+
 class Battery(BaseModel):
     """ Battery state and the limits the dashboard's SOC grid needs.
 
@@ -182,6 +217,10 @@ class Battery(BaseModel):
         description='Minimum grid charge target the logic applied in the last'
                     ' cycle, percent. Null when min_grid_charge_soc is not'
                     ' configured.')
+    content: Optional[BatteryContent] = Field(
+        None,
+        description='Energy above min_soc by origin, with its cost. Null'
+                    ' until the first control cycle.')
     soc_limits: SocLimits = Field(..., description='Inverter SoC window.')
 
 
@@ -407,9 +446,14 @@ class Schedule(BaseModel):
         description='Estimated savings of the plan in the currency of'
                     ' `currency`, compared with a battery without batcontrol'
                     ' that always takes solar surplus and always discharges.'
+                    ' Energy charged or held back earlier counts when the'
+                    ' plan uses it, minus its grid price at that time.'
                     ' Extra energy left in the battery at the end is not'
                     ' valued. No losses, no feed-in tariff. Negative when'
                     ' the plan costs more.')
+    estimated_savings_quality: AccountingQuality = Field(
+        ..., description='Whether enough data was tracked to know what was'
+                         ' charged or held back before the plan.')
     slots: list[ScheduleSlot] = Field(
         ...,
         description='From the start of the current hour (past quarters as'

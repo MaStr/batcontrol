@@ -27,6 +27,15 @@
       "max_energy_capacity": 9500.0,
       "gross_energy_capacity": 10000.0,
       "stored_energy_capacity": 6500.0,
+      "content": {
+        "grid_energy": 2000.0,
+        "pv_energy": 3500.0,
+        "grid_cost": 0.5,
+        "pv_cost": 0.0,
+        "average_price": 0.0909,
+        "currency": "EUR",
+        "data_quality": { "accurate": true, "tracked_percent": 100.0 }
+      },
       "stored_usable_energy_capacity": 5500.0,
       "reserved_energy_capacity": 0.0,
       "reserved_energy_capacity_effective": 0.0,

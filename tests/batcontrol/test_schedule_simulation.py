@@ -24,7 +24,8 @@ from batcontrol.modes import (
     MODE_FORCE_CHARGING,
     MODE_LIMIT_BATTERY_CHARGE_RATE,
 )
-from batcontrol.runtime_state import BatteryState
+from batcontrol.runtime_state import UNKNOWN, BatteryState
+from batcontrol.battery_accounting import BatteryAccounting, ReferenceState
 from batcontrol.schedule_simulation import (
     OVERRIDE_API_MODE,
     OVERRIDE_GRID_CHARGE_LOCK,
@@ -427,7 +428,7 @@ def test_default_max_charge_plans_to_the_last_slot():
 # Estimated savings
 # --------------------------------------------------------------------------
 
-def _savings(rows, stored=1000.0):
+def _savings(rows, stored=1000.0, reference=None):
     """_estimate_savings over hourly slots of a 1000..10000 Wh battery.
 
     rows: (mode, price, surplus Wh, stored Wh at the end, grid Wh)
@@ -441,7 +442,7 @@ def _savings(rows, stored=1000.0):
             charge_rate_w=None, charge_limit_w=None, lookahead_hours=0)
         for i, (mode, _price, surplus, after, grid) in enumerate(rows)]
     return _estimate_savings(slots, [row[1] for row in rows], stored,
-                             1000.0, 10000.0)
+                             1000.0, 10000.0, reference)
 
 
 def test_savings_value_only_the_energy_used_within_the_plan():
@@ -540,3 +541,88 @@ def test_savings_use_the_prices_of_the_planned_slots():
     plan = simulate(old, NOW, previous=previous)
     assert plan.slots[0].start == HOUR0         # the kept past quarter
     assert plan.estimated_savings == expected
+
+
+def _reference(stored, reference, price):
+    """ReferenceState whose extra energy was bought at price."""
+    return ReferenceState(stored=stored, reference=reference,
+                          extra_cost=(stored - reference) * price)
+
+
+def test_savings_count_energy_left_over_from_the_night():
+    """2 kWh held at 0.30 before the plan, used at 0.39, no grid charge."""
+    rows = [(MODE_ALLOW_DISCHARGING, 0.39, -2000, 1000, 0)]
+    assert _savings(rows, stored=3000.0) == 0
+    assert _savings(rows, 3000.0, _reference(3000.0, 1000.0, 0.30)) \
+        == pytest.approx(2 * 0.09)
+
+
+def test_savings_do_not_value_energy_from_earlier_that_stays():
+    rows = [(MODE_AVOID_DISCHARGING, 0.39, 0, 3000, 0)]
+    assert _savings(rows, 3000.0, _reference(3000.0, 1000.0, 0.30)) == 0
+
+
+def test_savings_of_an_empty_plan_are_zero():
+    assert _savings([], 3000.0, _reference(3000.0, 1000.0, 0.30)) == 0
+
+
+def test_savings_at_a_price_of_zero():
+    rows = [(MODE_ALLOW_DISCHARGING, 0.0, -2000, 1000, 0)]
+    assert _savings(rows, 3000.0, _reference(3000.0, 1000.0, 0.30)) \
+        == pytest.approx(-0.60)
+
+
+@pytest.mark.parametrize('change', [
+    {'min_soc': UNKNOWN}, {'stored_energy': UNKNOWN}])
+def test_no_accounting_without_the_battery_values(core, change):
+    bc, _backend = core
+    bc.run()
+    assert bc.accounting_state is not None
+    bc.battery_state = bc.battery_state.update(**change)
+    assert bc._Batcontrol__update_battery_accounting() is None  # pylint: disable=protected-access
+    assert bc.accounting_state is None
+
+
+def test_savings_ignore_an_accounting_that_lags_by_one_step():
+    rows = [(MODE_ALLOW_DISCHARGING, 0.39, -2000, 1100, 0)]
+    assert _savings(rows, 3100.0, _reference(3000.0, 3000.0, 0.30)) == 0
+
+
+def test_cycle_updates_the_battery_accounting(core):
+    bc, _backend = core
+    bc.run()
+    reference = bc.schedule_inputs.reference
+    assert reference.stored == reference.reference == \
+        bc.battery_state.stored_energy
+    assert bc.accounting_state.accounts.energy == pytest.approx(
+        bc.battery_state.stored_usable_energy)
+
+
+def test_a_failing_accounting_does_not_affect_the_control(core, mocker):
+    bc, _backend = core
+    mocker.patch.object(BatteryAccounting, 'update',
+                        side_effect=RuntimeError('boom'))
+    bc.run()
+    assert bc.last_mode is not None
+    assert bc.accounting_state is None
+    assert bc.schedule_inputs.reference is None
+    bc.refresh_schedule_plan(force=True)
+    assert bc.schedule_plan is not None
+
+
+def test_the_accounting_gets_the_mode_since_the_last_cycle(core, mocker):
+    bc, _backend = core
+    bc.run()
+    bc.api_set_mode(MODE_FORCE_CHARGING)
+    update = mocker.spy(bc._battery_accounting, 'update')  # pylint: disable=protected-access
+    bc.run()
+    assert update.call_args.args[0] == MODE_FORCE_CHARGING
+
+
+def test_shutdown_stores_the_accounting_after_restoring_the_inverter(core, mocker):
+    bc, backend = core
+    def save():
+        backend.shutdown.assert_called_once()
+    stored = mocker.patch.object(BatteryAccounting, 'save', side_effect=save)
+    bc.shutdown()
+    stored.assert_called_once()

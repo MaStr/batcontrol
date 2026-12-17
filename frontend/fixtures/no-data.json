@@ -27,6 +27,7 @@
       "max_energy_capacity": 9500.0,
       "gross_energy_capacity": 10000.0,
       "stored_energy_capacity": 6500.0,
+      "content": null,
       "stored_usable_energy_capacity": 5500.0,
       "reserved_energy_capacity": null,
       "reserved_energy_capacity_effective": null,

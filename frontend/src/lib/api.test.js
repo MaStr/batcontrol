@@ -289,6 +289,16 @@ describe('schedule', () => {
     expect(v.soc).toBe(65)
   })
 
+  it('maps the battery content, null when it is missing (older backend)', () => {
+    const view = (battery) => normalize({ status: {}, battery }).price.content
+    expect(view(defaultFixture.battery.data)).toEqual({
+      price: 0.0909, currency: 'EUR',
+      grid: { energy: 2000, cost: 0.5 }, pv: { energy: 3500, cost: 0 },
+      quality: { accurate: true, tracked_percent: 100 },
+    })
+    expect(view({ soc_limits: {} })).toBeNull()
+  })
+
   it('a plan without estimated_savings (older backend) only hides the savings', async () => {
     const { data } = generateSchedule()
     delete data.estimated_savings
@@ -304,7 +314,10 @@ describe('schedule', () => {
     expect(v.schedule.slots.length).toBeGreaterThan(0)
     expect(v.schedule.slots[0].socStart).toBeTypeOf('number')
     expect(v.schedule.capacity).toBe(10000)
-    expect(v.price.savings).toEqual({ value: 0.84, currency: 'EUR', overridden: false })
+    expect(v.price.savings).toEqual({
+      value: 0.84, currency: 'EUR', overridden: false,
+      quality: { accurate: true, tracked_percent: 100 },
+    })
     expect(v.schedule.overrides).toEqual([])
     expect(v.schedule.horizonEnd).toBeTypeOf('number')
   })
