@@ -117,7 +117,7 @@ const stale = computed(() => !!error.value || status.value?.online === false)
   <p v-else-if="!error && !needsToken" class="loading">LOADING<span class="blink">_</span></p>
 
   <footer class="foot">
-    <a class="dim" href="https://github.com/sponsors/MaStr" target="_blank"
+    <a class="dim" href="https://batcontrol.software/sponsor" target="_blank"
        rel="noopener noreferrer">Support batcontrol</a>
   </footer>
 </template>
