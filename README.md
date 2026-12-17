@@ -109,3 +109,8 @@ No. Concurrent inverter control software will cause conflicts. With the `fronius
 **What if I need to change inverter settings while batcontrol is running?**
 
 Shut down batcontrol first, make your changes, then restart it. Changes made through the inverter's local web interface while batcontrol is running may be overwritten on the next cycle.
+
+## Support the project
+
+batcontrol is free and open source. If it helps you save on electricity,
+you can voluntarily support its development via [GitHub Sponsors](https://github.com/sponsors/MaStr).
