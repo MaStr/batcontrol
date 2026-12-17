@@ -2,7 +2,10 @@
 name = "batcontrol"
 dynamic = ["version"]
 description = "Optimize electricity costs by recharging your PV battery when electricity is cheap and solar power is insufficient"
-authors = [{name = "Stephan Mükusch", email = "muexxl@gmx.net"}]
+authors = [
+  {name = "Matthias Strubel", email = "matthias.strubel@aod-rpg.de"},
+  {name = "Stephan Mükusch", email = "muexxl@gmx.net"},
+]
 license = "MIT"
 license-files = ["LICENSE"]
 readme = "README.md"
