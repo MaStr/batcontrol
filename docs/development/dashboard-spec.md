@@ -109,6 +109,9 @@ Labels come from the API, not from a table in the frontend.
   (`target="_blank" rel="noopener"`; the tag carries no `v`, the link text shows `v<version>`).
   Then online state, time of the last evaluation, control source, charge rate in W, and the
   countdown to the next poll.
+- **Footer**: a dimmed text link `Support batcontrol` to
+  `https://github.com/sponsors/MaStr` in a new tab
+  (`target="_blank" rel="noopener noreferrer"`). A plain link only: no badge, image or script.
 
 ## Blocks
 

@@ -91,6 +91,11 @@ config/
 - Verify network connectivity for external API services
 - Ensure correct timezone settings for accurate time-based operations
 
+## 💚 Support the project
+
+batcontrol is free and open source. If it helps you save on electricity,
+you can voluntarily support its development via [GitHub Sponsors](https://github.com/sponsors/MaStr).
+
 ---
 
 📝 **Documentation Status**: This documentation lives in the [`docs/` folder of the batcontrol repository](https://github.com/MaStr/batcontrol/tree/main/docs). If you find outdated information or need additional details, please open an issue or pull request.

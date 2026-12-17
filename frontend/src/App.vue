@@ -115,6 +115,11 @@ const stale = computed(() => !!error.value || status.value?.online === false)
     <SchedulePanel v-if="status.schedule" class="a-schedule" :sch="status.schedule" :now="now" />
   </main>
   <p v-else-if="!error && !needsToken" class="loading">LOADING<span class="blink">_</span></p>
+
+  <footer class="foot">
+    <a class="dim" href="https://github.com/sponsors/MaStr" target="_blank"
+       rel="noopener noreferrer">Support batcontrol</a>
+  </footer>
 </template>
 
 <style scoped>
@@ -133,6 +138,10 @@ const stale = computed(() => !!error.value || status.value?.online === false)
 .ok { color: var(--fg); }
 .bad { color: var(--red); text-shadow: 0 0 6px rgba(255, 85, 68, 0.5); }
 .right { margin-left: auto; }
+
+.foot { padding: 0 16px 16px; text-align: center; font-size: 12px; }
+.foot a { text-decoration: none; }
+.foot a:hover { color: var(--fg); text-decoration: underline; }
 
 .err { color: var(--red); margin: 12px 16px; }
 .loading { margin: 24px 16px; }
