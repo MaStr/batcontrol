@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -715,6 +715,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../peak-shaving/" class="md-nav__link">
         
   
@@ -953,6 +981,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#schedule-24h" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SCHEDULE 24H
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1052,6 +1091,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -1460,6 +1527,90 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1554,6 +1705,17 @@
     <span class="md-ellipsis">
       
         PRICE
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#schedule-24h" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SCHEDULE 24H
       
     </span>
   </a>
@@ -1682,6 +1844,107 @@ energy, and the configured limits.</p>
 <p>The current price, a 24-hour sparkline of hourly means, the cheapest and most expensive hour
 with their times, the spread, and <code>GRID_CHARGE Δ</code> - the price difference a future slot has to
 beat before batcontrol charges from the grid.</p>
+<p>The last two lines are <strong>experimental features</strong>. Hover over them, or tap them on a phone, to see
+the notes behind the <code>*</code>.</p>
+<p><code>BATTERY PRICE</code> is the mean price per kWh of the energy in the battery above MIN_SOC. The notes show
+how much of it came from the grid and from PV, and what it cost. PV counts as free, and grid energy
+is used up first; see <a href="../../integrations/rest-api/#battery-content">how it is booked</a>. It is not
+what batcontrol saves.</p>
+<p><code>EST. SAVINGS 24h</code> estimates what batcontrol saves over the
+<a href="#schedule-24h">schedule</a>. The plan is compared with a <strong>battery without batcontrol</strong>: same
+solar, consumption and price forecast, but it always stores solar surplus and always covers the
+house until it is empty. The savings are the difference in the cost of grid energy.</p>
+<ul>
+<li>Both ways to save count: <strong>charging from the grid</strong> in cheap hours and <strong>holding the battery</strong>
+  for expensive ones. Holding 2 kWh at 0.25 and using them at 0.40 saves 0.30.</li>
+<li><strong>Energy from earlier counts too.</strong> batcontrol keeps track of what a battery without it would
+  contain. In the morning that one is often empty, while the real one still holds energy that was
+  charged or held during the night. It is valued at the grid price of that time: 2 kWh held at
+  0.30 and used at 0.39 save 0.18, also without a grid charge in the plan.</li>
+<li><strong>Solar energy</strong> is free in both cases. Only using it at a better time makes a difference.</li>
+<li><strong>Extra energy left in the battery</strong> at the end of the plan is not valued, neither as cost nor
+  as benefit.</li>
+<li><strong>Displaced solar</strong>: if a grid charge or a PV charge limit means that less solar is stored in
+  the end, that reduces the savings. The value can be negative.</li>
+</ul>
+<p>It is a rough estimate: no conversion losses, neither into nor out of the battery, so the real
+savings from grid charging are lower, and no feed-in tariff or benefit of peak shaving. What the
+other battery would contain is estimated from the state of charge and, while the battery is held
+or charged from the grid, from the forecast. While the real battery is full,
+the other one is assumed to take twice the PV surplus of the forecast; if the sun shines even more
+than that, the savings are too high. It is stored in the data directory
+(<code>accounting/battery.json</code>); after the first start, or when batcontrol was off for more
+than an hour, both batteries start with the same content. The <code>*</code>
+turns amber and the notes say "Not accurate yet" while more than 3 % of the last 24 hours are missing, for example on the day
+after the first start. The value only looks ahead from now and
+is not a daily total, so it drops as the energy is used. It covers the hours the schedule covers:
+when the forecast ends at midnight, only the hours until then count, and the value changes once
+the next day-ahead prices arrive.
+Like the schedule it ignores active interventions; the notes say so while one is active.</p>
+<h3 id="schedule-24h">SCHEDULE 24H<a class="headerlink" href="#schedule-24h" title="Permanent link">&para;</a></h3>
+<p>What batcontrol is expected to do over the next 24 hours: one box per hour, 25 of them - the
+current hour plus the next 24, up to the full hour after now + 24 h - with the simulated state
+of charge as a line above.</p>
+<table>
+<thead>
+<tr>
+<th>Colour</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>amber</td>
+<td>grid charge (mode -1)</td>
+</tr>
+<tr>
+<td>red</td>
+<td>discharge blocked (mode 0)</td>
+</tr>
+<tr>
+<td>turquoise</td>
+<td>PV charge limited, e.g. by peak shaving (mode 8)</td>
+</tr>
+<tr>
+<td>green</td>
+<td>discharge allowed (mode 10), the normal operation</td>
+</tr>
+</tbody>
+</table>
+<p>There are two views, switched with <code>&gt;MARKER&lt;</code> / <code>&gt;QUARTERS&lt;</code>:</p>
+<ul>
+<li><strong>marker</strong> (default on a phone): each hour shows the mode of most of its four quarters; a tie
+  goes to the more important mode (grid charge before blocked before limited before discharge).
+  A mixed hour is hatched, and a bar along the bottom shows a more important mode that lost the
+  majority - a single quarter of grid charging is never hidden.</li>
+<li><strong>quarters</strong> (default on a desktop): four stripes per hour, one per quarter.</li>
+</ul>
+<p>Crossing the 820 px breakpoint switches the view; a view picked by hand is remembered per
+browser for that width. Tap or hover an hour for its four quarters: mode, grid charge rate and
+energy, PV limit, energy from or into the battery, and the SoC. A finger dragged across the
+boxes moves through the hours.</p>
+<p>The plan ends with the forecast. Before the day-ahead prices are published (around 13:00) that
+is usually midnight: a dashed <code>plan until HH:MM</code> line marks the end and the boxes after it stay
+empty. The hours with less than <strong>4 hours</strong> of forecast left after them are dimmed - near the
+end of the forecast the logic cannot see the hours that follow and tends to release the
+battery, so those hours are less reliable.</p>
+<p>How the plan is computed:</p>
+<ul>
+<li>Every 15 minutes, and right after the first control cycle, batcontrol runs its real logic once
+  per upcoming slot, starting from the <strong>current SoC</strong>, with the remaining forecast from that
+  slot on - as the control loop would see it then.</li>
+<li>The SoC follows from the decided mode: PV surplus charges the battery, a deficit is covered
+  from it (unless discharging is blocked), grid charging adds the charge rate, a PV limit caps
+  the charging. The battery is ideal - no losses - and stays within MIN_SOC and MAX_SOC.</li>
+<li>Quarters of the current hour that are already over show what was planned for them.</li>
+<li>Active interventions - a mode set through the API, an evcc discharge block or peak shaving
+  suspension, the grid charge lock - are <strong>ignored</strong>: the plan shows what the logic decides on
+  its own, and a note names the intervention.</li>
+<li>The preview never changes what batcontrol does. It writes nothing to the decision journal or
+  the Decision sensor and does not talk to the inverter.</li>
+</ul>
+<p>The same plan is available as <a href="../../integrations/rest-api/#schedule-preview"><code>GET /api/v1/schedule</code></a>
+and through the MCP tool <code>batcontrol_get_schedule</code>. It is not published on MQTT.</p>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
 <li>The whole UI is English, 24-hour times, decimal point.</li>

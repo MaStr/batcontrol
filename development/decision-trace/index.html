@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -713,6 +713,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../features/max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../features/peak-shaving/" class="md-nav__link">
         
   
@@ -920,6 +948,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -1477,6 +1533,90 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1703,6 +1843,24 @@ explains why something did <strong>not</strong> happen.</p>
 </tr>
 <tr>
 <td><code>grid_recharge</code></td>
+<td><code>charge</code></td>
+<td><code>GRID_RECHARGE_FILL_UP</code> (only <code>type: default_max_charge</code>)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>grid_recharge</code></td>
+<td><code>no_charge</code></td>
+<td><code>FILL_UP_IN_CHEAPER_SLOTS</code> (only <code>type: default_max_charge</code>)</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>grid_recharge</code></td>
+<td><code>no_charge</code></td>
+<td><code>FILL_UP_LIMIT_HOLD</code> (only <code>type: default_max_charge</code>)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>grid_recharge</code></td>
 <td><code>no_charge</code></td>
 <td><code>GRID_CHARGE_LIMIT_REACHED</code>, <code>NO_HIGH_PRICE_SLOTS</code>, <code>HIGH_PRICE_DEMAND_COVERED_BY_PRODUCTION</code>, <code>NO_RECHARGE_REQUIRED</code>, <code>RECHARGE_BELOW_MINIMUM</code></td>
 <td>yes</td>
@@ -1791,6 +1949,32 @@ slots have filled the battery, so <code>higher_price_slots_behind</code>,
   charge 5682 Wh of 8500 Wh, the battery takes 8090 Wh from the grid, so
   2408 Wh fit and are charged now (plus the minimum charge amount), not the
   2818 Wh that are missing.</p>
+<p>With <code>battery_control.type: default_max_charge</code> a charge event fills the
+battery to the grid charge limit (see
+<a href="../../features/max-charge/">Fill the Battery on Cheap Prices</a>). The logic adds
+one record after the rules above:
+- <code>GRID_RECHARGE_FILL_UP</code> (decisive): the current slot is one of the planned
+  cheapest slots and charges its share. Inputs: <code>charge_limit_capacity</code>,
+  <code>fill_energy</code> (Wh missing to the limit), <code>high_price_window</code> (first and last
+  slot of the first hour whose average price is above the threshold, shorter
+  at the end of the horizon),
+  <code>high_price_window_average</code> (its average price), <code>high_price_slot</code> (first
+  slot of that hour above the threshold; the energy is planned before it), <code>charge_slots</code> (planned slots, relative indices),
+  <code>recharge_energy</code> (Wh planned in this slot), <code>remaining_time</code>,
+  <code>charge_rate</code>, <code>max_grid_charge_rate</code>, <code>interval_minutes</code>. It supersedes
+  the earlier <code>discharge</code>/<code>grid_recharge</code> record of the default rules.
+- <code>FILL_UP_IN_CHEAPER_SLOTS</code> (not decisive): a charge event, but cheaper
+  slots do the charging; the decision of the default rules stands. Same
+  inputs without <code>recharge_energy</code>, <code>remaining_time</code> and <code>charge_rate</code>.
+- <code>FILL_UP_LIMIT_HOLD</code> (decisive, mode Avoid Discharge): a charge event, but
+  less than the minimum charge amount is missing to the limit, and the
+  default rules would allow discharging. The battery is held instead of being
+  discharged at the cheap price and recharged a few cycles later. Not used
+  above <code>always_allow_discharge_limit</code>. Inputs: <code>charge_limit_capacity</code>,
+  <code>fill_energy</code>, <code>high_price_window</code>, <code>high_price_window_average</code>,
+  <code>high_price_slot</code>, <code>current_price</code>, <code>stored_energy</code>.</p>
+<p>Without a charge event no record is added, and the trace is the one of
+<code>default</code>.</p>
 <p><code>grid_recharge</code>/<code>no_charge</code> has five reasons for the same outcome, told
 apart purely from <code>high_price_slots</code>/<code>high_price_energy_demand</code>/
 <code>recharge_energy_before_minimum</code> (relative slot indices again, with

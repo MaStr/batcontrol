@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://mastr.github.io/batcontrol/integrations/mcp-server/">
       
       
-        <link rel="prev" href="../rest-api/">
+        <link rel="prev" href="../evcc-optimizer/">
       
       
         <link rel="next" href="../mqtt-api/">
@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -713,6 +713,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../features/max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../features/peak-shaving/" class="md-nav__link">
         
   
@@ -922,6 +950,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -1449,6 +1505,90 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1640,7 +1780,7 @@ the network <strong>and</strong> set a token.</p>
 </tr>
 <tr>
 <td><code>batcontrol_get_battery</code></td>
-<td>SoC, capacities, reserved energy, SoC limits</td>
+<td>SoC, capacities, reserved energy, SoC limits, and what the stored energy cost by origin (grid, PV)</td>
 </tr>
 <tr>
 <td><code>batcontrol_get_current</code></td>
@@ -1652,7 +1792,7 @@ the network <strong>and</strong> set a token.</p>
 </tr>
 <tr>
 <td><code>batcontrol_get_price_forecast</code></td>
-<td>Price per slot in EUR/kWh</td>
+<td>Price per slot in currency/kWh (<code>unit</code>, e.g. <code>EUR/kWh</code>)</td>
 </tr>
 <tr>
 <td><code>batcontrol_get_solar_forecast</code></td>
@@ -1673,6 +1813,10 @@ the network <strong>and</strong> set a token.</p>
 <tr>
 <td><code>batcontrol_get_peak_shaving</code></td>
 <td>Whether peak shaving ran, was suspended by evcc, and which PV charge limit it set</td>
+</tr>
+<tr>
+<td><code>batcontrol_get_schedule</code></td>
+<td>The expected mode and simulated SoC per slot for the next 24 hours: when it charges from the grid, whether the battery lasts the evening, and the estimated savings of that plan</td>
 </tr>
 <tr>
 <td><code>batcontrol_list_inverters</code></td>
@@ -1712,6 +1856,9 @@ several hundred slots it has to pay for. For "when is it cheapest" questions
   does not know that the oven is on.</li>
 <li>The decision journal lives in memory. After a restart it is empty, and it holds a few hundred
   entries at most - it is not a history.</li>
+<li>The schedule (<code>batcontrol_get_schedule</code>) is a simulation with an ideal battery on the same
+  forecasts. It ignores active interventions (it names them) and ends with the forecast - before
+  the day-ahead prices are out, often at midnight.</li>
 <li>Before the first control cycle every tool answers "no data yet" rather than guessing.</li>
 </ul>
 <h2 id="security">Security<a class="headerlink" href="#security" title="Permanent link">&para;</a></h2>
@@ -1759,7 +1906,7 @@ local endpoint - set a token whenever the endpoint is reachable from a browser o
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../rest-api/" class="md-footer__link md-footer__link--prev" aria-label="Previous: REST API">
+          <a href="../evcc-optimizer/" class="md-footer__link md-footer__link--prev" aria-label="Previous: evcc Optimizer">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -1769,7 +1916,7 @@ local endpoint - set a token whenever the endpoint is reachable from a browser o
                 Previous
               </span>
               <div class="md-ellipsis">
-                REST API
+                evcc Optimizer
               </div>
             </div>
           </a>

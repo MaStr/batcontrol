@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -605,6 +605,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#logic-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logic Types
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Logic Types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        default
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#default_max_charge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        default_max_charge
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#price-based-decision-making" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1123,6 +1162,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../features/max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../features/peak-shaving/" class="md-nav__link">
         
   
@@ -1330,6 +1397,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -1738,6 +1833,90 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1932,6 +2111,45 @@
     <span class="md-ellipsis">
       
         Mode -1: CHARGE FROM GRID (Active Charging)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logic-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logic Types
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Logic Types">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        default
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#default_max_charge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        default_max_charge
       
     </span>
   </a>
@@ -2239,10 +2457,73 @@
   charge the required energy at <code>max_grid_charge_rate</code> - see
   <a href="../../features/battery-control-expert/#when-grid-charging-starts">When grid charging starts</a></li>
 <li><strong>Losses</strong>: Charge/discharge losses are not modelled as energy. They are only approximated: <code>min_price_difference</code> has to cover them economically, and <code>charge_rate_multiplier</code> raises the charge power</li>
+<li><strong>Amount</strong>: depends on the logic type, see below</li>
+</ul>
+<h2 id="logic-types">Logic Types<a class="headerlink" href="#logic-types" title="Permanent link">&para;</a></h2>
+<p><code>battery_control.type</code> selects how much is charged from the grid. Everything
+else - the modes above, the discharge reserve, peak shaving, evcc and the API
+overrides - is the same for all types.</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Grid charging</th>
+<th>Uses consumption and solar forecast for the amount</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>default</code></td>
+<td>Only the energy the upcoming expensive slots need, minus what is stored and what solar is forecast to deliver; at least up to <code>min_grid_charge_soc</code> if set</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>default_max_charge</code></td>
+<td>On every economical charge event up to <code>max_charging_from_grid_limit</code>, spread over the cheapest slots before the expensive ones</td>
+<td>no, only the prices decide</td>
+</tr>
+<tr>
+<td><code>next</code></td>
+<td>historical alias of <code>default</code></td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<h3 id="default"><code>default</code><a class="headerlink" href="#default" title="Permanent link">&para;</a></h3>
+<p>The economically optimal choice according to the forecasts. It charges as late
+as possible and only as much as needed; if the forecast is right, no energy is
+bought that would later be exported or not used. Depending on the day this is a
+few hundred Wh or several kWh.</p>
+<h3 id="default_max_charge"><code>default_max_charge</code><a class="headerlink" href="#default_max_charge" title="Permanent link">&para;</a></h3>
+<p>For users who want the battery as full as possible whenever grid charging pays
+off. A charge event is a later hour (sliding window of four 15-minute slots)
+whose average price is above the current price by at least the minimum price
+difference; a single expensive 15-minute slot is not enough. The forecasts
+are not used. The missing energy up to
+<code>max_charging_from_grid_limit</code> is planned over the cheapest slots before that
+slot (several slots at 15-minute resolution); the current slot charges only if
+it is one of them. Details and an example:
+<a href="../../features/max-charge/">Fill the Battery on Cheap Prices</a>.</p>
+<p>Keep in mind:</p>
+<ul>
+<li><strong>Solar is not taken into account for the amount.</strong> The battery is filled
+  even if PV would fill it later the same day; a cheap night before a sunny day
+  means grid energy now and more feed-in later.</li>
+<li><strong>Consumption is not taken into account either.</strong> Only the prices decide
+  about a charge event; the battery is filled even if the stored energy
+  already covers the expensive hours.</li>
+<li><strong>It overrides "discharge allowed".</strong> In a planned slot the battery charges
+  from the grid even if <code>default</code> would allow discharging because the reserve
+  is covered. At the grid charge limit it holds the battery during a charge
+  event instead of discharging it.</li>
+<li><strong>Cheaper slots after the expensive hour are not considered.</strong></li>
+<li>Without a charge event the behaviour is identical to <code>default</code>.</li>
+<li>The evcc optimizer API (<code>python -m batcontrol.evopt</code>) always simulates
+  <code>default</code>.</li>
 </ul>
 <h2 id="price-based-decision-making">Price-Based Decision Making<a class="headerlink" href="#price-based-decision-making" title="Permanent link">&para;</a></h2>
 <h3 id="key-parameters">Key Parameters<a class="headerlink" href="#key-parameters" title="Permanent link">&para;</a></h3>
-<p><strong><code>min_price_difference</code></strong> (absolute): Minimum price difference in Euro to justify grid charging
+<p><strong><code>min_price_difference</code></strong> (absolute): Minimum price difference in your tariff currency per kWh (<a href="../../configuration/dynamic-tariff-provider/#currency"><code>utility.currency</code></a>, default EUR) to justify grid charging
 - Example: 0.05 means current price must be ≥5 cents lower than future price
 - It also ends the look-ahead window used for the discharge reserve, see <a href="../../features/price-difference-calculation/#discharge-reserve-and-grid-recharge-use-different-comparisons">Price Difference Calculation</a></p>
 <p><strong><code>min_price_difference_rel</code></strong> (relative): Percentage-based price difference threshold
@@ -2258,7 +2539,8 @@
 <h3 id="soc-state-of-charge-limits">SOC (State of Charge) Limits<a class="headerlink" href="#soc-state-of-charge-limits" title="Permanent link">&para;</a></h3>
 <p><strong><code>always_allow_discharge_limit</code></strong> (default: 90%)
 - Above this SOC, battery always discharges freely
-- Prevents over-charging and ensures availability</p>
+- Prevents over-charging and ensures availability
+- <code>0</code> is rejected at startup, it would switch the price based control off</p>
 <p><strong><code>max_charging_from_grid_limit</code></strong> (default: 80%)
 - Maximum SOC for grid charging
 - Must be lower than discharge limit to prevent oscillation</p>

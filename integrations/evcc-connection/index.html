@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -713,6 +713,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../features/max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../features/peak-shaving/" class="md-nav__link">
         
   
@@ -922,6 +950,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -1358,6 +1414,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#when-evcc-stops-sending-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When evcc Stops Sending Updates
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1760,6 +1827,90 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2038,6 +2189,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#when-evcc-stops-sending-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When evcc Stops Sending Updates
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2267,6 +2429,13 @@
 <li><code>evcc/loadpoints/2/charging</code> (for loadpoint 2)</li>
 <li>Add more loadpoints as needed for your setup</li>
 </ul>
+<div class="admonition tip">
+<p class="admonition-title">evcc can also ask batcontrol for its plan</p>
+<p>Besides this MQTT connection, a separate program from the batcontrol package
+(<code>python -m batcontrol.evopt</code>, with its own configuration file) can serve evcc's optimizer
+API, so evcc's plan shows what the battery logic will do. This is experimental. See
+<a href="../evcc-optimizer/">evcc Optimizer</a>.</p>
+</div>
 <h2 id="advanced-configuration">Advanced Configuration<a class="headerlink" href="#advanced-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="nt">evcc</span><span class="p">:</span>
@@ -2280,8 +2449,8 @@
 <span class="w">  </span><span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8883</span>
 <span class="w">  </span><span class="nt">tls</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 <span class="w">  </span><span class="nt">cafile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/etc/ssl/certs/ca-certificates.crt</span><span class="w">   </span><span class="c1"># path to CA certificate (required when tls: true)</span>
-<span class="w">  </span><span class="nt">certfile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/etc/ssl/certs/client.crt</span><span class="w">           </span><span class="c1"># path to client certificate (optional, for mutual TLS)</span>
-<span class="w">  </span><span class="nt">keyfile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/etc/ssl/certs/client.key</span><span class="w">            </span><span class="c1"># path to client private key (optional, for mutual TLS)</span>
+<span class="w">  </span><span class="c1"># certfile: /etc/ssl/certs/client.crt         # only for mutual TLS</span>
+<span class="w">  </span><span class="c1"># keyfile: /etc/ssl/certs/client.key          # only for mutual TLS</span>
 </code></pre></div>
 <table>
 <thead>
@@ -2312,10 +2481,18 @@
 <td>string</td>
 <td>Path to the client private key file. Optional; required for mutual TLS (must be set together with <code>certfile</code>)</td>
 </tr>
+<tr>
+<td><code>ciphers</code></td>
+<td>string</td>
+<td>Optional OpenSSL cipher string (e.g. <code>ECDHE+AESGCM</code>); default: Python's ssl defaults</td>
+</tr>
 </tbody>
 </table>
 <blockquote>
-<p><strong>Note</strong>: <code>certfile</code> and <code>keyfile</code> must both be set or both be absent — partial mutual TLS configuration raises an error at startup.</p>
+<p><strong>Note</strong>: <code>certfile</code> and <code>keyfile</code> must both be set or both be absent — partial mutual TLS configuration raises an error at startup.
+All configured files must exist; otherwise batcontrol stops at startup with an error naming the
+missing file (e.g. <code>evcc: certfile not found or not a file: /etc/ssl/certs/client.crt</code>). Leave <code>certfile</code> and
+<code>keyfile</code> unset unless your broker requires client certificates.</p>
 </blockquote>
 <h3 id="battery-management-options">Battery Management Options<a class="headerlink" href="#battery-management-options" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="nt">evcc</span><span class="p">:</span>
@@ -2386,6 +2563,8 @@
 <h3 id="buffer-soc-optional">Buffer SOC (Optional)<a class="headerlink" href="#buffer-soc-optional" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>evcc/site/bufferSoc</code> - Dynamic discharge threshold (integer 0-100)</li>
+<li><code>0</code> would allow discharging at every SoC, so batcontrol uses <code>1</code> (1 %) instead and logs a warning.</li>
+<li>Values outside 0-100 are ignored with a warning; the current limit stays.</li>
 </ul>
 <h2 id="behavior-during-ev-charging">Behavior During EV Charging<a class="headerlink" href="#behavior-during-ev-charging" title="Permanent link">&para;</a></h2>
 <h3 id="when-charging-starts">When Charging Starts<a class="headerlink" href="#when-charging-starts" title="Permanent link">&para;</a></h3>
@@ -2394,6 +2573,10 @@
 <li><strong>Limit Adjustment</strong>: If <code>battery_halt_topic</code> configured, discharge limit is temporarily set to buffer SOC</li>
 <li><strong>Logging</strong>: Batcontrol logs: <code>"evcc is charging, set block"</code> (only if blocking enabled)</li>
 </ol>
+<p>If the block arrives while batcontrol is in the middle of an evaluation, it is
+applied right after that evaluation, so the evaluation cannot switch the
+battery back to discharging. See
+<a href="../../development/threading/">Threading and Control Lock</a>.</p>
 <h3 id="when-charging-stops">When Charging Stops<a class="headerlink" href="#when-charging-stops" title="Permanent link">&para;</a></h3>
 <ol>
 <li><strong>Battery Unblocking</strong>: Battery discharge blocking is removed</li>
@@ -2407,6 +2590,19 @@
 <li><strong>Limit Restoration</strong>: Original settings are restored</li>
 <li><strong>Logging</strong>: Batcontrol logs: <code>"evcc went offline"</code> and <code>"evcc was charging, remove block"</code></li>
 </ol>
+<h3 id="when-evcc-stops-sending-updates">When evcc Stops Sending Updates<a class="headerlink" href="#when-evcc-stops-sending-updates" title="Permanent link">&para;</a></h3>
+<p>evcc repeats <code>charging</code> and <code>connected</code> on every update of a loadpoint, also when nothing changed: every 30 seconds with the default evcc <code>interval</code>. evcc updates one loadpoint per interval, in turn, so with two loadpoints each one is repeated every 60 seconds. All active loadpoints in evcc count, including heat pumps and loadpoints that are not configured in batcontrol. Batcontrol relies on these updates: evcc <code>interval</code> x number of loadpoints has to stay well below 10 minutes.</p>
+<p>If a <code>true</code> is not repeated for <strong>10 minutes</strong>, batcontrol no longer trusts it. This covers the case that evcc disappears without an <code>offline</code> message, for example because the broker went down at the same time:</p>
+<ol>
+<li><strong>Check in every evaluation</strong>: The evaluation (every 3 minutes) drops the outdated value, so a block ends 10 to 13 minutes after the last update</li>
+<li><strong>Block and Limits</strong>: If no other loadpoint is charging, the discharge block is removed and the original limits are restored. The same evaluation decides the new mode, unless an API override or a forecast error keeps the current one for now</li>
+<li><strong>Peak Shaving</strong>: An outdated <code>connected</code> no longer suspends <a href="../../features/peak-shaving/">peak shaving</a></li>
+<li><strong>Logging</strong>: Batcontrol logs: <code>"evcc has not confirmed evcc/loadpoints/1/charging for 612 s, ignoring its last value"</code> and <code>"evcc no longer confirms charging, remove block"</code></li>
+</ol>
+<p>The next <code>true</code> sets the block again.</p>
+<p><strong>evcc is running, but sends no update</strong>: evcc skips the update of a loadpoint while it cannot read its meters (for example the grid meter) or the charger. If this lasts longer than 10 minutes, the block ends although the car may still be charging. It is set again with the next <code>true</code>.</p>
+<p><strong>Interrupted connections</strong>: A short interruption between batcontrol and the broker, or a short broker outage, does not lift the block. After a reconnect, the values retained by the broker apply immediately. If evcc is gone and the broker still holds an old <code>true</code>, a reconnect of batcontrol therefore blocks the battery again for 10 to 13 minutes. If evcc itself loses the connection, the broker sends <code>offline</code> and the block ends at once, see above.</p>
+<p>If something other than evcc publishes the <code>charging</code> topic, it has to repeat the value regularly as well.</p>
 <h2 id="example-configurations">Example Configurations<a class="headerlink" href="#example-configurations" title="Permanent link">&para;</a></h2>
 <h3 id="single-loadpoint-setup">Single Loadpoint Setup<a class="headerlink" href="#single-loadpoint-setup" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="nt">evcc</span><span class="p">:</span>
@@ -2458,6 +2654,11 @@
 <h3 id="common-issues">Common Issues<a class="headerlink" href="#common-issues" title="Permanent link">&para;</a></h3>
 <ol>
 <li><strong>Connection Failed</strong></li>
+<li>At startup batcontrol tries to reach the evcc broker 5 times, 10 seconds apart.
+     If it is still unreachable, or does not accept the connection (credentials, TLS),
+     batcontrol restores the inverter settings and exits with an error (exit code 1),
+     like for the <a href="../mqtt-api/#connection-reliability">MQTT API</a>. Let Docker, the Home
+     Assistant add-on watchdog or systemd restart it.</li>
 <li>Verify evcc MQTT broker settings match batcontrol configuration</li>
 <li>Check network connectivity between batcontrol and MQTT broker</li>
 <li>
@@ -2492,6 +2693,7 @@
 <li><code>"evcc is charging, set block"</code> - battery blocking activated</li>
 <li><code>"Enabling battery threshold management"</code> - buffer SOC feature active</li>
 <li><code>"New battery_halt value: 50"</code> - buffer SOC updated</li>
+<li><code>"evcc has not confirmed ... for ... s, ignoring its last value"</code> - no update from evcc for 10 minutes, see <a href="#when-evcc-stops-sending-updates">When evcc Stops Sending Updates</a></li>
 </ul>
 <h2 id="integration-with-home-assistant">Integration with Home Assistant<a class="headerlink" href="#integration-with-home-assistant" title="Permanent link">&para;</a></h2>
 <p>When using both batcontrol and evcc with Home Assistant:</p>

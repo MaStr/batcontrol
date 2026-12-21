@@ -50,13 +50,13 @@ An error keeps the envelope's shape but carries a code instead of data:
   "detail": "No completed control cycle yet. ..." }
 ```
 
-The codes the dashboard has to handle: `no_data_yet` (503, before the first control cycle), `not_found` (404, e.g. an empty decision journal), and a 422 for an invalid query parameter.
+The codes the dashboard has to handle: `no_data_yet` and `forecast_expired` (503, nothing to show yet), `not_found` (404, e.g. an empty decision journal) and `unauthorized` (401, ask for the token). `api.js` decides on `error`, not on the status alone: an optional resource answering `no_data_yet`, `forecast_expired` or `not_found` is drawn as empty, while a 404 or 503 without the envelope comes from a proxy in front of batcontrol and is shown as an error. The full code list is in the [REST API reference](https://mastr.github.io/batcontrol/integrations/rest-api/index.md).
 
 ### Forecast slots and paging
 
 A forecast series carries its slots plus `total_count`, `returned_count`, `offset`, `has_more` and `next_offset`. The dashboard omits `limit` and takes the whole horizon - it draws a 24 h sparkline and needs the data anyway. The paging exists for the MCP tools, which default to 24 h to keep an assistant's context small; see the [MCP specification](https://mastr.github.io/batcontrol/development/mcp-spec/index.md).
 
-Each slot is `{slot, time_start, time_end, value, power_w?}`. `value` is EUR/kWh for prices and **Wh per slot** for energy series; `power_w` is the average power over the slot and only appears on energy series. At 15-minute resolution those two numbers differ by a factor of four, so the dashboard must pick deliberately: Wh for energy totals, `power_w` for anything labelled W.
+Each slot is `{slot, time_start, time_end, value, power_w?}`. `value` is currency/kWh for prices (`unit`, e.g. `EUR/kWh`) and **Wh per slot** for energy series; `power_w` is the average power over the slot and only appears on energy series. At 15-minute resolution those two numbers differ by a factor of four, so the dashboard must pick deliberately: Wh for energy totals, `power_w` for anything labelled W.
 
 All values arrive **typed**: numbers are numbers, timestamps are epoch milliseconds. The entire mapping from API payload to view model happens in `src/lib/api.js -> normalize()`. Components never read raw JSON.
 
@@ -75,9 +75,11 @@ Labels come from the API, not from a table in the frontend.
 
 ## Layout
 
-- **Mobile** (< 820 px), stacked: **DECISION** -> **SOC grid** -> **PRICE**.
-- **Desktop**: SOC grid on the left, DECISION on the right with PRICE below it.
+- **Mobile** (< 820 px), stacked: **DECISION** -> **SCHEDULE 24H** -> **SOC grid** -> **PRICE**.
+- **Desktop**: SOC grid on the left, DECISION on the right with PRICE below it, SCHEDULE 24H below both over the full width.
+- SCHEDULE 24H is only rendered when `/api/v1/schedule` returns a plan.
 - **Header**: `BATCONTROL` followed by the version, dimmed like the eval line, linking to `https://github.com/MaStr/batcontrol/releases/tag/<version>` in a new tab (`target="_blank" rel="noopener"`; the tag carries no `v`, the link text shows `v<version>`). Then online state, time of the last evaluation, control source, charge rate in W, and the countdown to the next poll.
+- **Footer**: a dimmed text link `Support batcontrol` to `https://batcontrol.software/sponsor` in a new tab (`target="_blank" rel="noopener noreferrer"`). A plain link only: no badge, image or script.
 
 ## Blocks
 
@@ -91,7 +93,7 @@ Labels come from the API, not from a table in the frontend.
 - Values are formatted for humans:
   - Slot lists (integer arrays such as `higher_price_slots`) collapse to a clickable `>329 SLOTS<`. Expanding prints one line per slot with its from-to time (`2 Thu 15:00-15:15`). Slot 0 is the interval containing the decision timestamp, each slot is `interval_minutes` long.
   - Single slot values (`*_slot`, `recharge_window_end`) get their time in brackets.
-  - `*price*` as EUR, `*energy*` and `demand` as rounded Wh, `charge_rate` and `value` as W, modes with their label.
+  - `*price*` in the configured currency (`current.price.currency`, `€` for EUR, the ISO code otherwise), `*energy*` and `demand` as rounded Wh, `charge_rate` and `value` as W, modes with their label.
 - All `>...<` buttons share the global `.toggle` class.
 - Bottom row: the **mode** label large on the left (with its own `since ...`), the **SoC** in percent large on the right.
 
@@ -120,9 +122,25 @@ Below that, as text: RESERVED (raw value, plus `-> max. x kWh up to always_allow
 
 ### PRICE
 
-- Current price large, in EUR/kWh, from `/api/v1/current`.
+- Current price large, in currency/kWh, from `/api/v1/current`. The currency comes from `current.price.currency` (`utility.currency`); EUR is shown as `€`, any other currency by its ISO code (`0.950 SEK/kWh`).
 - Sparkline over the next 24 h from hourly means, drawn with the block characters `_,.-~=#` equivalents (`U+2581` to `U+2588`), axis labels now / +12h / +24h.
 - MIN 24h and MAX 24h each with their time and **SPREAD 24h = max - min**, all from `/api/v1/price/status`, and **GRID_CHARGE delta = `min_dynamic_price_difference`**.
+- **BATTERY PRICE** below GRID_CHARGE: `content.average_price` from `/api/v1/battery`, with energy and cost per account (grid, PV) in its notes. Hidden while `content` is null, `—` for an empty battery. Not on MQTT yet.
+- **EST. SAVINGS 24h** as the last line: `estimated_savings` from `/api/v1/schedule`, computed in `schedule_simulation._estimate_savings` against a battery that is always in mode
+- That battery is tracked across cycles (`battery_accounting.py`, reporting only, never read by the control loop), so energy charged or held before the plan counts. Hidden without a plan. Not on MQTT, like the rest of `/schedule`.
+- Both carry a `*` (`NotesLine.vue`), amber while the data quality (`content.data_quality`, `estimated_savings_quality`) is not `accurate`. The notes behind it (experimental, the missing data, what it is based on, what is not included, and the ignored override while `overrides` is not empty) open on mouse hover or on a tap/click on the line, and close with Escape or a click outside.
+
+### SCHEDULE 24H
+
+Source: `/api/v1/schedule` (`scheduleView()` in `lib/api.js`, boxes in `lib/schedule.js`).
+
+- **25 hour boxes**: the current local hour plus 24. The hour start is computed from the instant, not with `setMinutes(0)`, so the repeated hour at the end of DST is not mistaken for its first occurrence. Slots are bucketed into quarters by position; a 60-minute slot fills all four.
+- **Colour by mode**: -1 `--amber`, 0 `--red`, 8 turquoise `#2de2e6`, 10 `--cell-on`. Importance is the mode value times -1 (-1 > 0 > 8 > 10).
+- **Views**: `marker` (majority, tie to the more important mode, hatched when mixed, a 6 px bar in the colour of a more important mode that lost) is the default below 820 px; `quarters` (four stripes) above. A `matchMedia` change switches the view; a manual choice is stored in `localStorage` per width class (`batcontrol.scheduleVariant.narrow|wide`), wrapped in try/catch.
+- **Popover** per hour, keyed by the hour start (not the box index - the boxes shift every hour): tap or click pins it, mouse hover previews it, Escape or a click outside closes both. The whole column of an hour (SoC area plus box, about 80 px) is the touch target, and a horizontal drag scrubs across the hours (`touch-action: pan-y`). Keyboard access goes through the box buttons (`aria-expanded`, `aria-controls`, a label naming every planned mode).
+- **SoC line**: 50 px for 0-100 % (1 px = 2 %), MIN/MAX dashed. Each segment starts at the slot's `soc_start_percent`; it breaks where the plan jumps from the planned past quarters to the real SoC.
+- **Horizon**: a dashed amber `plan until HH:MM` line at `horizon_end`; boxes whose last quarter has less than 4 h `lookahead_hours` are dimmed (opacity 0.4); boxes without a plan are empty and dashed.
+- `overrides` is shown as a note: "preview ignores: API mode, ...".
 
 ## Look: green-screen terminal
 
@@ -179,12 +197,15 @@ Every value batcontrol publishes on MQTT has a counterpart in the REST API (and 
 | `forecast_min_battery_wh`                                                                               | `/solar` `forecast_min_battery_wh`                                                                          |
 | `peak_shaving/enabled`                                                                                  | `/config` `peak_shaving.enabled`, `/peak-shaving` `enabled`                                                 |
 | `peak_shaving/allow_full_battery_after`                                                                 | `/config` `peak_shaving.allow_full_battery_after`                                                           |
-| `peak_shaving/price_limit`                                                                              | `/config` `peak_shaving.price_limit` (null instead of MQTT's -1)                                            |
+| `peak_shaving/price_limit`                                                                              | `/config` `peak_shaving.price_limit` (null instead of MQTT's `None`)                                        |
+| `peak_shaving/price_active`                                                                             | `/config` `peak_shaving.price_active`                                                                       |
 | `peak_shaving/charge_limit`                                                                             | `/peak-shaving` `charge_limit_w`                                                                            |
 | `FCST/prices`, `FCST/production`, `FCST/consumption`, `FCST/net_consumption`                            | `/forecast`, `/forecast/{series}`                                                                           |
 | `inverters/<id>/SOC`, `stored_energy`, `stored_usable_energy`, `free_capacity`, `max_capacity`          | `/inverter/{id}`                                                                                            |
 | `inverters/<id>/capacity`, `min_soc`, `max_soc`, `max_grid_charge_rate`, `max_pv_charge_rate` (Fronius) | `/inverter/{id}`                                                                                            |
 | `inverters/<id>/em_mode`, `em_power` (Fronius)                                                          | `/inverter/{id}` `extra`                                                                                    |
+
+The other direction does not hold everywhere: `/schedule` has no MQTT counterpart on purpose (maintainer decision, 2026-11-24) - a 100-slot plan every 15 minutes is no sensor value.
 
 Not mapped on purpose: the Home Assistant discovery messages (`homeassistant/...`) are MQTT plumbing, not values, and the `*/set` topics are inputs - the REST API is read-only.
 

@@ -5,7 +5,7 @@ timezone: Europe/Berlin #your time zone. not optional.
 time_resolution_minutes: 60 # Time resolution for forecasts: 15 (quarter-hourly) or 60 (hourly). Default: 60
 loglevel: debug
 logfile_enabled: true
-log_everything: false # if false debug messages from fronius.auth and urllib3.connectionpool will be suppressed
+log_everything: false # if false, chatty libraries (fronius.auth, urllib3, websockets, mcp, sse_starlette) log only warnings or info
 max_logfile_size: 200 #kB
 logfile_path: logs/batcontrol.log
 ```
@@ -60,7 +60,18 @@ The recommended settings are `info` and `debug`. To reduce the noise in the defa
 log_everything: false
 ```
 
-Setting this to `true`, the logmessage from Fronius authentication logic + HTTP-Requests are visible in the logfile. These are very verbose messages, which is the reason to only enable it for debugging purposes.
+Setting this to `true`, the messages of these chatty loggers are visible in the logfile:
+
+| Logger                                                                            | With `false`   |
+| --------------------------------------------------------------------------------- | -------------- |
+| `batcontrol.inverter.fronius.auth` (Fronius authentication)                       | info and above |
+| `urllib3.connectionpool` (every HTTP request)                                     | warnings only  |
+| `websockets.protocol`, `websockets.client`, `asyncio`                             | warnings only  |
+| `batcontrol.forecastconsumption.forecast_homeassistant.details`, `.communication` | info and above |
+| `mcp` and everything below it (one line per MCP request)                          | warnings only  |
+| `sse_starlette.sse` (every event of an MCP streaming response)                    | warnings only  |
+
+These are very verbose messages, which is the reason to only enable it for debugging purposes.
 
 ### Enable / Disable logfile
 
@@ -82,6 +93,7 @@ Amount of logsize bevore a logswitch is applied. The logs switches from log.1 to
 
 ```
 battery_control:
+  type: default
   min_price_difference: 0.05 
   min_price_difference_rel: 0.10
   always_allow_discharge_limit: 0.90
@@ -91,7 +103,13 @@ battery_control:
   min_recharge_amount: 100
 ```
 
-Details about the Price configuration can be found on [price difference calculation](https://mastr.github.io/batcontrol/features/price-difference-calculation/index.md) page. `always_allow_discharge_limit` & `max_charging_from_grid_limit` is explained [here](https://mastr.github.io/batcontrol/getting-started/how-batcontrol-works/index.md).
+`type` selects the logic:
+
+- `default` (default): charges from the grid only the energy the upcoming expensive hours need.
+- `default_max_charge`: like `default`, but every economical grid charge event fills the battery up to `max_charging_from_grid_limit`, spread over the cheapest slots before the expensive hours. Ignores the solar and consumption forecast for the amount. See [Logic Types](https://mastr.github.io/batcontrol/getting-started/how-batcontrol-works/#logic-types) and [Fill the Battery on Cheap Prices](https://mastr.github.io/batcontrol/features/max-charge/index.md).
+- `next`: historical alias of `default`, same behaviour.
+
+Details about the Price configuration can be found on [price difference calculation](https://mastr.github.io/batcontrol/features/price-difference-calculation/index.md) page. `always_allow_discharge_limit` & `max_charging_from_grid_limit` is explained [here](https://mastr.github.io/batcontrol/getting-started/how-batcontrol-works/index.md). `always_allow_discharge_limit: 0` (or a negative value) is rejected at startup: it would allow discharging at every SoC, so batcontrol would never control anything. `1.0` allows discharging freely only at a full battery.
 
 `min_grid_charge_soc` is optional. When set as a ratio, for example `0.55`, it is a minimum SoC that batcontrol secures from the grid **independent of the forecast demand**. Leave it unset to keep the default behavior.
 
@@ -125,7 +143,7 @@ battery_control_expert:
   production_offset_percent: 1.0
   preserve_min_grid_charge_soc: false
   market_price_refresh_time: "12:30"
-  max_forecast_hours: 0
+  max_forecast_hours: 24
 ```
 
 These expert parameters allow fine-tuning of Batcontrol's behavior. See [Battery Control Expert](https://mastr.github.io/batcontrol/features/battery-control-expert/index.md) for detailed explanations of each parameter:
@@ -140,4 +158,42 @@ These expert parameters allow fine-tuning of Batcontrol's behavior. See [Battery
 | `production_offset_percent`                  | float   | 1.0     | Multiplier to adjust solar production forecast (1.0 = no change, 0.8 = 80%, etc.)                                                                                                                                                                             |
 | `preserve_min_grid_charge_soc`               | boolean | false   | Also preserve `min_grid_charge_soc` as reserved battery energy during cheap/pre-expensive windows                                                                                                                                                             |
 | `market_price_refresh_time`                  | string  | "12:30" | UTC time ("HH:MM") of the daily forced price refresh that picks up newly published next-day prices. An invalid value aborts startup                                                                                                                           |
-| `max_forecast_hours`                         | float   | 0       | Use at most this many hours of the forecasts, for example `48`. `0` does not limit the horizon                                                                                                                                                                |
+| `max_forecast_hours`                         | float   | 24      | Use at most this many hours of the forecasts, for example `48`. `0` does not limit the horizon                                                                                                                                                                |
+
+## Configuration check at startup (with 0.11.1)
+
+The first thing batcontrol does at startup is to check `time_resolution_minutes`, `timezone`, `battery_control`, `battery_control_expert`, `peak_shaving`, `inverter` and, if enabled, `mqtt` and `evcc`. It reports all findings at once in the log, with the prefix `[Config]`. The tariff, solar and consumption forecast settings are checked right after that, when the providers are created; this also happens before batcontrol connects to the inverter. The check is part of moving the configuration to typed models ([plan](https://mastr.github.io/batcontrol/development/pydantic-config-migration/index.md)).
+
+**Warnings** - the value is used as before, but it is very likely wrong:
+
+| Key                                                                | Warning when                                                           | Typical cause                                                                                   |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `always_allow_discharge_limit`                                     | above 1                                                                | `90` instead of `0.90` - Always-Allow would never trigger (0 and below stop startup, see below) |
+| `max_charging_from_grid_limit`                                     | outside 0..1                                                           | `80` instead of `0.80`                                                                          |
+| `min_price_difference`, `min_price_difference_rel`                 | below 0                                                                |                                                                                                 |
+| `min_recharge_amount`                                              | below 0                                                                |                                                                                                 |
+| `battery_control_expert.round_price_digits`                        | below 0                                                                | a negative value rounds every price to 0, so no grid charging happens                           |
+| `battery_control_expert.production_offset_percent`                 | above 2.0                                                              | `80` instead of `0.8`; MQTT and the API accept only 0..2                                        |
+| inverter `max_soc`                                                 | below `always_allow_discharge_limit` (not checked for `1.0` and above) | the battery never reaches the SoC above which discharging is always allowed                     |
+| inverter numbers, e.g. `max_pv_charge_rate`                        | `true` or `false`                                                      | it is used as 1 or 0                                                                            |
+| inverter `max_pv_charge_rate` in a list of inverters               | not a number, after an inverter without a limit                        | the value is not used, because the whole group has no limit                                     |
+| `evcc` topics                                                      | empty, or a wildcard in the wrong place                                | batcontrol runs, but receives nothing from evcc                                                 |
+| any key `battery_control` and `battery_control_expert` do not know | always                                                                 | a typo, e.g. `production_ofset_percent`, which batcontrol would otherwise ignore silently       |
+
+The ranges of `battery_control` and `battery_control_expert` are the same ones that the MQTT/API setters already enforce.
+
+**Numbers given as text** are accepted: `"0.05"` (in quotes) or `" 60 "` is used as the number. The Home Assistant add-on delivers some numbers that way. This applies to all numeric keys of `battery_control`, `battery_control_expert` and `peak_shaving` and to the charge rates, `capacity`, `min_soc`, `max_soc`, `outage_tolerance_minutes`, `cache_ttl` and the Modbus settings (`port`, `unit_id`, `meter_unit_id`, `revert_seconds`) of the inverter. It needs no action and is not reported.
+
+**Errors** - values batcontrol cannot use, for example a text that is not a number such as `"abc"` or `"0,05"` for `min_price_difference`, or an empty value. Batcontrol starts with them, but fails later in the control cycle.
+
+**Always stops startup**, independent of the mode below. Batcontrol logs the reason (level `CRITICAL`, prefix `[Config]`) and exits with code 1 before it connects to the inverter, so the inverter settings stay untouched:
+
+- Values batcontrol cannot start with, for example `min_grid_charge_soc: 55` instead of `0.55`, `round_price_digits: four`, `peak_shaving.allow_full_battery_after: 24`, an unknown `timezone` or inverter type, two Fronius entries with the same address, `tls: true` for `mqtt` without a usable `cafile`, or a `password` that is a number (put it in quotes: `"12345"`). They stopped batcontrol before as well, but some of them only after the inverter settings had been changed.
+- `always_allow_discharge_limit` of `0` or below (e.g. `-0.1`, also given as text). With it discharging is always allowed and the price based control never runs. `false` counts as `0` here. The MQTT/API setter rejects `0` as well and keeps the current value.
+
+The environment variable `BATCONTROL_CONFIG_VALIDATION` controls how errors are handled:
+
+- `warn` (default): errors are logged, batcontrol starts as it did before. A configuration that started with an earlier version keeps starting.
+- `strict`: batcontrol stops at startup with a message that names the key. Warnings stay warnings.
+
+For `time_resolution_minutes` only `15` and `60` are accepted, also as text (`"15"`, as the Home Assistant add-on delivers it, or `" 15 "`). Any other value, or a text that is not a number (e.g. `"quarter"`), stops startup with a message that names the key and the allowed values.

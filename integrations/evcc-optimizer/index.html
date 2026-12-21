@@ -1,0 +1,2753 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Optimize your electricity costs by re-charging your PV battery when electricity is cheap and there is not enough solar power available.">
+      
+      
+      
+        <link rel="canonical" href="https://mastr.github.io/batcontrol/integrations/evcc-optimizer/">
+      
+      
+        <link rel="prev" href="../rest-api/">
+      
+      
+        <link rel="next" href="../mcp-server/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>evcc Optimizer - Batcontrol Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="light-green">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#evcc-optimizer" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Batcontrol Documentation" class="md-header__button md-logo" aria-label="Batcontrol Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M16.67 4H15V2H9v2H7.33A1.33 1.33 0 0 0 6 5.33v15.33C6 21.4 6.6 22 7.33 22h9.33c.74 0 1.34-.6 1.34-1.33V5.33C18 4.6 17.4 4 16.67 4M11 20v-5.5H9L13 7v5.5h2"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Batcontrol Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              evcc Optimizer
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="light-green"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="green" data-md-color-accent="light-green"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/MaStr/batcontrol" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    MaStr/batcontrol
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Batcontrol Documentation" class="md-nav__button md-logo" aria-label="Batcontrol Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M16.67 4H15V2H9v2H7.33A1.33 1.33 0 0 0 6 5.33v15.33C6 21.4 6.6 22 7.33 22h9.33c.74 0 1.34-.6 1.34-1.33V5.33C18 4.6 17.4 4 16.67 4M11 20v-5.5H9L13 7v5.5h2"/></svg>
+
+    </a>
+    Batcontrol Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/MaStr/batcontrol" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    MaStr/batcontrol
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/how-batcontrol-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How Batcontrol Works
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Configuration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/batcontrol-configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Main Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/inverter-configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inverter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/multiple-inverters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multiple Inverters
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/dynamic-tariff-provider/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dynamic Tariff Provider
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/solar-forecast/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Solar Forecast
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/consumption-forecast/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Consumption Forecast
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Features
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Features
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/battery-control-expert/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Battery Control Expert
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/peak-shaving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Peak Shaving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/peak-shaving-scenarios/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Peak Shaving Scenarios
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/price-difference-calculation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Price Difference Calculation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/decision-sensor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Understanding the Decision Sensor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/dashboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dashboard
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Integrations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#when-it-helps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When it helps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-setups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two setups
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Two setups">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#batcontrol-controls-the-battery-evcc-only-shows-the-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        batcontrol controls the battery, evcc only shows the plan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#evcc-controls-the-battery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evcc controls the battery
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#server-and-optimizer-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Server and optimizer keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#logic-sections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logic sections
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running it
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#docker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#home-assistant-add-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Home Assistant add-on
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#evcc-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evcc side
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-batteries-are-classified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How batteries are classified
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-comes-from-where" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What comes from where
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-request-features-are-honoured" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which request features are honoured
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-answer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The answer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The answer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#request-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request limits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mqtt-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../forecast-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Forecast Metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mqtt-inverter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT Inverter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evcc-connection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Connection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/15-min-transform/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    15-Minute Interval Transformation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/solar-limit-evaluation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Solar Feed-in Limit Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/decision-trace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decision Trace and Journal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/dashboard-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dashboard Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/frontend-build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Frontend Build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/mcp-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/mcp-evaluation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#when-it-helps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When it helps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-setups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two setups
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Two setups">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#batcontrol-controls-the-battery-evcc-only-shows-the-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        batcontrol controls the battery, evcc only shows the plan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#evcc-controls-the-battery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evcc controls the battery
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#server-and-optimizer-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Server and optimizer keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#logic-sections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logic sections
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running it
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#docker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#home-assistant-add-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Home Assistant add-on
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#evcc-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        evcc side
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-batteries-are-classified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How batteries are classified
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-comes-from-where" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What comes from where
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-request-features-are-honoured" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which request features are honoured
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-answer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The answer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The answer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#request-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request limits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/MaStr/batcontrol/edit/main/docs/integrations/evcc-optimizer.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="evcc-optimizer">evcc Optimizer<a class="headerlink" href="#evcc-optimizer" title="Permanent link">&para;</a></h1>
+<div class="admonition warning">
+<p class="admonition-title">Experimental feature</p>
+<p>The evcc optimizer API of batcontrol is <strong>experimental</strong>. Configuration keys, defaults, the
+Docker image and the planning behaviour can change or be removed in any release without a
+migration path. It has been tested against few evcc versions and setups, and evcc can change
+its optimizer interface at any time. Check the plan evcc shows before you let evcc control a
+battery or a vehicle with it, and report problems in the
+<a href="https://github.com/MaStr/batcontrol/issues">issue tracker</a>.</p>
+</div>
+<p>batcontrol can answer as the <strong>optimizer service of <a href="https://evcc.io/">evcc</a></strong>. evcc then asks
+batcontrol, instead of the hosted <code>optimizer.evcc.io</code>, for its energy plan. batcontrol replies
+with the schedule its battery logic would follow, so the plan evcc shows (battery state of
+charge, grid flows, vehicle charging) matches what the batcontrol logic decides.</p>
+<p>The optimizer is a <strong>separate program with its own entry point</strong>:</p>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>batcontrol.evopt<span class="w"> </span><span class="o">[</span>--config<span class="w"> </span>PATH<span class="o">]</span>
+</code></pre></div>
+<p>It is not part of the normal batcontrol start (<code>python -m batcontrol</code>), and batcontrol's control
+loop is <strong>not involved</strong>: no inverter, no tariff or forecast providers, no MQTT, no web
+dashboard. It has its own, self-contained configuration file and <strong>does not read
+<code>batcontrol_config.yaml</code></strong>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Experimental on the evcc side as well</p>
+<p>The optimizer is also an experimental feature of evcc itself and needs an evcc <strong>sponsorship token</strong>, also
+with a custom <code>OPTIMIZER_URI</code>. This is evcc's rule, not batcontrol's. Without it evcc stays
+silent and never calls batcontrol.</p>
+</div>
+<h2 id="when-it-helps">When it helps<a class="headerlink" href="#when-it-helps" title="Permanent link">&para;</a></h2>
+<ul>
+<li>You run evcc and batcontrol next to each other and want evcc's vehicle charging to know about
+  the home battery plan, and its optimizer view (<code>/#/optimize</code>) to show batcontrol's battery plan.</li>
+<li>evcc controls the home battery itself (optimizer automatic <code>battery</code> or <code>full</code>) and you want
+  batcontrol's logic - not evcc's hosted optimizer - to decide when that battery charges and
+  discharges.</li>
+</ul>
+<p>If you only want evcc and batcontrol to avoid fighting over the battery while a car charges, the
+<a href="../evcc-connection/">evcc connection</a> is enough.</p>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<p>evcc sends <strong>all inputs in one request</strong>: slot lengths, prices, PV forecast, household demand,
+batteries and vehicles. The optimizer</p>
+<ol>
+<li>maps the request onto its internal 15-minute grid: longer slots are split, consecutive
+   slots shorter than 15 minutes are merged first (twelve 5-minute slots become four 15-minute
+   slots), and the results are distributed back by time share,</li>
+<li>plans the vehicles (<code>p_demand</code>, <code>s_goal</code>, <code>s_cap</code>, circuits),</li>
+<li>simulates the home battery slot by slot with the <strong>real batcontrol logic</strong> (discharge rules,
+   grid recharge, peak shaving), configured from its own file, and</li>
+<li>merges the result back onto evcc's slots and answers in the optimizer's response format.</li>
+</ol>
+<p>It is a heuristic simulation, not a solver. It never talks to an inverter; the simulation is
+hypothetical. A request takes well below a second for a typical 48 hour horizon (about 140
+slots), a few seconds at most for 600 slots.</p>
+<h2 id="two-setups">Two setups<a class="headerlink" href="#two-setups" title="Permanent link">&para;</a></h2>
+<h3 id="batcontrol-controls-the-battery-evcc-only-shows-the-plan">batcontrol controls the battery, evcc only shows the plan<a class="headerlink" href="#batcontrol-controls-the-battery-evcc-only-shows-the-plan" title="Permanent link">&para;</a></h3>
+<p>batcontrol runs as usual and controls the inverter. The optimizer runs <strong>next to it as a second
+process</strong> and gives evcc batcontrol's view of the plan. In evcc the optimizer automatic stays
+<code>off</code> (advice only).</p>
+<p>The two processes share nothing: copy the logic sections (<code>battery_control</code>,
+<code>battery_control_expert</code>, <code>peak_shaving</code>) and <code>timezone</code> from <code>batcontrol_config.yaml</code> into
+<code>evcc_optimizer.yaml</code>, the keys have the same names. Runtime changes made over MQTT or the evcc
+connection of the running batcontrol are not seen by the optimizer. Because batcontrol, not evcc,
+controls the battery, evcc often sends placeholders for it (<code>c_max = d_max = 6000</code>, no
+<code>charge_from_grid</code>). Set</p>
+<div class="highlight"><pre><span></span><code><span class="nt">ignore_charge_from_grid</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">  </span><span class="c1"># batcontrol may charge from the grid, whatever evcc sends</span>
+<span class="nt">max_grid_charge_rate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5000</span><span class="w">     </span><span class="c1"># the inverter's max_grid_charge_rate in W</span>
+</code></pre></div>
+<h3 id="evcc-controls-the-battery">evcc controls the battery<a class="headerlink" href="#evcc-controls-the-battery" title="Permanent link">&para;</a></h3>
+<p>Only the optimizer runs, batcontrol's control loop is stopped. evcc switches the battery modes
+itself (optimizer automatic <code>battery</code> or <code>full</code>) and batcontrol only supplies the plan. The
+request is binding: <code>charge_from_grid: false</code> forbids grid charging (the logic may ask for it, the
+simulation then holds) and <code>d_max = 0</code> means hold. Leave <code>ignore_charge_from_grid</code> at <code>false</code>.</p>
+<div class="admonition danger">
+<p class="admonition-title">Never control one battery twice</p>
+<p>evcc can switch the home battery between its modes (<code>normal</code>, <code>hold</code>, <code>charge</code>, ...), and
+batcontrol controls the inverter. If both are active on the same battery they overwrite each
+other. Either let batcontrol control the battery (evcc automatic <code>off</code>), or let evcc control
+it (batcontrol's control loop stopped).</p>
+</div>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<p>The optimizer reads one file, <code>config/evcc_optimizer.yaml</code> by default (relative to the working
+directory), another one with <code>--config PATH</code>. A template is shipped as
+<code>config/evcc_optimizer_dummy.yaml</code>: copy it to <code>evcc_optimizer.yaml</code> and adjust it. Every key is
+optional and shown commented out with its default in the template; an empty file runs on the
+defaults. Set <code>timezone</code> anyway: without it the optimizer logs a warning and uses
+<code>Europe/Berlin</code>, which places the peak shaving hour.</p>
+<p>The optimizer refuses to start (exit code 1, error naming the file and the key) when the file is
+missing, unreadable, not UTF-8, a directory or a dangling symlink, or when a value is invalid.
+The logic sections go through the same startup validation as <code>batcontrol_config.yaml</code>: a value
+that is implausible but usable there (for example <code>always_allow_discharge_limit: 90</code> instead of
+<code>0.9</code>) is logged as a warning here too, and a value batcontrol cannot compute with stops the
+start. A number written as a string is accepted, an empty value counts as not set.
+The optimizer is stricter than batcontrol in a few places:</p>
+<ul>
+<li>The deprecated <code>battery_control.charge_rate_multiplier</code> is ignored; set
+  <code>battery_control_expert.charge_rate_multiplier</code>.</li>
+<li>The <code>peak_shaving</code> switches must be real booleans (<code>true</code>/<code>false</code>, <code>yes</code>/<code>no</code>, <code>on</code>/<code>off</code>,
+  <code>1</code>/<code>0</code>), and the <code>peak_shaving</code> numbers must be finite.</li>
+<li>Upper limits: <code>round_price_digits</code> 0 to 15, <code>max_forecast_hours</code> at most 8760,
+  <code>charge_rate_multiplier</code> and <code>feed_in_limit_headroom</code> at most 100.
+A key that has no effect in the optimizer (for example <code>inverter</code>, <code>mqtt</code> or
+<code>battery_control_expert.production_offset_percent</code> copied from the batcontrol configuration) is
+ignored with a warning. There is no <code>enabled</code> key: starting the program is the opt-in; an
+<code>enabled</code> key from an older file is ignored with a warning.</li>
+</ul>
+<h3 id="server-and-optimizer-keys">Server and optimizer keys<a class="headerlink" href="#server-and-optimizer-keys" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>timezone</code></td>
+<td><code>Europe/Berlin</code></td>
+<td>Time zone of the local clock rules, e.g. the peak shaving hour (<code>Europe/Berlin</code>). Same key as in the batcontrol configuration</td>
+</tr>
+<tr>
+<td><code>host</code></td>
+<td><code>0.0.0.0</code></td>
+<td>Bind address. Use <code>127.0.0.1</code> when evcc runs on the same host</td>
+</tr>
+<tr>
+<td><code>port</code></td>
+<td><code>7050</code></td>
+<td>TCP port, the same default as the upstream optimizer</td>
+</tr>
+<tr>
+<td><code>loglevel</code></td>
+<td><code>info</code></td>
+<td><code>debug</code>, <code>info</code>, <code>warning</code> or <code>error</code>. The log goes to standard output</td>
+</tr>
+<tr>
+<td><code>max_grid_charge_rate</code></td>
+<td><code>0</code></td>
+<td>W. Caps the planned grid charge power of the home battery; <code>0</code> uses the <code>c_max</code> evcc sends. Use the inverter's <code>max_grid_charge_rate</code> when batcontrol controls the battery</td>
+</tr>
+<tr>
+<td><code>block_battery_while_charging</code></td>
+<td><code>true</code></td>
+<td>The home battery does not discharge in slots in which a vehicle charges, unless its SoC is at or above <code>always_allow_discharge_limit</code> - the behaviour of batcontrol's evcc connection (<code>evcc.block_battery_while_charging</code>)</td>
+</tr>
+<tr>
+<td><code>ignore_charge_from_grid</code></td>
+<td><code>false</code></td>
+<td>Plan grid charging of the home battery even when evcc sends <code>charge_from_grid: false</code>. For the setup in which batcontrol controls the battery</td>
+</tr>
+</tbody>
+</table>
+<h3 id="logic-sections">Logic sections<a class="headerlink" href="#logic-sections" title="Permanent link">&para;</a></h3>
+<p>Same names, meaning and defaults as in the batcontrol configuration, see
+<a href="../../configuration/batcontrol-configuration/">batcontrol configuration</a>,
+<a href="../../features/battery-control-expert/">expert tuning</a> and
+<a href="../../features/peak-shaving/">peak shaving</a>. Only these keys are accepted:</p>
+<table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Keys</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>battery_control</code></td>
+<td><code>min_price_difference</code>, <code>min_price_difference_rel</code>, <code>always_allow_discharge_limit</code>, <code>max_charging_from_grid_limit</code>, <code>min_recharge_amount</code>, <code>min_grid_charge_soc</code>, <code>grid_charge_target_strategy</code></td>
+</tr>
+<tr>
+<td><code>battery_control_expert</code></td>
+<td><code>charge_rate_multiplier</code>, <code>soften_price_difference_on_charging</code>, <code>soften_price_difference_on_charging_factor</code>, <code>spread_grid_charge_over_charge_window</code>, <code>round_price_digits</code>, <code>preserve_min_grid_charge_soc</code>, <code>max_forecast_hours</code></td>
+</tr>
+<tr>
+<td><code>peak_shaving</code></td>
+<td><code>enabled</code>, <code>time_active</code>, <code>price_active</code>, <code>solar_cap_active</code>, <code>allow_full_battery_after</code>, <code>price_limit</code>, <code>feed_in_limit_w</code>, <code>feed_in_limit_headroom</code></td>
+</tr>
+</tbody>
+</table>
+<p>Left out on purpose, because evcc's request already carries the information: inverter settings
+(battery size, SoC limits and charge powers come from the request), tariff and forecast providers
+(prices and forecasts come from the request), <code>production_offset_percent</code> (evcc's PV forecast is
+used as sent), <code>market_price_refresh_time</code> and <code>battery_control.type</code> (the optimizer always runs
+the default logic; <code>next</code> is only an alias of it, and <code>default_max_charge</code> is not simulated, so with
+that type evcc's plan charges less from the grid than batcontrol does). The inverter's <code>max_pv_charge_rate</code> and
+<code>min_pv_charge_rate</code> are not modelled either.</p>
+<p>There is no token option on purpose, see <a href="#evcc-side">evcc side</a>.</p>
+<h3 id="running-it">Running it<a class="headerlink" href="#running-it" title="Permanent link">&para;</a></h3>
+<p>On a host, from the directory that holds <code>config/</code>:</p>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>batcontrol.evopt
+python<span class="w"> </span>-m<span class="w"> </span>batcontrol.evopt<span class="w"> </span>--config<span class="w"> </span>/etc/batcontrol/evcc_optimizer.yaml
+</code></pre></div>
+<p>It runs until <code>SIGINT</code> or <code>SIGTERM</code> and exits with code 1 when the configuration is invalid, the
+port is occupied or the server thread dies, so systemd or Docker can restart it.</p>
+<h3 id="docker">Docker<a class="headerlink" href="#docker" title="Permanent link">&para;</a></h3>
+<p>The optimizer has its <strong>own image</strong>, separate from the batcontrol image:
+<code>mastr950/batcontrol-evcc-optimizer</code> (same tags as <code>mastr950/batcontrol</code>: <code>latest</code>, the release
+version, <code>major.minor</code>). It has no dashboard and no load profile, has its own entrypoint and
+starts nothing but <code>python -m batcontrol.evopt</code>. The batcontrol image never starts the
+optimizer, although the Python package is the same. Run it as its own
+container next to (or without) the batcontrol container.</p>
+<div class="admonition warning">
+<p class="admonition-title">Two configurations, keep them identical</p>
+<p>The optimizer has <strong>its own configuration</strong> (<code>evcc_optimizer.yaml</code>) and does <strong>not read
+<code>batcontrol_config.yaml</code></strong>. If you run the batcontrol control loop and the optimizer for the
+same battery, copy the <code>battery_control</code>, <code>battery_control_expert</code> and <code>peak_shaving</code> sections
+from <code>batcontrol_config.yaml</code> and keep them identical in both files. Otherwise evcc shows a
+plan that batcontrol does not follow. The sections have the same names and nesting in both
+files (all three are top-level sections, <code>peak_shaving</code> included), so values can be copied
+1:1.</p>
+</div>
+<div class="highlight"><pre><span></span><code>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--name<span class="w"> </span>batcontrol-evcc-optimizer<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-p<span class="w"> </span><span class="m">7050</span>:7050<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-v<span class="w"> </span>/path/to/config:/app/config<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-e<span class="w"> </span><span class="nv">TZ</span><span class="o">=</span>Europe/Berlin<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--restart<span class="w"> </span>unless-stopped<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>mastr950/batcontrol-evcc-optimizer:latest
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">batcontrol-evcc-optimizer</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mastr950/batcontrol-evcc-optimizer:latest</span>
+<span class="w">    </span><span class="nt">ports</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"7050:7050"</span>
+<span class="w">    </span><span class="nt">volumes</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./config:/app/config</span>
+<span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TZ=Europe/Berlin</span>
+<span class="w">    </span><span class="nt">restart</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">unless-stopped</span>
+</code></pre></div>
+<ul>
+<li><strong>Config volume.</strong> <code>/app/config</code> is the only volume (the optimizer logs to stdout, so use
+  <code>docker logs</code>). Mount the directory, not the single file: when a bind-mounted file does not
+  exist on the host, Docker creates a directory of that name, which the optimizer reports as an
+  error.</li>
+<li><strong>First start.</strong> If <code>/app/config/evcc_optimizer.yaml</code> does not exist, the entrypoint copies the
+  template (<code>evcc_optimizer_dummy.yaml</code>, every key commented out) there, says so in the log and
+  starts on the defaults. Edit the file and restart the container to change settings. An
+  existing file is never overwritten.</li>
+<li><strong>Port.</strong> The container listens on the <code>port</code> of the file (default 7050) and the bind address
+  has to stay <code>0.0.0.0</code> for a published port to work. If you change <code>port</code>, publish that port
+  (<code>-p 7050:&lt;port&gt;</code>) as well. The image's health check reads the port from the file.</li>
+<li><strong>Time zone.</strong> <code>TZ</code> sets the clock of the container (log timestamps). The time zone that
+  places the peak shaving hour rule is the <code>timezone</code> key of <code>evcc_optimizer.yaml</code>; set both to
+  the same value.</li>
+<li><strong>Stopping.</strong> The entrypoint ends with <code>exec</code>, so <code>docker stop</code> reaches the program directly
+  and it exits cleanly.</li>
+</ul>
+<h3 id="home-assistant-add-on">Home Assistant add-on<a class="headerlink" href="#home-assistant-add-on" title="Permanent link">&para;</a></h3>
+<p>Not supported by the add-on: it starts only batcontrol itself and does not publish port 7050.
+Run the optimizer in Docker or on a host instead.</p>
+<h2 id="evcc-side">evcc side<a class="headerlink" href="#evcc-side" title="Permanent link">&para;</a></h2>
+<p>Point evcc at batcontrol with <strong>process environment variables</strong> of the evcc process. They are
+not part of <code>evcc.yaml</code> and not in the evcc UI.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OPTIMIZER_URI</code></td>
+<td><code>http://batcontrol-host:7050</code></td>
+<td>Base URL, <strong>no trailing slash</strong>. A path prefix is kept</td>
+</tr>
+<tr>
+<td><code>OPTIMIZER_COARSEN_AFTER</code></td>
+<td><code>0</code></td>
+<td>Hours after which evcc merges slots into hourly slots (default 48). <code>0</code> keeps 15-minute slots for the whole horizon</td>
+</tr>
+</tbody>
+</table>
+<p><code>OPTIMIZER_COARSEN_AFTER=0</code> is recommended; batcontrol also accepts hourly slots and irregular
+<code>dt</code> values, but the plan is finer without them. Examples:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># systemd: Environment= in the evcc unit</span>
+<span class="nv">Environment</span><span class="o">=</span><span class="nv">OPTIMIZER_URI</span><span class="o">=</span>http://192.168.1.20:7050
+<span class="nv">Environment</span><span class="o">=</span><span class="nv">OPTIMIZER_COARSEN_AFTER</span><span class="o">=</span><span class="m">0</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="c1"># docker compose, evcc service</span>
+<span class="nt">environment</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">OPTIMIZER_URI=http://batcontrol:7050</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">OPTIMIZER_COARSEN_AFTER=0</span>
+</code></pre></div>
+<p>Then in evcc:</p>
+<ol>
+<li>Add the sponsorship token (UI: Configuration, Sponsorship). evcc also publishes a shared,
+   regularly renewed trial token at <a href="https://docs.evcc.io/en/sponsorship#trial">https://docs.evcc.io/en/sponsorship#trial</a>.</li>
+<li>Switch on the experimental features, then the optimizer setting. Choose the optimizer
+   automatic level as described under <a href="#two-setups">Two setups</a>: <code>off</code> for advice only.</li>
+<li>evcc asks every 15 minutes (every 5 minutes with automatic on), whenever settings change, and
+   right after a start.</li>
+</ol>
+<p>evcc sends a request only when there is at least one battery entry: a home battery with known
+capacity and SoC, or a connected vehicle evcc can model. A fresh evcc installation also needs
+home consumption history for all 96 quarter hours of a day (a few days of operation) before it
+asks any optimizer; until then evcc logs <code>optimizer: meter profile incomplete</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">No authentication</p>
+<p>evcc sends its sponsor token <strong>only to the hosted URI</strong>. To a custom <code>OPTIMIZER_URI</code> it sends
+<strong>no <code>Authorization</code> header</strong>, so a bearer token could never be satisfied by stock evcc.
+batcontrol therefore offers none. Protect the port at network level: bind to <code>127.0.0.1</code>,
+or publish it only to the evcc host, or use a firewall rule. Anyone who reaches the port can
+ask for plans, but cannot change anything in batcontrol.</p>
+</div>
+<h2 id="how-batteries-are-classified">How batteries are classified<a class="headerlink" href="#how-batteries-are-classified" title="Permanent link">&para;</a></h2>
+<p>evcc does not tell the two kinds apart in its request, so batcontrol uses evcc's own rule:</p>
+<table>
+<thead>
+<tr>
+<th>Entry in <code>batteries[]</code></th>
+<th>Treated as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>s_capacity</code> sent and greater than 0</td>
+<td><strong>home battery</strong></td>
+</tr>
+<tr>
+<td>otherwise (evcc never sends <code>s_capacity</code> for a vehicle)</td>
+<td><strong>vehicle</strong></td>
+</tr>
+</tbody>
+</table>
+<p>There is no configuration for this. An entry that arrives without <code>s_capacity</code> is a vehicle even if
+it was meant to be a battery: it never discharges and, without <code>p_demand</code> or <code>s_goal</code>, it is not
+charged at all. evcc itself always sends <code>s_capacity</code> for home batteries.</p>
+<p>Several home batteries are aggregated into one and the result is split again, proportionally to
+each battery's usable range.</p>
+<h2 id="what-comes-from-where">What comes from where<a class="headerlink" href="#what-comes-from-where" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Slot lengths, prices (<code>p_N</code>, <code>p_E</code>), PV forecast <code>ft</code>, household demand <code>gt</code></td>
+<td><strong>Request</strong> (evcc's forecasts, not batcontrol's providers)</td>
+</tr>
+<tr>
+<td>Battery size, SoC, <code>s_min</code>, <code>s_max</code>, <code>c_max</code>, <code>d_max</code>, efficiencies <code>eta_c</code> and <code>eta_d</code></td>
+<td><strong>Request</strong></td>
+</tr>
+<tr>
+<td>Vehicle plan (<code>p_demand</code>, <code>s_goal</code>, <code>s_cap</code>, <code>c_min</code>, circuits)</td>
+<td><strong>Request</strong></td>
+</tr>
+<tr>
+<td>Grid limits <code>p_max_imp</code>, <code>p_max_exp</code></td>
+<td><strong>Request</strong></td>
+</tr>
+<tr>
+<td>Battery control logic: discharge rules, always-allow-discharge limit, grid recharge, peak shaving, min charge energy, price rounding and expert settings</td>
+<td><strong><code>evcc_optimizer.yaml</code></strong> (logic sections)</td>
+</tr>
+<tr>
+<td><code>max_forecast_hours</code></td>
+<td><strong><code>evcc_optimizer.yaml</code></strong>: caps how far ahead each simulated decision looks. Default <code>0</code> = the whole request, unlike the 24 h default of the batcontrol control loop</td>
+</tr>
+<tr>
+<td>Grid charge rate cap, <code>block_battery_while_charging</code>, <code>ignore_charge_from_grid</code></td>
+<td><strong><code>evcc_optimizer.yaml</code></strong> (optimizer keys)</td>
+</tr>
+<tr>
+<td>PV charge limit of the logic (peak shaving)</td>
+<td>passed through as the logic decides it; no inverter PV charge rate limits</td>
+</tr>
+</tbody>
+</table>
+<p>Time is the clock of the optimizer host in the configured time zone; the request carries no
+timestamps. Slot 0 ends at <code>now + dt[0]</code>, which evcc makes a 15-minute boundary. A request that
+arrives up to a minute after that boundary (built just before it) keeps its own clock; later
+slots are placed by their cumulative duration.</p>
+<h2 id="which-request-features-are-honoured">Which request features are honoured<a class="headerlink" href="#which-request-features-are-honoured" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Handling</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>p_demand</code> (vehicle)</td>
+<td>Honoured. Soft minimum per slot: charged up to <code>min(p_demand, c_max * dt)</code>, stops at <code>s_max</code>, is never moved to other slots</td>
+</tr>
+<tr>
+<td><code>s_goal</code> (vehicle)</td>
+<td>Honoured as a soft target: the missing energy is placed into the cheapest slots before the goal slot (PV surplus valued at <code>p_E</code>), within <code>grid.p_max_imp</code> minus the household import where possible. Only a goal that cannot be met that way is completed above the import limit (reported as overshoot). Misses the goal rather than failing</td>
+</tr>
+<tr>
+<td><code>s_cap</code></td>
+<td>Honoured as soft upper SoC. On a home battery the cap of a later slot already limits charging before it (no discharge in between is assumed)</td>
+</tr>
+<tr>
+<td><code>circuits[]</code></td>
+<td>Honoured: hard limit on the summed charging of the listed batteries</td>
+</tr>
+<tr>
+<td><code>c_min</code>, <code>c_max</code>, <code>d_max</code>, <code>s_min</code>, <code>s_max</code>, <code>s_initial</code></td>
+<td>Honoured. <code>s_initial</code> outside the bounds is accepted</td>
+</tr>
+<tr>
+<td><code>p_demand</code>, <code>s_goal</code>, <code>s_cap</code> of a home battery</td>
+<td>Honoured. A goal is reached just in time and without a price comparison</td>
+</tr>
+<tr>
+<td><code>grid.p_max_imp</code>, <code>grid.p_max_exp</code>, <code>prc_p_exc_imp</code></td>
+<td>Approximated. Vehicle goals are planned within the import limit (see <code>s_goal</code>). Import above the limit first cuts grid charging of the home battery, then the battery discharges extra. Export above the limit is absorbed by the battery first, the rest is reported as overshoot</td>
+</tr>
+<tr>
+<td><code>charge_from_grid</code></td>
+<td>Honoured, unless <code>ignore_charge_from_grid: true</code> (then the home battery may always charge from the grid)</td>
+</tr>
+<tr>
+<td><code>discharge_to_grid</code></td>
+<td>Ignored: the battery never discharges into the grid</td>
+</tr>
+<tr>
+<td><code>strategy.charging_strategy</code>, <code>strategy.discharging_strategy</code></td>
+<td><strong>Ignored.</strong> batcontrol's own logic decides</td>
+</tr>
+<tr>
+<td><code>uncertainty</code> (<code>ft_dev</code>, <code>gt_dev</code>, <code>budget</code>)</td>
+<td><strong>Ignored.</strong> No hedging</td>
+</tr>
+<tr>
+<td><code>c_priority</code>, <code>c_active</code> of a home battery</td>
+<td>Ignored</td>
+</tr>
+<tr>
+<td><code>p_a</code></td>
+<td>Used only for the objective value</td>
+</tr>
+<tr>
+<td>V2G (<code>d_max &gt; 0</code> on a vehicle)</td>
+<td>Ignored: a vehicle never discharges</td>
+</tr>
+<tr>
+<td>Unknown fields</td>
+<td>Ignored, so newer evcc versions keep working</td>
+</tr>
+</tbody>
+</table>
+<p>Energy that the PV forecast delivers beyond the household demand always charges the home battery
+first; batcontrol does not export from the battery. In slots in which a vehicle charges, peak
+shaving is switched off, and with <code>block_battery_while_charging</code> (default) the home battery does
+not discharge into the vehicle.</p>
+<h2 id="the-answer">The answer<a class="headerlink" href="#the-answer" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>status</code> is <strong>always <code>Feasible</code></strong>. The answer is a heuristic and makes no optimality claim;
+  evcc accepts <code>Feasible</code>.</li>
+<li><code>objective_value</code> is computed like the upstream optimizer: grid import and export at <code>p_N</code> and
+  <code>p_E</code>, plus <code>(s_T - s_initial) * p_a</code> for the stored energy. It is a figure for the plan shown
+  in evcc, <strong>not</strong> a comparison with the upstream optimum: batcontrol's logic does not minimise
+  this value, so it can be higher or lower.</li>
+<li><code>batteries[]</code> has the same order and length as the request.</li>
+<li><code>charging_power</code> and <code>discharging_power</code> are <strong>Wh per slot</strong> (despite the name):
+  charging before <code>eta_c</code>, discharging at the load after <code>eta_d</code>. <code>state_of_charge</code> is Wh at the
+  end of the slot, <code>s[t] = s[t-1] + eta_c*c[t] - d[t]/eta_d</code>.</li>
+<li><code>limit_violations</code> always carries both booleans; <code>grid_import_overshoot</code> and
+  <code>grid_export_overshoot</code> are <code>[]</code> when the request had no limit.</li>
+<li>With request slots longer than 15 minutes, import and export are netted per request slot, and
+  charging and discharging of one battery can both be above 0 in such a slot.</li>
+</ul>
+<p>Endpoints, status codes and JSON bodies are the same as the upstream optimizer:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>POST</td>
+<td><code>/optimize/charge-schedule</code></td>
+<td>the schedule; <code>400</code> with <code>message</code> and <code>details</code> for an invalid body, <code>415</code> for a content type other than JSON, <code>413</code>/<code>400</code>/<code>503</code> for the limits below</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/optimize/health</code></td>
+<td><code>{"status": "healthy", "message": "EV Charging MILP API is running"}</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/optimize/explain</code></td>
+<td><code>503</code> for a valid body (no explanation service); an invalid body gets <code>400</code> like charge-schedule</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/optimize/explain/feedback</code></td>
+<td>the same: <code>503</code> for a valid body, <code>400</code> for an invalid one</td>
+</tr>
+</tbody>
+</table>
+<p>Every answer, also an unexpected internal error (<code>500</code>), is JSON with a <code>message</code>. The reason of an internal error is
+written to the optimizer log only, not into the answer.</p>
+<h3 id="request-limits">Request limits<a class="headerlink" href="#request-limits" title="Permanent link">&para;</a></h3>
+<p>The port has no authentication. These fixed limits keep one request from occupying a CPU core; a request from evcc (about 15 kB, up to
+about 500 slots) stays far below all of them:</p>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Value</th>
+<th>Answer above it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body size</td>
+<td>2 MiB</td>
+<td><code>413</code></td>
+</tr>
+<tr>
+<td>Request slots (<code>len(dt)</code>)</td>
+<td>1500</td>
+<td><code>400</code></td>
+</tr>
+<tr>
+<td>Horizon</td>
+<td>1500 internal 15-minute slots (about 15.6 days)</td>
+<td><code>400</code></td>
+</tr>
+<tr>
+<td>Batteries / circuits</td>
+<td>32 each</td>
+<td><code>400</code></td>
+</tr>
+<tr>
+<td>JSON nesting</td>
+<td>32 levels</td>
+<td><code>400</code></td>
+</tr>
+<tr>
+<td>Concurrent solves</td>
+<td>1; a second request waits up to 5 s</td>
+<td><code>503</code> <code>Optimizer busy, try again later</code></td>
+</tr>
+<tr>
+<td>Validation messages</td>
+<td>20 per answer, echoed values cut to 100 characters</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>evcc only switches modes.</strong> In <code>battery</code> or <code>full</code> automatic evcc can only set its five modes
+  (<code>normal</code>, <code>holddischarge</code>, <code>holdcharge</code>, <code>charge</code>, <code>discharge</code>), derived from the plan of the
+  current slot. It cannot set a charge power or a PV charge limit; peak shaving and the exact
+  charge rate of batcontrol are lost on that path. Letting batcontrol control the battery with
+  evcc automatic <code>off</code> keeps the full batcontrol control.</li>
+<li>No uncertainty hedging and no charging strategies, see the table above.</li>
+<li>The simulation follows the batcontrol logic, so evcc's plan can differ from what an exact
+  optimizer would compute. That is intended: it shows what batcontrol will do.</li>
+<li>Inverter-specific behaviour outside the control logic is not simulated, for example the
+  inverter's <code>max_pv_charge_rate</code> / <code>min_pv_charge_rate</code>.</li>
+<li>The optimizer does not see runtime changes of a running batcontrol (MQTT overrides, evcc
+  connection): it only knows its own file.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
+<p><strong>Is the service reachable?</strong></p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>http://batcontrol-host:7050/optimize/health
+<span class="c1"># {"status":"healthy","message":"EV Charging MILP API is running"}</span>
+</code></pre></div>
+<p><strong>Does it answer a request?</strong></p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://batcontrol-host:7050/optimize/charge-schedule<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span>-d<span class="w"> </span>@request.json
+</code></pre></div>
+<p>Capture a real request by raising the evcc log level to <code>trace</code> for the site; the body is logged
+there. A wrong <code>Content-Type</code> gives <code>415</code>, a schema error <code>400</code> with the offending field names.</p>
+<p><strong>Seeing the result in evcc.</strong> Open <code>/#/optimize</code> in the evcc UI: it shows the plan evcc received.
+If evcc never calls batcontrol, nothing is logged by evcc either, so check in this order:
+sponsorship active, experimental features and optimizer switched on, a home battery with
+capacity and SoC (or a connected vehicle), and <code>OPTIMIZER_URI</code> set in the environment of the
+<strong>evcc process</strong>. In batcontrol each request logs one <code>INFO</code> line with slot count, number of
+logic calls, home batteries, vehicles and the time it took.</p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>evcc log: <code>optimizer: Infeasible</code> or another status</td>
+<td>not from batcontrol, which always answers <code>Feasible</code>; check <code>OPTIMIZER_URI</code></td>
+</tr>
+<tr>
+<td><code>inconsistent optimizer result dimensions</code></td>
+<td>the response had a different number of batteries than the request</td>
+</tr>
+<tr>
+<td><code>optimizer result expired</code></td>
+<td>the answer arrived after the last slot ended</td>
+</tr>
+<tr>
+<td>the home battery never moves in the plan</td>
+<td>the entry has no <code>s_capacity</code>, so it is treated as a vehicle</td>
+</tr>
+<tr>
+<td>connection refused</td>
+<td>optimizer not running (check its exit code and log), wrong port, or the port is not published in Docker</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../rest-api/" class="md-footer__link md-footer__link--prev" aria-label="Previous: REST API">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                REST API
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../mcp-server/" class="md-footer__link md-footer__link--next" aria-label="Next: MCP Server">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                MCP Server
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.top", "navigation.footer", "content.action.edit", "content.code.copy", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../assets/js/vendor/chart.umd.js"></script>
+      
+        <script src="../../assets/js/peak-shaving-charts.js"></script>
+      
+    
+  </body>
+</html>

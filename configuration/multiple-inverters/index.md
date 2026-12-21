@@ -155,7 +155,9 @@ Leaving `base_topic` at its default (`default`) for all of them is also fine: th
 
 The [resilient wrapper](https://mastr.github.io/batcontrol/configuration/inverter-configuration/#resilient-wrapper-options-since-070) is applied **per inverter**, so `enable_resilient_wrapper` and `outage_tolerance_minutes` are configured per entry. If one inverter becomes unreachable, that inverter's wrapper reports the outage and batcontrol skips the control cycle — it does not keep controlling the remaining batteries on a partial picture, because the aggregated SoC would be wrong.
 
-`refresh_api_values` (MQTT publishing) and `shutdown` are best-effort: a failing inverter is logged and the remaining ones are still served.
+A member that answers but refuses a request (for a Fronius Modbus inverter a Modbus exception, e.g. with "Allow Control" off) also makes batcontrol skip the cycle, but this never counts as an outage and does not terminate batcontrol. Until the refusal is fixed, the other members keep their last mode; see [Refused requests](https://mastr.github.io/batcontrol/configuration/inverter-configuration/#refused-requests-modbus-exceptions).
+
+`refresh_api_values` (MQTT publishing) and `shutdown` are best-effort: a failing inverter is logged and the remaining ones are still served. A failed MQTT refresh only shows up in the debug log. A failed `shutdown` is logged as an `ERROR` naming the inverter (`Inverter <n> (<type>): 'shutdown' failed, inverter settings may not have been restored: ...`), because that inverter may still run on batcontrol's settings.
 
 ## Limitations
 

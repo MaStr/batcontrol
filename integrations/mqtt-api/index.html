@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -713,6 +713,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../features/max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../features/peak-shaving/" class="md-nav__link">
         
   
@@ -922,6 +950,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -1765,6 +1821,90 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2287,8 +2427,8 @@
 <h2 id="advanced-configuration">Advanced Configuration<a class="headerlink" href="#advanced-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="connection-reliability">Connection Reliability<a class="headerlink" href="#connection-reliability" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="nt">mqtt</span><span class="p">:</span>
-<span class="w">  </span><span class="nt">retry_attempts</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span><span class="w">    </span><span class="c1"># Number of connection retry attempts</span>
-<span class="w">  </span><span class="nt">retry_delay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span><span class="w">      </span><span class="c1"># Delay in seconds between retry attempts</span>
+<span class="w">  </span><span class="nt">retry_attempts</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span><span class="w">    </span><span class="c1"># Number of connection attempts at startup</span>
+<span class="w">  </span><span class="nt">retry_delay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span><span class="w">      </span><span class="c1"># Delay in seconds between attempts</span>
 </code></pre></div>
 <table>
 <thead>
@@ -2304,16 +2444,23 @@
 <td><code>retry_attempts</code></td>
 <td>integer</td>
 <td><code>5</code></td>
-<td>Number of times to retry connection on failure</td>
+<td>Number of connection attempts at startup (at least 1)</td>
 </tr>
 <tr>
 <td><code>retry_delay</code></td>
 <td>integer</td>
 <td><code>10</code></td>
-<td>Seconds to wait between retry attempts</td>
+<td>Seconds to wait between attempts</td>
 </tr>
 </tbody>
 </table>
+<p><strong>Broker not reachable at startup:</strong> batcontrol tries to connect <code>retry_attempts</code> times
+(connection refused, timeout, DNS errors). If the broker is still not reachable, or does
+not accept the connection within 30 seconds (e.g. wrong credentials or TLS settings),
+batcontrol restores the inverter settings it has already changed and exits with an error
+(exit code 1). It does not run without the configured broker. Let your supervisor restart
+it: Docker with a <code>restart:</code> policy, the Home Assistant add-on with its watchdog enabled, or systemd with
+<code>Restart=on-failure</code>. Once running, a lost connection is handled by automatic reconnects.</p>
 <h3 id="tlsssl-configuration">TLS/SSL Configuration<a class="headerlink" href="#tlsssl-configuration" title="Permanent link">&para;</a></h3>
 <p>To connect to a TLS-secured MQTT broker, set <code>tls: true</code> and provide the path to your CA certificate. For mutual TLS, also supply a client certificate and key.</p>
 <div class="highlight"><pre><span></span><code><span class="nt">mqtt</span><span class="p">:</span>
@@ -2323,8 +2470,8 @@
 <span class="w">  </span><span class="nt">topic</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">house/batcontrol</span>
 <span class="w">  </span><span class="nt">tls</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 <span class="w">  </span><span class="nt">cafile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/etc/ssl/certs/ca-certificates.crt</span><span class="w">   </span><span class="c1"># required when tls: true</span>
-<span class="w">  </span><span class="nt">certfile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/etc/ssl/certs/client.crt</span><span class="w">           </span><span class="c1"># optional, for mutual TLS</span>
-<span class="w">  </span><span class="nt">keyfile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/etc/ssl/certs/client.key</span><span class="w">            </span><span class="c1"># optional, for mutual TLS</span>
+<span class="w">  </span><span class="c1"># certfile: /etc/ssl/certs/client.crt         # only for mutual TLS</span>
+<span class="w">  </span><span class="c1"># keyfile: /etc/ssl/certs/client.key          # only for mutual TLS</span>
 </code></pre></div>
 <table>
 <thead>
@@ -2360,8 +2507,17 @@
 <td>—</td>
 <td>Path to the client private key (optional, for mutual TLS)</td>
 </tr>
+<tr>
+<td><code>ciphers</code></td>
+<td>string</td>
+<td>—</td>
+<td>Optional OpenSSL cipher string (e.g. <code>ECDHE+AESGCM</code>); default: Python's ssl defaults</td>
+</tr>
 </tbody>
 </table>
+<p>All configured files must exist; otherwise batcontrol stops at startup with an error naming the
+missing file (e.g. <code>mqtt: certfile not found or not a file: /etc/ssl/certs/client.crt</code>). Leave <code>certfile</code> and
+<code>keyfile</code> unset unless your broker requires client certificates.</p>
 <h3 id="grid-charge-lock-external-hemsgrid-operator-signal">Grid Charge Lock (external HEMS/grid operator signal)<a class="headerlink" href="#grid-charge-lock-external-hemsgrid-operator-signal" title="Permanent link">&para;</a></h3>
 <p>Some grid operators (in Germany: section 14a EnWG) or home energy management
 systems (HEMS) can request that controllable consumption devices stop drawing
@@ -2480,7 +2636,7 @@ are not affected.</p>
 </ul>
 <h3 id="configuration-limits">Configuration Limits<a class="headerlink" href="#configuration-limits" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>house/batcontrol/always_allow_discharge_limit</code> - Always discharge limit (0.0-1.0)</li>
+<li><code>house/batcontrol/always_allow_discharge_limit</code> - Always discharge limit (greater than 0, up to 1.0). <code>0</code> is never applied: the MQTT/API setter rejects it, and the <a href="../evcc-connection/">evcc integration</a> maps evcc's <code>bufferSoc</code> <code>0</code> to <code>0.01</code> (1 %).</li>
 <li><code>house/batcontrol/always_allow_discharge_limit_percent</code> - Always discharge limit in %</li>
 <li><code>house/batcontrol/always_allow_discharge_limit_capacity</code> - Always discharge limit as stored energy in Wh: the limit times the capacity at 100% SOC, independent of the inverter's <code>max_soc</code>. Only while the inverter does not report a <code>max_soc</code>, the capacity it reports as maximum is used instead.</li>
 <li><code>house/batcontrol/max_charging_from_grid_limit</code> - Max charging from grid limit in effect (0.0-1.0)</li>
@@ -2497,19 +2653,23 @@ are not affected.</p>
 <li><code>house/batcontrol/peak_shaving/enabled</code> - Whether peak shaving is enabled (<code>true</code>/<code>false</code>)</li>
 <li><code>house/batcontrol/peak_shaving/allow_full_battery_after</code> - Target hour (0-23)</li>
 <li><code>house/batcontrol/peak_shaving/charge_limit</code> - Current charge limit in W (<code>-1</code> = inactive / no limit)</li>
-<li><code>house/batcontrol/peak_shaving/price_limit</code> - Price threshold in EUR/kWh</li>
+<li><code>house/batcontrol/peak_shaving/price_limit</code> - Price threshold in currency/kWh, <code>None</code> when not set (retained)</li>
+<li><code>house/batcontrol/peak_shaving/price_active</code> - Whether the price rule is active (<code>true</code>/<code>false</code>, retained)</li>
 </ul>
 <h3 id="price-information">Price Information<a class="headerlink" href="#price-information" title="Permanent link">&para;</a></h3>
+<p>All prices are in the tariff currency per kWh, <a href="../../configuration/dynamic-tariff-provider/#currency"><code>utility.currency</code></a>
+(default EUR). batcontrol does not convert them; Home Assistant gets the currency as the unit of
+the price entities (e.g. <code>SEK/kWh</code>).</p>
 <ul>
-<li><code>house/batcontrol/min_price_difference</code> - Minimum price difference in EUR (e.g., <code>0.050</code>)</li>
+<li><code>house/batcontrol/min_price_difference</code> - Minimum price difference in currency/kWh (e.g., <code>0.050</code>)</li>
 <li><code>house/batcontrol/min_price_difference_rel</code> - Relative minimum price difference (e.g., <code>0.100</code>)</li>
-<li><code>house/batcontrol/min_dynamic_price_difference</code> - Dynamic price difference limit in EUR</li>
+<li><code>house/batcontrol/min_dynamic_price_difference</code> - Dynamic price difference limit in currency/kWh</li>
 </ul>
 <h3 id="forecasts-json-arrays">Forecasts (JSON Arrays)<a class="headerlink" href="#forecasts-json-arrays" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>house/batcontrol/FCST/production</code> - Forecasted solar production, Wh per interval (plus average W)</li>
 <li><code>house/batcontrol/FCST/consumption</code> - Forecasted consumption, Wh per interval (plus average W)</li>
-<li><code>house/batcontrol/FCST/prices</code> - Forecasted electricity prices in EUR</li>
+<li><code>house/batcontrol/FCST/prices</code> - Forecasted electricity prices in currency/kWh</li>
 <li><code>house/batcontrol/FCST/net_consumption</code> - Forecasted net consumption, Wh per interval (plus average W)</li>
 </ul>
 <p>Each interval is 15 or 60 minutes, depending on <code>time_resolution_minutes</code> -
@@ -2539,9 +2699,9 @@ see the Forecast Data Format section below.</p>
 </ul>
 <h3 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>house/batcontrol/always_allow_discharge_limit/set</code> - Set always discharge limit (0.0-1.0)</li>
+<li><code>house/batcontrol/always_allow_discharge_limit/set</code> - Set always discharge limit (greater than 0 up to 1.0). <code>0</code> and values outside that range are rejected with a warning in the log, the current value stays: with <code>0</code> discharging would be allowed at every SoC and batcontrol would control nothing.</li>
 <li><code>house/batcontrol/max_charging_from_grid_limit/set</code> - Set max charging from grid limit (0.0-1.0). The published value is the limit in effect: while <code>always_allow_discharge_limit</code> is lower than the value set here, it stays one percentage point below that limit and returns to the set value once <code>always_allow_discharge_limit</code> is raised again.</li>
-<li><code>house/batcontrol/min_price_difference/set</code> - Set minimum price difference in EUR</li>
+<li><code>house/batcontrol/min_price_difference/set</code> - Set minimum price difference in currency/kWh</li>
 <li><code>house/batcontrol/min_price_difference_rel/set</code> - Set relative minimum price difference (e.g. <code>0.10</code> for 10%)</li>
 <li><code>house/batcontrol/production_offset/set</code> - Set production offset multiplier (0.0-2.0)</li>
 </ul>
@@ -2549,9 +2709,15 @@ see the Forecast Data Format section below.</p>
 <ul>
 <li><code>house/batcontrol/peak_shaving/enabled/set</code> - Enable or disable peak shaving (<code>true</code>/<code>false</code>)</li>
 <li><code>house/batcontrol/peak_shaving/allow_full_battery_after/set</code> - Set target hour (0-23)</li>
-<li><code>house/batcontrol/peak_shaving/price_limit/set</code> - Set price threshold in EUR/kWh (<code>-1</code> disables the price component)</li>
+<li><code>house/batcontrol/peak_shaving/price_limit/set</code> - Set price threshold in currency/kWh. Every number is a real threshold, negative ones included; an empty payload, <code>none</code> or <code>null</code> unsets it. <code>-1</code> is no longer an off-value - use <code>price_active</code> to switch the price rule off.</li>
+<li><code>house/batcontrol/peak_shaving/price_active/set</code> - Switch the price rule on or off (<code>true</code>/<code>false</code>, <code>ON</code>/<code>OFF</code>)</li>
 </ul>
 <p>All <code>/set</code> changes are temporary runtime overrides and are not written back to the configuration file.</p>
+<p>Commands are applied one at a time, in the order they arrive. A command that
+arrives while a control cycle is running is applied right after that cycle
+(usually within a second, longer only while the inverter is slow to answer),
+so the cycle cannot overwrite it with a decision it made before the command
+arrived. See <a href="../../development/threading/">Threading and Control Lock</a>.</p>
 <h3 id="inverter-control-per-inverter-eg-inverter-0">Inverter Control (per inverter, e.g., inverter 0)<a class="headerlink" href="#inverter-control-per-inverter-eg-inverter-0" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>house/batcontrol/inverters/0/max_grid_charge_rate/set</code> - Set max grid charge rate in W</li>
@@ -2587,7 +2753,7 @@ see the Forecast Data Format section below.</p>
 - <code>time_end</code> - Unix timestamp for end of the interval (15 or 60 minutes later,
   depending on <code>time_resolution_minutes</code>)
 - <code>value</code> - Forecasted value for that interval: Wh for production/consumption/net_consumption,
-  EUR for prices
+  currency/kWh for prices
 - <code>power_w</code> - Only present for production/consumption/net_consumption: the same
   quantity expressed as average power in W (<code>value / interval_hours</code>), so it
   stays comparable regardless of the configured interval length</p>

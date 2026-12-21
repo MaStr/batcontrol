@@ -29,7 +29,7 @@ Your annual electricity consumption in kWh. The default load profile covers typi
 
 ## Configuration File
 
-Docker (plain or Compose) and local Python installs use a `batcontrol_config.yaml` in the `config/` directory. If none is present when the Docker container starts for the first time, batcontrol copies a sample configuration that uses a dummy inverter. Home Assistant add-on configuration is done via the add-on UI (no local YAML file).
+Docker (plain or Compose) and local Python installs use a `batcontrol_config.yaml` in the `config/` directory. If none is present when the Docker container starts for the first time, batcontrol copies a sample configuration that uses a dummy inverter. The Home Assistant add-on is normally configured via the add-on UI; optionally it can use an own YAML file (see [Home Assistant Add-on](#home-assistant-add-on)).
 
 Once you are ready, edit `config/batcontrol_config.yaml` and set your inverter type, credentials, tariff provider, and PV details. See [Main Configuration](https://mastr.github.io/batcontrol/configuration/batcontrol-configuration/index.md) and the other configuration pages for a full reference.
 
@@ -74,6 +74,10 @@ Then start the container:
 ```
 docker compose up -d
 ```
+
+### evcc optimizer image
+
+The **experimental** evcc optimizer API is not part of this image. It has its own image, `mastr950/batcontrol-evcc-optimizer`, see [evcc Optimizer](https://mastr.github.io/batcontrol/integrations/evcc-optimizer/#docker).
 
 ### Dashboard and API
 
@@ -146,7 +150,16 @@ services:
 
 ## Home Assistant Add-on
 
-Add the [batcontrol_ha_addon](https://github.com/MaStr/batcontrol_ha_addon) repository to your Home Assistant add-on store. Configuration is done through the add-on UI rather than a YAML file.
+Add the [batcontrol_ha_addon](https://github.com/MaStr/batcontrol_ha_addon) repository to your Home Assistant add-on store. Configuration is normally done through the add-on UI.
+
+**Own configuration file (advanced):** if the file `/addon_configs/<HEXCODE>_batcontrol/batcontrol_config.yaml` exists, the add-on starts batcontrol with this file instead of the UI options.
+
+- **All settings in the add-on UI are then ignored.** The UI does not show this; only the add-on log says `Using Config file found in addon config folder.`
+- Home Assistant does not check the file, so the UI's range and type checks do not apply. batcontrol validates the values itself at startup.
+- Start from [`config/batcontrol_config_dummy.yaml`](https://github.com/MaStr/batcontrol/blob/main/config/batcontrol_config_dummy.yaml). For the sidebar panel keep `api.enabled: true`, `api.host: 0.0.0.0` and `api.port: 8080`.
+- To return to the UI options, rename or delete the file and restart the add-on.
+
+A custom `load_profile.csv` in the same folder is picked up the same way. Details are in the add-on documentation (DOCS tab of the add-on).
 
 ## Local Python
 
@@ -180,9 +193,13 @@ Use `--data-dir PATH` to select another directory. For a service, an absolute pa
 
 All solar providers and tariff providers using `RelaxedCaching` save their latest raw responses under `data/cache/solar/` and `data/cache/tariff/`. Providers have separate subdirectories, and each solar installation has one file named with a hash of its name. Configuration and credentials are not copied into cache files; provider responses may still contain private installation or household data. Files are atomically replaced with owner-only (`0600`) permissions.
 
+`data/accounting/battery.json` keeps the [battery content](https://mastr.github.io/batcontrol/integrations/rest-api/#battery-content) by origin and the state behind the [estimated savings](https://mastr.github.io/batcontrol/features/dashboard/#price). Deleting it only resets these estimates. A damaged file is logged as an error and replaced with a new one.
+
 On startup, providers load usable cached responses and attempt their normal refresh. If the provider is unavailable, the cached response remains usable only until its original TTL expires. The default TTL is 12 hours; the HA solar provider also honors its existing `cache_ttl_hours` setting. Restart never renews the fetch timestamp. Missing, expired, corrupt, or unwritable cache files leave the existing in-memory cache and no-data fallback behavior in place.
 
 Persist raw timestamped responses rather than relative forecast slots so the provider can recalculate the remaining forecast at the current time. HA solar's automatic unit detection can use unit metadata from a usable cached response. Local CSV consumption profiles and the separate dynamic network-fee fetcher are outside this cache's scope.
+
+The Fronius GEN24 inverter also keeps its settings backups in the data directory, under `data/fronius/` (see [Fronius GEN24](https://mastr.github.io/batcontrol/configuration/inverter-configuration/#fronius_gen24)). They are deleted after a clean shutdown; after a crash they are needed to restore the original inverter settings, so the data directory must survive a container replacement. `--clear-cache` does not touch them.
 
 For Docker, use a bind mount as shown above or a named volume at `/app/data`. The Dockerfile also declares that path as a volume, but an automatically created anonymous volume is not reliably reused when replacing a container.
 
@@ -211,7 +228,8 @@ Clear the cache after changing a site's geometry, a forecast sensor, or a tariff
 Before the first run, verify the following:
 
 - Confirm your inverter login credentials (customer or technician access both work).
-- If you have previously run any third-party tools that use Modbus, or executed Modbus commands directly, disable Modbus and restart the inverter before starting batcontrol.
+- `fronius_gen24`: if you have previously run any third-party tools that use Modbus, or executed Modbus commands directly, disable Modbus and restart the inverter before starting batcontrol.
+- `fronius-modbus`: keep Modbus TCP ("TCP Server" and "Allow Control") enabled. Stop any other tools that write the battery-control registers and restart the inverter before starting batcontrol. See [Inverter Configuration](https://mastr.github.io/batcontrol/configuration/inverter-configuration/#fronius-modbus).
 
 If you are using the `fronius_gen24` backend, batcontrol will enable the Solar.API at startup (local network only), enable charging from grid, and save the current battery and time-of-use configuration, which it restores on a clean shutdown. See [Inverter Configuration](https://mastr.github.io/batcontrol/configuration/inverter-configuration/#changes-batcontrol-makes-to-the-inverter-configuration) for the full list of changes.
 

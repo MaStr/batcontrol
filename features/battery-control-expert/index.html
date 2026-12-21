@@ -16,14 +16,14 @@
         <link rel="prev" href="../../configuration/consumption-forecast/">
       
       
-        <link rel="next" href="../peak-shaving/">
+        <link rel="next" href="../max-charge/">
       
       
         
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -725,6 +725,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../peak-shaving/" class="md-nav__link">
         
   
@@ -932,6 +960,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -1340,6 +1396,90 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1640,14 +1780,14 @@ In optimal conditions, your system might consistently outperform forecasts. A sl
   market_price_refresh_time: "12:30"
 </code></pre></div>
 <ul>
-<li>The value is a time of day as <code>"HH:MM"</code> in <strong>UTC</strong>, not in your local time zone.</li>
+<li>The value is a time of day as <code>"HH:MM"</code> in <strong>UTC</strong>, not in your local time zone. <code>"7:05"</code> is used as <code>"07:05"</code>.</li>
 <li>The value is validated at startup. An invalid value (for example <code>"25:00"</code> or <code>"12.30"</code>) aborts startup with a <code>ValueError</code>.</li>
 <li>When the refresh runs, batcontrol logs <code>Hard price refresh at HH:MM UTC - fetching fresh market prices</code>.</li>
 </ul>
 <h1 id="limit-the-forecast-horizon">Limit the forecast horizon<a class="headerlink" href="#limit-the-forecast-horizon" title="Permanent link">&para;</a></h1>
 <ul>
 <li>Config option: <code>max_forecast_hours</code></li>
-<li>Default: <code>0</code> (no limit)</li>
+<li>Default: <code>24</code> (until 0.11.0: <code>0</code>, no limit)</li>
 </ul>
 <h2 id="max_forecast_hours-since-0102">max_forecast_hours (since 0.10.2)<a class="headerlink" href="#max_forecast_hours-since-0102" title="Permanent link">&para;</a></h2>
 <p>Batcontrol plans over the time span that is covered by both the price and the solar forecast. Some providers deliver far more than the day-ahead prices: energyforecast.de predicts prices for up to 96 hours. Prices beyond the day-ahead auction are a prediction, not a fixed price, and the solar forecast gets weaker with every day. Batcontrol nevertheless treats every slot of the horizon alike.</p>
@@ -1662,11 +1802,192 @@ In optimal conditions, your system might consistently outperform forecasts. A sl
 </code></pre></div>
 <ul>
 <li>The value is a number of hours counted from the start of the current slot, at any <code>time_resolution_minutes</code>. <code>48</code> means 48 slots at 60 minutes and 192 slots at 15 minutes.</li>
-<li><code>0</code> (default) does not limit the horizon.</li>
+<li>The default is <code>24</code> hours. Before 0.11.1 the default was <code>0</code>; set <code>0</code> to get the unlimited
+  horizon back.</li>
+<li><code>0</code> does not limit the horizon.</li>
 <li>A limit longer than the available forecasts has no effect.</li>
 <li>The cut applies to everything batcontrol calculates and publishes: the forecasts on MQTT, in the REST API and in the dashboard end at the same slot.</li>
-<li>A very short horizon hides the next expensive hours from batcontrol. Values below 24 are rarely useful.</li>
+<li>A very short horizon hides the next expensive hours from batcontrol. Below about 8 hours the
+  battery is often already empty before the evening peak.</li>
 </ul>
+<h3 id="what-limits-the-horizon">What limits the horizon<a class="headerlink" href="#what-limits-the-horizon" title="Permanent link">&para;</a></h3>
+<p>The horizon of a control cycle is the shortest of these limits (<code>core.py</code>, <code>__fetch_forecasts</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Typical length</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Price forecast</td>
+<td>Day-ahead tariffs (Awattar, Tibber): until midnight, after the auction (~13:00) until midnight of the next day - so the horizon swings daily between about 11 and 35 hours. energyforecast.de: whole calendar days, depending on the plan. Tariff zones: 48 hours.</td>
+</tr>
+<tr>
+<td>Solar forecast</td>
+<td>forecast.solar about 48 hours, Solcast 72 hours. A forecast that stops at sunset is padded with zeros up to midnight, so it does not shorten the horizon.</td>
+</tr>
+<tr>
+<td><code>max_forecast_hours</code></td>
+<td>This parameter.</td>
+</tr>
+<tr>
+<td>Consumption forecast</td>
+<td>Normally as long as requested; a shorter one reduces the horizon with a warning.</td>
+</tr>
+</tbody>
+</table>
+<p>Inside the horizon the discharge reserve has its own, often shorter, window: it ends at the first
+slot that is cheaper than the current price by at least the minimum price difference
+(<code>min_price_difference</code> / <code>min_price_difference_rel</code>), because the battery can be recharged there.
+Only when no such slot exists does the reserve cover the whole horizon. That happens mostly in
+winter: little PV surplus, a small daily price spread, and a relative price difference that, on
+gross prices around 0.45-0.60 EUR/kWh, means 9-12 ct. The reserve then adds up every more
+expensive slot of the next one or two days and can exceed the battery capacity several times.</p>
+<p>With a day-ahead tariff a value of about 11-12 hours also smooths the daily swing: the day-ahead
+prices always cover at least that long, so the horizon is almost the same at every hour of the day.</p>
+<h3 id="standby-costs-of-holding-the-battery">Standby costs of holding the battery<a class="headerlink" href="#standby-costs-of-holding-the-battery" title="Permanent link">&para;</a></h3>
+<p>While batcontrol holds the battery (mode <em>avoid discharge</em>), the battery system still draws its
+standby power, typically 50-100 W. This is not part of the consumption forecast and the logic
+does not account for it. A long horizon holds the battery more often and longer - for example
+overnight for an expensive morning slot 30 hours ahead that is only a few cents more expensive.
+If the standby power is high, the standby costs eat up the price advantage.</p>
+<h3 id="example-one-year-of-real-data">Example: one year of real data<a class="headerlink" href="#example-one-year-of-real-data" title="Permanent link">&para;</a></h3>
+<p>A year simulation (Dec 2025 - Nov 2026) with the real <code>DefaultLogic</code>, 15-minute resolution and
+measured prices, consumption and PV as a perfect forecast. Setup: 10.24 kWh battery, about
+4.3 MWh consumption and 4.2 MWh PV per year, gross dynamic prices, <code>min_price_difference_rel: 0.2</code>,
+<code>always_allow_discharge_limit: 0.84</code>, <code>max_charging_from_grid_limit: 0.8</code>, peak shaving on, feed-in
+paid with 8 ct/kWh. Standby counted only while the battery is held with energy in it.</p>
+<p>Grid costs per year in EUR:</p>
+<table>
+<thead>
+<tr>
+<th>Standby</th>
+<th>8 h</th>
+<th>12 h</th>
+<th>16 h</th>
+<th>24 h</th>
+<th>48 h</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 W</td>
+<td>393</td>
+<td>389</td>
+<td>384</td>
+<td>381</td>
+<td><strong>379</strong></td>
+</tr>
+<tr>
+<td>25 W</td>
+<td>401</td>
+<td>399</td>
+<td><strong>396</strong></td>
+<td><strong>396</strong></td>
+<td><strong>396</strong></td>
+</tr>
+<tr>
+<td>50 W</td>
+<td><strong>408</strong></td>
+<td>409</td>
+<td><strong>408</strong></td>
+<td>410</td>
+<td>413</td>
+</tr>
+<tr>
+<td>75 W</td>
+<td><strong>416</strong></td>
+<td>420</td>
+<td>420</td>
+<td>425</td>
+<td>430</td>
+</tr>
+<tr>
+<td>100 W</td>
+<td><strong>423</strong></td>
+<td>430</td>
+<td>432</td>
+<td>439</td>
+<td>447</td>
+</tr>
+</tbody>
+</table>
+<p>Hours per month in which the battery was held:</p>
+<table>
+<thead>
+<tr>
+<th>Month</th>
+<th>8 h</th>
+<th>12 h</th>
+<th>16 h</th>
+<th>24 h</th>
+<th>48 h</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Jan</td>
+<td>160</td>
+<td>214</td>
+<td>252</td>
+<td>409</td>
+<td>545</td>
+</tr>
+<tr>
+<td>Mar</td>
+<td>62</td>
+<td>89</td>
+<td>92</td>
+<td>102</td>
+<td>105</td>
+</tr>
+<tr>
+<td>May-Aug</td>
+<td>0-2</td>
+<td>0-2</td>
+<td>0-2</td>
+<td>0-8</td>
+<td>0-8</td>
+</tr>
+<tr>
+<td>Oct</td>
+<td>211</td>
+<td>278</td>
+<td>301</td>
+<td>308</td>
+<td>313</td>
+</tr>
+<tr>
+<td>Nov</td>
+<td>215</td>
+<td>292</td>
+<td>307</td>
+<td>357</td>
+<td>361</td>
+</tr>
+</tbody>
+</table>
+<p>What the simulation shows:</p>
+<ul>
+<li><strong>Summer (May-Aug):</strong> the horizon makes no difference. The battery is filled by PV every day
+  and is hardly ever held. This includes cloudy days: the market prices around noon are low in
+  summer even when your own roof gets no sun, so the reserve window ends there, usually within
+  12-18 hours, and a longer horizon does not change the decision.</li>
+<li><strong>Spring and autumn (Mar, Sep, Oct):</strong> a long horizon is better, even with standby costs - the
+  price spread is large enough and the battery is not held much longer.</li>
+<li><strong>Winter (Nov-Feb):</strong> a long horizon holds the battery two to three times as long. Without
+  standby it gains 1-2 EUR per month, with 75 W standby it loses 3-8 EUR per month.</li>
+<li><strong>Break-even is at about 50 W standby.</strong> Below it the longest horizon wins, above it a short one
+  (8 hours). 16 hours is never far from the best value.</li>
+<li>Peak shaving made no difference in this setup, because the PV surplus never exceeded the
+  feed-in limit.</li>
+<li>The differences are small: 10-30 EUR per year.</li>
+</ul>
+<p>The simulation uses the measured values as forecast. Real forecasts get worse with distance, which
+favours a shorter horizon more than shown here. The result depends mostly on the standby power of
+your battery system; measure it before tuning this parameter.</p>
 <h1 id="valid-values">Valid values<a class="headerlink" href="#valid-values" title="Permanent link">&para;</a></h1>
 <p>The expert values are checked when batcontrol starts. An invalid value stops the start with a
 message that names the key and the value, for example:</p>
@@ -1773,13 +2094,13 @@ read as <code>false</code>.</p>
         
         
           
-          <a href="../peak-shaving/" class="md-footer__link md-footer__link--next" aria-label="Next: Peak Shaving">
+          <a href="../max-charge/" class="md-footer__link md-footer__link--next" aria-label="Next: Fill Battery on Cheap Prices">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Peak Shaving
+                Fill Battery on Cheap Prices
               </div>
             </div>
             <div class="md-footer__button md-icon">

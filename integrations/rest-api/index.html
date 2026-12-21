@@ -8,9 +8,9 @@
 <meta content="Optimize your electricity costs by re-charging your PV battery when electricity is cheap and there is not enough solar power available." name="description"/>
 <link href="https://mastr.github.io/batcontrol/integrations/rest-api/" rel="canonical"/>
 <link href="../../features/dashboard/" rel="prev"/>
-<link href="../mcp-server/" rel="next"/>
+<link href="../evcc-optimizer/" rel="next"/>
 <link href="../../assets/images/favicon.png" rel="icon"/>
-<meta content="mkdocs-1.6.1, mkdocs-material-9.8.1" name="generator"/>
+<meta content="mkdocs-1.6.1, mkdocs-material-9.8.3" name="generator"/>
 <title>REST API - Batcontrol Documentation</title>
 <link href="../../assets/stylesheets/main.57a0d79d.min.css" rel="stylesheet"/>
 <link href="../../assets/stylesheets/palette.fb2fffe2.min.css" rel="stylesheet"/>
@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback" rel="stylesheet"/>
 <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
 <link href="../../assets/css/peak-shaving-charts.css" rel="stylesheet"/>
-<script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+<script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
 </head>
 <body data-md-color-accent="light-green" data-md-color-primary="green" data-md-color-scheme="default" dir="ltr">
 <input autocomplete="off" class="md-toggle" data-md-toggle="drawer" id="__drawer" type="checkbox"/>
@@ -329,6 +329,18 @@
 </a>
 </li>
 <li class="md-nav__item">
+<a class="md-nav__link" href="../../features/max-charge/">
+<span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+</a>
+</li>
+<li class="md-nav__item">
 <a class="md-nav__link" href="../../features/peak-shaving/">
 <span class="md-ellipsis">
     
@@ -472,6 +484,24 @@
 <nav aria-label="Endpoints" class="md-nav">
 <ul class="md-nav__list">
 <li class="md-nav__item">
+<a class="md-nav__link" href="#schedule-preview">
+<span class="md-ellipsis">
+      
+        Schedule preview
+      
+    </span>
+</a>
+</li>
+<li class="md-nav__item">
+<a class="md-nav__link" href="#battery-content">
+<span class="md-ellipsis">
+      
+        Battery content
+      
+    </span>
+</a>
+</li>
+<li class="md-nav__item">
 <a class="md-nav__link" href="#price-status">
 <span class="md-ellipsis">
       
@@ -548,6 +578,18 @@
 </li>
 </ul>
 </nav>
+</li>
+<li class="md-nav__item">
+<a class="md-nav__link" href="../evcc-optimizer/">
+<span class="md-ellipsis">
+    
+  
+    evcc Optimizer
+  
+
+    
+  </span>
+</a>
 </li>
 <li class="md-nav__item">
 <a class="md-nav__link" href="../mcp-server/">
@@ -719,6 +761,42 @@
   </span>
 </a>
 </li>
+<li class="md-nav__item">
+<a class="md-nav__link" href="../../development/pydantic-config-migration/">
+<span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+</a>
+</li>
+<li class="md-nav__item">
+<a class="md-nav__link" href="../../development/threading/">
+<span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+</a>
+</li>
+<li class="md-nav__item">
+<a class="md-nav__link" href="../../development/evcc-optimizer-plan/">
+<span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+</a>
+</li>
 </ul>
 </nav>
 </li>
@@ -764,6 +842,24 @@
 </a>
 <nav aria-label="Endpoints" class="md-nav">
 <ul class="md-nav__list">
+<li class="md-nav__item">
+<a class="md-nav__link" href="#schedule-preview">
+<span class="md-ellipsis">
+      
+        Schedule preview
+      
+    </span>
+</a>
+</li>
+<li class="md-nav__item">
+<a class="md-nav__link" href="#battery-content">
+<span class="md-ellipsis">
+      
+        Battery content
+      
+    </span>
+</a>
+</li>
 <li class="md-nav__item">
 <a class="md-nav__link" href="#price-status">
 <span class="md-ellipsis">
@@ -899,7 +995,7 @@ port - see the add-on documentation.</p>
 </tr>
 <tr>
 <td><strong>Prices</strong></td>
-<td>EUR/kWh, 4 decimals.</td>
+<td>in the tariff currency per kWh, 4 decimals. The currency is <a href="../../configuration/dynamic-tariff-provider/#currency"><code>utility.currency</code></a> (default EUR); <code>/config</code> and <code>/current</code> report it as <code>currency</code>, every price response names its <code>unit</code> (e.g. <code>EUR/kWh</code>). Prices are never converted.</td>
 </tr>
 <tr>
 <td><strong>Slot 0</strong></td>
@@ -910,7 +1006,11 @@ port - see the add-on documentation.</p>
 <p>Every response is wrapped in the same envelope:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"timestamp"</span><span class="p">:</span><span class="w"> </span><span class="mi">1792065332218</span><span class="p">,</span><span class="w"> </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
-<p>An error keeps the shape and carries a code instead of data:</p>
+<p>An error keeps the shape and carries a code instead of data. Every non-2xx answer under
+<code>/api/v1/</code> uses it - including a wrong token, an unknown path, a write method and an invalid
+query parameter - so a client only has to handle one error shape. Decide on <code>error</code>, not on the
+HTTP status alone: a 404 or 503 <strong>without</strong> this body comes from a proxy or ingress in front of
+batcontrol, not from batcontrol.</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"timestamp"</span><span class="p">:</span><span class="w"> </span><span class="mi">1792065332218</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="s2">"no_data_yet"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="s2">"No completed control cycle yet. The first forecast is available after the first evaluation."</span><span class="w"> </span><span class="p">}</span>
@@ -937,15 +1037,32 @@ port - see the add-on documentation.</p>
 <tr>
 <td><code>not_found</code></td>
 <td>404</td>
-<td>unknown forecast series or inverter id, or an empty decision journal</td>
+<td>unknown endpoint, forecast series or inverter id, or <code>/decision</code> with an empty decision journal (<code>/decision/history</code> answers 200 with an empty list)</td>
 </tr>
 <tr>
 <td><code>unauthorized</code></td>
 <td>401</td>
-<td><code>api.auth_token</code> is set and the bearer token was missing or wrong</td>
+<td><code>api.auth_token</code> is set and the bearer token was missing or wrong; the response carries <code>WWW-Authenticate: Bearer</code>. <code>/mcp</code> answers a missing or wrong MCP token with the same body</td>
+</tr>
+<tr>
+<td><code>method_not_allowed</code></td>
+<td>405</td>
+<td>anything but <code>GET</code> - the API is read-only</td>
+</tr>
+<tr>
+<td><code>invalid_query</code></td>
+<td>422</td>
+<td>a path or query parameter is out of range or has the wrong type, e.g. <code>limit=0</code>; <code>detail</code> names the parameter</td>
+</tr>
+<tr>
+<td><code>internal_error</code></td>
+<td>500</td>
+<td>a bug while building the response; the details are in the batcontrol log, not in the response</td>
 </tr>
 </tbody>
 </table>
+<p>The error codes each endpoint can return are declared in the OpenAPI schema (<code>ErrorEnvelope</code>).
+Paths outside <code>/api/v1/</code> - the dashboard and <code>/docs</code> - keep plain HTTP errors.</p>
 <h2 id="endpoints">Endpoints<a class="headerlink" href="#endpoints" title="Permanent link">¶</a></h2>
 <table>
 <thead>
@@ -969,7 +1086,7 @@ port - see the add-on documentation.</p>
 </tr>
 <tr>
 <td><code>GET /api/v1/battery</code></td>
-<td>SoC, capacities, reserved energy (raw and capped to the battery), SoC limits</td>
+<td>SoC, capacities, reserved energy (raw and capped to the battery), SoC limits, <a href="#battery-content">content by origin</a></td>
 </tr>
 <tr>
 <td><code>GET /api/v1/current</code></td>
@@ -1000,6 +1117,10 @@ port - see the add-on documentation.</p>
 <td>recent decisions from the in-memory journal</td>
 </tr>
 <tr>
+<td><code>GET /api/v1/schedule</code></td>
+<td>the <a href="#schedule-preview">schedule preview</a> for the next 24 hours: planned mode and simulated SoC per slot</td>
+</tr>
+<tr>
 <td><code>GET /api/v1/peak-shaving</code></td>
 <td>what <a href="../../features/peak-shaving/">peak shaving</a> did in the last cycle: active or suspended by evcc, resulting PV charge limit, outcome of its rules</td>
 </tr>
@@ -1019,6 +1140,75 @@ port - see the add-on documentation.</p>
 </table>
 <p>Forecast endpoints accept <code>limit</code> and <code>offset</code> and report <code>total_count</code>, <code>has_more</code> and
 <code>next_offset</code>, so a long horizon can be paged.</p>
+<h3 id="schedule-preview">Schedule preview<a class="headerlink" href="#schedule-preview" title="Permanent link">¶</a></h3>
+<p><code>/schedule</code> is the plan behind the dashboard's <a href="../../features/dashboard/#schedule-24h">SCHEDULE 24H</a>
+tile: for every slot from the start of the current hour to the full hour after now + 24 h (or to
+the end of the forecast, <code>horizon_end</code>), the mode the logic is expected to choose and the
+simulated SoC.</p>
+<ul>
+<li>Recomputed every 15 minutes from the forecast of the last control cycle, starting at the
+  current SoC. Slots of the current hour that are already over keep what was planned for them.</li>
+<li>An ideal battery: no losses, within MIN_SOC/MAX_SOC.</li>
+<li>Per slot: <code>mode</code> (with <code>mode_code</code>, <code>mode_label</code>), <code>soc_start_percent</code> and <code>soc_percent</code>,
+  <code>battery_energy_wh</code> (into the battery positive, out of it negative), <code>grid_charge_energy_wh</code>,
+  <code>production_wh</code> and <code>consumption_wh</code>, <code>charge_rate_w</code> in mode -1, <code>charge_limit_w</code> in mode 8,
+  and <code>lookahead_hours</code> - how much forecast is left after the slot. The logic plans less
+  reliably when little is left.</li>
+<li><code>estimated_savings</code>, in <code>currency</code>: what the plan saves compared with a battery without
+  batcontrol, without losses. Energy that batcontrol charged or held back earlier counts when the
+  plan uses it, minus its grid price at that time. Extra energy left in the battery at the end is not valued, see
+  <a href="../../features/dashboard/#price">how it is estimated</a>.</li>
+<li>Active interventions are ignored by the plan and listed in <code>overrides</code>: <code>api_mode</code>,
+  <code>discharge_block</code>, <code>grid_charge_lock</code>, <code>evcc_peak_shaving</code>.</li>
+<li>503 <code>no_data_yet</code> until the first plan exists, <code>forecast_expired</code> once every slot has passed.</li>
+</ul>
+<h3 id="battery-content">Battery content<a class="headerlink" href="#battery-content" title="Permanent link">¶</a></h3>
+<p><code>content</code> in <code>/battery</code> splits the energy between MIN_SOC and MAX_SOC into a grid and a PV
+account: <code>grid_energy</code> and <code>pv_energy</code> in Wh, <code>grid_cost</code> and <code>pv_cost</code> in <code>currency</code>, and
+<code>average_price</code> per kWh of both together. It is an estimate from the SoC, the inverter mode and the
+forecast; batcontrol does not measure power, and it never decides anything with these values.</p>
+<table>
+<thead>
+<tr>
+<th>What happens</th>
+<th>Booked as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SoC rises during a grid charge</td>
+<td>PV up to the forecast surplus, the rest as grid energy at the price of the slot</td>
+</tr>
+<tr>
+<td>SoC rises otherwise, with PV production</td>
+<td>PV, cost 0</td>
+</tr>
+<tr>
+<td>SoC rises otherwise, without PV production</td>
+<td>grid energy at the price of the slot</td>
+</tr>
+<tr>
+<td>SoC falls</td>
+<td>taken from the grid account at its mean price, then from PV</td>
+</tr>
+<tr>
+<td>Content at the first start</td>
+<td>grid energy at the current price</td>
+</tr>
+</tbody>
+</table>
+<p>Below MIN_SOC nothing is booked, so an inverter that charges for its backup reserve does not
+count. Changing MIN_SOC moves energy into or out of the accounts and can change its origin. There are
+no losses and no feed-in tariff. A single step back of the SoC (50, 51, 50 %) is
+ignored.</p>
+<p>At negative prices the cost becomes negative. Example: -0.05 per kWh, 5 kW PV surplus and a grid
+charge with 6 kW book 5 kWh PV at 0 and 1 kWh grid at -0.05 per hour.</p>
+<p><code>data_quality</code> tells how complete the data is: <code>tracked_percent</code> is the share of the last 24 hours
+batcontrol has watched the battery (interruptions of up to 10 minutes do not count as a gap), and
+<code>accurate</code> is false below 97 %. That is the case for a day after the first start. <code>/schedule</code>
+reports the same as <code>estimated_savings_quality</code>.</p>
+<p>The mean price is <strong>not</strong> what batcontrol saves: a battery without batcontrol stores PV energy as
+well. That comparison is <code>estimated_savings</code> in <code>/schedule</code>.</p>
 <h3 id="price-status">Price status<a class="headerlink" href="#price-status" title="Permanent link">¶</a></h3>
 <p><code>/price/status</code> covers the <strong>next 24 hours from the current slot</strong>, independent of how far the
 optimizer looks ahead. Every value is per slot at the configured resolution (<code>interval_minutes</code>):
@@ -1043,6 +1233,12 @@ parameter whose effective value differs from the configuration file:</p>
 <span class="w">  </span><span class="nt">"peak_shaving.enabled"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"configured"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"effective"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
+<p>The runtime-changeable keys are <code>battery_control.min_price_difference</code>,
+<code>battery_control.min_price_difference_rel</code>, <code>battery_control.always_allow_discharge_limit</code>,
+<code>battery_control.max_charging_from_grid_limit</code>, <code>battery_control.production_offset_percent</code>,
+<code>peak_shaving.enabled</code>, <code>peak_shaving.allow_full_battery_after</code>, <code>peak_shaving.price_limit</code> and
+<code>peak_shaving.price_active</code>. <code>peak_shaving.price_limit</code> is <code>null</code> when no limit is set; every
+number is a real threshold.</p>
 <p>It is empty when nothing is overridden. A temporary suspension of peak shaving by evcc is not a
 parameter change and shows in <code>/peak-shaving</code> (<code>suspended_by</code>) instead.</p>
 <h3 id="inverters">Inverters<a class="headerlink" href="#inverters" title="Permanent link">¶</a></h3>
@@ -1070,7 +1266,7 @@ curl<span class="w"> </span>-s<span class="w"> </span>localhost:8080/api/v1/pric
 
 <span class="c1"># The next six price slots</span>
 curl<span class="w"> </span>-s<span class="w"> </span><span class="s1">'localhost:8080/api/v1/forecast/price?limit=6'</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span><span class="s1">'.data.slots[] | "\(.time_start|tonumber/1000|strftime("%H:%M"))  \(.value) EUR/kWh"'</span>
+<span class="w">  </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span><span class="s1">'.data | .unit as $u | .slots[] | "\(.time_start|tonumber/1000|strftime("%H:%M"))  \(.value) \($u)"'</span>
 
 <span class="c1"># With a token</span>
 curl<span class="w"> </span>-s<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span><span class="w"> </span>localhost:8080/api/v1/battery
@@ -1121,13 +1317,13 @@ consumption pattern looks like, when nobody is home.</p>
               </div>
 </div>
 </a>
-<a aria-label="Next: MCP Server" class="md-footer__link md-footer__link--next" href="../mcp-server/">
+<a aria-label="Next: evcc Optimizer" class="md-footer__link md-footer__link--next" href="../evcc-optimizer/">
 <div class="md-footer__title">
 <span class="md-footer__direction">
                 Next
               </span>
 <div class="md-ellipsis">
-                MCP Server
+                evcc Optimizer
               </div>
 </div>
 <div class="md-footer__button md-icon">

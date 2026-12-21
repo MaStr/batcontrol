@@ -35,12 +35,12 @@ With the Home Assistant add-on the dashboard is reached through ingress and need
 
 These four hold everywhere in the API. Most integration mistakes come from one of them:
 
-|                |                                                                                                                                                                                                |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Timestamps** | epoch **milliseconds**. The MQTT API uses seconds - do not mix them up.                                                                                                                        |
-| **Energy**     | **Wh per forecast slot**. Energy series additionally carry `power_w`, the average power over the slot. At 15-minute resolution those differ by a factor of **four**.                           |
-| **Prices**     | EUR/kWh, 4 decimals.                                                                                                                                                                           |
-| **Slot 0**     | is the interval containing the **current time**. Slots that have passed since the last control cycle are not returned, so `total_count` shrinks until the next cycle publishes a new forecast. |
+|                |                                                                                                                                                                                                                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Timestamps** | epoch **milliseconds**. The MQTT API uses seconds - do not mix them up.                                                                                                                                                                                                                                                   |
+| **Energy**     | **Wh per forecast slot**. Energy series additionally carry `power_w`, the average power over the slot. At 15-minute resolution those differ by a factor of **four**.                                                                                                                                                      |
+| **Prices**     | in the tariff currency per kWh, 4 decimals. The currency is [`utility.currency`](https://mastr.github.io/batcontrol/configuration/dynamic-tariff-provider/#currency) (default EUR); `/config` and `/current` report it as `currency`, every price response names its `unit` (e.g. `EUR/kWh`). Prices are never converted. |
+| **Slot 0**     | is the interval containing the **current time**. Slots that have passed since the last control cycle are not returned, so `total_count` shrinks until the next cycle publishes a new forecast.                                                                                                                            |
 
 Every response is wrapped in the same envelope:
 
@@ -48,7 +48,7 @@ Every response is wrapped in the same envelope:
 { "ok": true, "timestamp": 1792065332218, "data": { } }
 ```
 
-An error keeps the shape and carries a code instead of data:
+An error keeps the shape and carries a code instead of data. Every non-2xx answer under `/api/v1/` uses it - including a wrong token, an unknown path, a write method and an invalid query parameter - so a client only has to handle one error shape. Decide on `error`, not on the HTTP status alone: a 404 or 503 **without** this body comes from a proxy or ingress in front of batcontrol, not from batcontrol.
 
 ```
 { "ok": false, "timestamp": 1792065332218,
@@ -56,12 +56,17 @@ An error keeps the shape and carries a code instead of data:
   "detail": "No completed control cycle yet. The first forecast is available after the first evaluation." }
 ```
 
-| Code               | Status | Meaning                                                                                                     |
-| ------------------ | ------ | ----------------------------------------------------------------------------------------------------------- |
-| `no_data_yet`      | 503    | batcontrol has not completed its first control cycle                                                        |
-| `forecast_expired` | 503    | every slot of the last forecast has passed - control cycles keep failing (e.g. the tariff provider is down) |
-| `not_found`        | 404    | unknown forecast series or inverter id, or an empty decision journal                                        |
-| `unauthorized`     | 401    | `api.auth_token` is set and the bearer token was missing or wrong                                           |
+| Code                 | Status | Meaning                                                                                                                                                                            |
+| -------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no_data_yet`        | 503    | batcontrol has not completed its first control cycle                                                                                                                               |
+| `forecast_expired`   | 503    | every slot of the last forecast has passed - control cycles keep failing (e.g. the tariff provider is down)                                                                        |
+| `not_found`          | 404    | unknown endpoint, forecast series or inverter id, or `/decision` with an empty decision journal (`/decision/history` answers 200 with an empty list)                               |
+| `unauthorized`       | 401    | `api.auth_token` is set and the bearer token was missing or wrong; the response carries `WWW-Authenticate: Bearer`. `/mcp` answers a missing or wrong MCP token with the same body |
+| `method_not_allowed` | 405    | anything but `GET` - the API is read-only                                                                                                                                          |
+| `invalid_query`      | 422    | a path or query parameter is out of range or has the wrong type, e.g. `limit=0`; `detail` names the parameter                                                                      |
+| `internal_error`     | 500    | a bug while building the response; the details are in the batcontrol log, not in the response                                                                                      |
+
+The error codes each endpoint can return are declared in the OpenAPI schema (`ErrorEnvelope`). Paths outside `/api/v1/` - the dashboard and `/docs` - keep plain HTTP errors.
 
 ## Endpoints
 
@@ -70,7 +75,7 @@ An error keeps the shape and carries a code instead of data:
 | `GET /api/v1/health`                 | liveness, age of the last cycle, whether data exists yet                                                                                                                                   |
 | `GET /api/v1/version`                | version, build, runtime, forecast interval, timezone                                                                                                                                       |
 | `GET /api/v1/status`                 | mode, control source, charge rate, overrides, next evaluation                                                                                                                              |
-| `GET /api/v1/battery`                | SoC, capacities, reserved energy (raw and capped to the battery), SoC limits                                                                                                               |
+| `GET /api/v1/battery`                | SoC, capacities, reserved energy (raw and capped to the battery), SoC limits, [content by origin](#battery-content)                                                                        |
 | `GET /api/v1/current`                | current price together with the SoC                                                                                                                                                        |
 | `GET /api/v1/price/status`           | price statistics for the next 24 hours: current price and its rank, cheapest and most expensive slot, average, spread                                                                      |
 | `GET /api/v1/forecast`               | all four forecast series on one slot grid                                                                                                                                                  |
@@ -78,12 +83,44 @@ An error keeps the shape and carries a code instead of data:
 | `GET /api/v1/solar`                  | solar surplus indicators derived from the forecast (see [forecast metrics](https://mastr.github.io/batcontrol/integrations/forecast-metrics/index.md))                                     |
 | `GET /api/v1/decision`               | the latest decision trace and its plain-language explanation                                                                                                                               |
 | `GET /api/v1/decision/history`       | recent decisions from the in-memory journal                                                                                                                                                |
+| `GET /api/v1/schedule`               | the [schedule preview](#schedule-preview) for the next 24 hours: planned mode and simulated SoC per slot                                                                                   |
 | `GET /api/v1/peak-shaving`           | what [peak shaving](https://mastr.github.io/batcontrol/features/peak-shaving/index.md) did in the last cycle: active or suspended by evcc, resulting PV charge limit, outcome of its rules |
 | `GET /api/v1/inverters`              | the inverters by id                                                                                                                                                                        |
 | `GET /api/v1/inverter/{inverter_id}` | the values of one inverter, as read in the last control cycle                                                                                                                              |
 | `GET /api/v1/config`                 | the runtime parameters behind the decisions, and which of them are overridden at runtime                                                                                                   |
 
 Forecast endpoints accept `limit` and `offset` and report `total_count`, `has_more` and `next_offset`, so a long horizon can be paged.
+
+### Schedule preview
+
+`/schedule` is the plan behind the dashboard's [SCHEDULE 24H](https://mastr.github.io/batcontrol/features/dashboard/#schedule-24h) tile: for every slot from the start of the current hour to the full hour after now + 24 h (or to the end of the forecast, `horizon_end`), the mode the logic is expected to choose and the simulated SoC.
+
+- Recomputed every 15 minutes from the forecast of the last control cycle, starting at the current SoC. Slots of the current hour that are already over keep what was planned for them.
+- An ideal battery: no losses, within MIN_SOC/MAX_SOC.
+- Per slot: `mode` (with `mode_code`, `mode_label`), `soc_start_percent` and `soc_percent`, `battery_energy_wh` (into the battery positive, out of it negative), `grid_charge_energy_wh`, `production_wh` and `consumption_wh`, `charge_rate_w` in mode -1, `charge_limit_w` in mode 8, and `lookahead_hours` - how much forecast is left after the slot. The logic plans less reliably when little is left.
+- `estimated_savings`, in `currency`: what the plan saves compared with a battery without batcontrol, without losses. Energy that batcontrol charged or held back earlier counts when the plan uses it, minus its grid price at that time. Extra energy left in the battery at the end is not valued, see [how it is estimated](https://mastr.github.io/batcontrol/features/dashboard/#price).
+- Active interventions are ignored by the plan and listed in `overrides`: `api_mode`, `discharge_block`, `grid_charge_lock`, `evcc_peak_shaving`.
+- 503 `no_data_yet` until the first plan exists, `forecast_expired` once every slot has passed.
+
+### Battery content
+
+`content` in `/battery` splits the energy between MIN_SOC and MAX_SOC into a grid and a PV account: `grid_energy` and `pv_energy` in Wh, `grid_cost` and `pv_cost` in `currency`, and `average_price` per kWh of both together. It is an estimate from the SoC, the inverter mode and the forecast; batcontrol does not measure power, and it never decides anything with these values.
+
+| What happens                               | Booked as                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| SoC rises during a grid charge             | PV up to the forecast surplus, the rest as grid energy at the price of the slot |
+| SoC rises otherwise, with PV production    | PV, cost 0                                                                      |
+| SoC rises otherwise, without PV production | grid energy at the price of the slot                                            |
+| SoC falls                                  | taken from the grid account at its mean price, then from PV                     |
+| Content at the first start                 | grid energy at the current price                                                |
+
+Below MIN_SOC nothing is booked, so an inverter that charges for its backup reserve does not count. Changing MIN_SOC moves energy into or out of the accounts and can change its origin. There are no losses and no feed-in tariff. A single step back of the SoC (50, 51, 50 %) is ignored.
+
+At negative prices the cost becomes negative. Example: -0.05 per kWh, 5 kW PV surplus and a grid charge with 6 kW book 5 kWh PV at 0 and 1 kWh grid at -0.05 per hour.
+
+`data_quality` tells how complete the data is: `tracked_percent` is the share of the last 24 hours batcontrol has watched the battery (interruptions of up to 10 minutes do not count as a gap), and `accurate` is false below 97 %. That is the case for a day after the first start. `/schedule` reports the same as `estimated_savings_quality`.
+
+The mean price is **not** what batcontrol saves: a battery without batcontrol stores PV energy as well. That comparison is `estimated_savings` in `/schedule`.
 
 ### Price status
 
@@ -102,6 +139,8 @@ The fields of `/config` always show the value **in effect**. Several of them can
   "peak_shaving.enabled": { "configured": true, "effective": false }
 }
 ```
+
+The runtime-changeable keys are `battery_control.min_price_difference`, `battery_control.min_price_difference_rel`, `battery_control.always_allow_discharge_limit`, `battery_control.max_charging_from_grid_limit`, `battery_control.production_offset_percent`, `peak_shaving.enabled`, `peak_shaving.allow_full_battery_after`, `peak_shaving.price_limit` and `peak_shaving.price_active`. `peak_shaving.price_limit` is `null` when no limit is set; every number is a real threshold.
 
 It is empty when nothing is overridden. A temporary suspension of peak shaving by evcc is not a parameter change and shows in `/peak-shaving` (`suspended_by`) instead.
 
@@ -127,7 +166,7 @@ curl -s localhost:8080/api/v1/price/status | jq '.data.min'
 
 # The next six price slots
 curl -s 'localhost:8080/api/v1/forecast/price?limit=6' \
-  | jq -r '.data.slots[] | "\(.time_start|tonumber/1000|strftime("%H:%M"))  \(.value) EUR/kWh"'
+  | jq -r '.data | .unit as $u | .slots[] | "\(.time_start|tonumber/1000|strftime("%H:%M"))  \(.value) \($u)"'
 
 # With a token
 curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/battery

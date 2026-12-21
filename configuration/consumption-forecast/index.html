@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1277,6 +1277,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../features/max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../features/peak-shaving/" class="md-nav__link">
         
   
@@ -1484,6 +1512,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -1879,6 +1935,90 @@
     
   
     MCP Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
   
 
     
@@ -2530,7 +2670,10 @@ docker<span class="w"> </span><span class="nb">kill</span><span class="w"> </spa
 <li>SIGHUP is not available on Windows.</li>
 </ul>
 <h3 id="default-load-profile">Default Load Profile<a class="headerlink" href="#default-load-profile" title="Permanent link">&para;</a></h3>
-<p>If no load profile is specified, batcontrol uses <code>default_load_profile.csv</code> as a fallback.</p>
+<p>If no <code>load_profile</code> is specified (or it is empty), batcontrol uses a default load profile that
+ships with batcontrol itself, independent of your <code>config/</code> folder. It is the same generic
+household profile as <code>load_profile_default.csv</code> in the config template; for a better forecast,
+provide your own (see below).</p>
 <h3 id="creating-a-load-profile-from-a-fronius-solarweb-export">Creating a Load Profile from a Fronius Solar.web Export<a class="headerlink" href="#creating-a-load-profile-from-a-fronius-solarweb-export" title="Permanent link">&para;</a></h3>
 <p>If your inverter reports to Fronius Solar.web, you can turn your own consumption history into a
 load profile. Open the <strong><a href="../../assets/load-profile-generator.html">Load Profile Generator</a></strong>, select
@@ -2827,8 +2970,9 @@ python<span class="w"> </span>test_homeassistant_forecast.py
 <h3 id="csv-method">CSV Method<a class="headerlink" href="#csv-method" title="Permanent link">&para;</a></h3>
 <p><strong>Problem:</strong> "The annual consumption of the applied load profile is X kWh"</p>
 <p><strong>Solution:</strong> This is just informational. The profile will be automatically scaled to match your <code>annual_consumption</code> setting.</p>
-<p><strong>Problem:</strong> "No load profile specified, using default"</p>
-<p><strong>Solution:</strong> Specify a valid <code>load_profile</code> filename in your configuration.</p>
+<p><strong>Problem:</strong> "No load profile specified, using the bundled default"</p>
+<p><strong>Solution:</strong> This is a warning, not an error: batcontrol falls back to its bundled generic
+household profile. For a better forecast, set <code>load_profile</code> to a file in your <code>config/</code> folder.</p>
 <h3 id="homeassistant-api-method">HomeAssistant API Method<a class="headerlink" href="#homeassistant-api-method" title="Permanent link">&para;</a></h3>
 <p><strong>Problem:</strong> "Authentication failed" or "expected str at 'access_token'. Got None"</p>
 <p><strong>Solution:</strong>

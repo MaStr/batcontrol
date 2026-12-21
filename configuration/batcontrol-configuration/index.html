@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -620,6 +620,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#configuration-check-at-startup-with-0111" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration check at startup (with 0.11.1)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -863,6 +874,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../features/max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../features/peak-shaving/" class="md-nav__link">
         
   
@@ -1070,6 +1109,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -1478,6 +1545,90 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1614,6 +1765,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#configuration-check-at-startup-with-0111" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration check at startup (with 0.11.1)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1646,7 +1808,7 @@
 time_resolution_minutes: 60 # Time resolution for forecasts: 15 (quarter-hourly) or 60 (hourly). Default: 60
 loglevel: debug
 logfile_enabled: true
-log_everything: false # if false debug messages from fronius.auth and urllib3.connectionpool will be suppressed
+log_everything: false # if false, chatty libraries (fronius.auth, urllib3, websockets, mcp, sse_starlette) log only warnings or info
 max_logfile_size: 200 #kB
 logfile_path: logs/batcontrol.log
 </code></pre></div>
@@ -1684,7 +1846,42 @@ Increases or decreases the verbosity of log messages. Valid entries are</p>
 To reduce the noise in the default setup, we introduced
 <div class="highlight"><pre><span></span><code>log_everything: false
 </code></pre></div>
-Setting this to <code>true</code>, the logmessage from Fronius authentication logic + HTTP-Requests are visible in the logfile. These are very verbose messages, which is the reason to only enable it for debugging purposes.</p>
+Setting this to <code>true</code>, the messages of these chatty loggers are visible in the logfile:</p>
+<table>
+<thead>
+<tr>
+<th>Logger</th>
+<th>With <code>false</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>batcontrol.inverter.fronius.auth</code> (Fronius authentication)</td>
+<td>info and above</td>
+</tr>
+<tr>
+<td><code>urllib3.connectionpool</code> (every HTTP request)</td>
+<td>warnings only</td>
+</tr>
+<tr>
+<td><code>websockets.protocol</code>, <code>websockets.client</code>, <code>asyncio</code></td>
+<td>warnings only</td>
+</tr>
+<tr>
+<td><code>batcontrol.forecastconsumption.forecast_homeassistant.details</code>, <code>.communication</code></td>
+<td>info and above</td>
+</tr>
+<tr>
+<td><code>mcp</code> and everything below it (one line per MCP request)</td>
+<td>warnings only</td>
+</tr>
+<tr>
+<td><code>sse_starlette.sse</code> (every event of an MCP streaming response)</td>
+<td>warnings only</td>
+</tr>
+</tbody>
+</table>
+<p>These are very verbose messages, which is the reason to only enable it for debugging purposes.</p>
 <h3 id="enable-disable-logfile">Enable / Disable logfile<a class="headerlink" href="#enable-disable-logfile" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code>logfile_enabled: true
 </code></pre></div>
@@ -1695,6 +1892,7 @@ Setting this to <code>true</code>, the logmessage from Fronius authentication lo
 Amount of logsize bevore a logswitch is applied. The logs switches from log.1 to log.2 and back. Each file will be the size of <code>max_logfile_size</code>. This is used to avoid a filling up disk.</p>
 <h2 id="batcontrol-alogrithm-configuration">Batcontrol alogrithm configuration<a class="headerlink" href="#batcontrol-alogrithm-configuration" title="Permanent link">&para;</a></h2>
 <p><div class="highlight"><pre><span></span><code>battery_control:
+  type: default
   min_price_difference: 0.05 
   min_price_difference_rel: 0.10
   always_allow_discharge_limit: 0.90
@@ -1703,8 +1901,14 @@ Amount of logsize bevore a logswitch is applied. The logs switches from log.1 to
   grid_charge_target_strategy: fixed # optional: fixed or forecast
   min_recharge_amount: 100          
 </code></pre></div>
-Details about the Price configuration can be found on <a href="../../features/price-difference-calculation/">price difference calculation</a> page.
-<code>always_allow_discharge_limit</code> &amp; <code>max_charging_from_grid_limit</code> is explained <a href="../../getting-started/how-batcontrol-works/">here</a>.</p>
+<code>type</code> selects the logic:</p>
+<ul>
+<li><code>default</code> (default): charges from the grid only the energy the upcoming expensive hours need.</li>
+<li><code>default_max_charge</code>: like <code>default</code>, but every economical grid charge event fills the battery up to <code>max_charging_from_grid_limit</code>, spread over the cheapest slots before the expensive hours. Ignores the solar and consumption forecast for the amount. See <a href="../../getting-started/how-batcontrol-works/#logic-types">Logic Types</a> and <a href="../../features/max-charge/">Fill the Battery on Cheap Prices</a>.</li>
+<li><code>next</code>: historical alias of <code>default</code>, same behaviour.</li>
+</ul>
+<p>Details about the Price configuration can be found on <a href="../../features/price-difference-calculation/">price difference calculation</a> page.
+<code>always_allow_discharge_limit</code> &amp; <code>max_charging_from_grid_limit</code> is explained <a href="../../getting-started/how-batcontrol-works/">here</a>. <code>always_allow_discharge_limit: 0</code> (or a negative value) is rejected at startup: it would allow discharging at every SoC, so batcontrol would never control anything. <code>1.0</code> allows discharging freely only at a full battery.</p>
 <p><img alt="Picture of different parameters on battery soc" src="../../assets/battery_limits_parameter.png" /></p>
 <p><code>min_grid_charge_soc</code> is optional. When set as a ratio, for example <code>0.55</code>, it is a minimum SoC that batcontrol secures from the grid <strong>independent of the forecast demand</strong>. Leave it unset to keep the default behavior.</p>
 <p>Without it, batcontrol only recharges the energy the upcoming expensive slots are expected to need, minus what is already stored. With it, every economical grid-charging opportunity charges the battery at least up to this SoC:</p>
@@ -1732,7 +1936,7 @@ Details about the Price configuration can be found on <a href="../../features/pr
   production_offset_percent: 1.0
   preserve_min_grid_charge_soc: false
   market_price_refresh_time: "12:30"
-  max_forecast_hours: 0
+  max_forecast_hours: 24
 </code></pre></div>
 <p>These expert parameters allow fine-tuning of Batcontrol's behavior. See <a href="../../features/battery-control-expert/">Battery Control Expert</a> for detailed explanations of each parameter:</p>
 <table>
@@ -1796,11 +2000,94 @@ Details about the Price configuration can be found on <a href="../../features/pr
 <tr>
 <td><code>max_forecast_hours</code></td>
 <td>float</td>
-<td>0</td>
+<td>24</td>
 <td>Use at most this many hours of the forecasts, for example <code>48</code>. <code>0</code> does not limit the horizon</td>
 </tr>
 </tbody>
 </table>
+<h2 id="configuration-check-at-startup-with-0111">Configuration check at startup (with 0.11.1)<a class="headerlink" href="#configuration-check-at-startup-with-0111" title="Permanent link">&para;</a></h2>
+<p>The first thing batcontrol does at startup is to check <code>time_resolution_minutes</code>, <code>timezone</code>, <code>battery_control</code>, <code>battery_control_expert</code>, <code>peak_shaving</code>, <code>inverter</code> and, if enabled, <code>mqtt</code> and <code>evcc</code>. It reports all findings at once in the log, with the prefix <code>[Config]</code>. The tariff, solar and consumption forecast settings are checked right after that, when the providers are created; this also happens before batcontrol connects to the inverter. The check is part of moving the configuration to typed models (<a href="../../development/pydantic-config-migration/">plan</a>).</p>
+<p><strong>Warnings</strong> - the value is used as before, but it is very likely wrong:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Warning when</th>
+<th>Typical cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>always_allow_discharge_limit</code></td>
+<td>above 1</td>
+<td><code>90</code> instead of <code>0.90</code> - Always-Allow would never trigger (0 and below stop startup, see below)</td>
+</tr>
+<tr>
+<td><code>max_charging_from_grid_limit</code></td>
+<td>outside 0..1</td>
+<td><code>80</code> instead of <code>0.80</code></td>
+</tr>
+<tr>
+<td><code>min_price_difference</code>, <code>min_price_difference_rel</code></td>
+<td>below 0</td>
+<td></td>
+</tr>
+<tr>
+<td><code>min_recharge_amount</code></td>
+<td>below 0</td>
+<td></td>
+</tr>
+<tr>
+<td><code>battery_control_expert.round_price_digits</code></td>
+<td>below 0</td>
+<td>a negative value rounds every price to 0, so no grid charging happens</td>
+</tr>
+<tr>
+<td><code>battery_control_expert.production_offset_percent</code></td>
+<td>above 2.0</td>
+<td><code>80</code> instead of <code>0.8</code>; MQTT and the API accept only 0..2</td>
+</tr>
+<tr>
+<td>inverter <code>max_soc</code></td>
+<td>below <code>always_allow_discharge_limit</code> (not checked for <code>1.0</code> and above)</td>
+<td>the battery never reaches the SoC above which discharging is always allowed</td>
+</tr>
+<tr>
+<td>inverter numbers, e.g. <code>max_pv_charge_rate</code></td>
+<td><code>true</code> or <code>false</code></td>
+<td>it is used as 1 or 0</td>
+</tr>
+<tr>
+<td>inverter <code>max_pv_charge_rate</code> in a list of inverters</td>
+<td>not a number, after an inverter without a limit</td>
+<td>the value is not used, because the whole group has no limit</td>
+</tr>
+<tr>
+<td><code>evcc</code> topics</td>
+<td>empty, or a wildcard in the wrong place</td>
+<td>batcontrol runs, but receives nothing from evcc</td>
+</tr>
+<tr>
+<td>any key <code>battery_control</code> and <code>battery_control_expert</code> do not know</td>
+<td>always</td>
+<td>a typo, e.g. <code>production_ofset_percent</code>, which batcontrol would otherwise ignore silently</td>
+</tr>
+</tbody>
+</table>
+<p>The ranges of <code>battery_control</code> and <code>battery_control_expert</code> are the same ones that the MQTT/API setters already enforce.</p>
+<p><strong>Numbers given as text</strong> are accepted: <code>"0.05"</code> (in quotes) or <code>" 60 "</code> is used as the number. The Home Assistant add-on delivers some numbers that way. This applies to all numeric keys of <code>battery_control</code>, <code>battery_control_expert</code> and <code>peak_shaving</code> and to the charge rates, <code>capacity</code>, <code>min_soc</code>, <code>max_soc</code>, <code>outage_tolerance_minutes</code>, <code>cache_ttl</code> and the Modbus settings (<code>port</code>, <code>unit_id</code>, <code>meter_unit_id</code>, <code>revert_seconds</code>) of the inverter. It needs no action and is not reported.</p>
+<p><strong>Errors</strong> - values batcontrol cannot use, for example a text that is not a number such as <code>"abc"</code> or <code>"0,05"</code> for <code>min_price_difference</code>, or an empty value. Batcontrol starts with them, but fails later in the control cycle.</p>
+<p><strong>Always stops startup</strong>, independent of the mode below. Batcontrol logs the reason (level <code>CRITICAL</code>, prefix <code>[Config]</code>) and exits with code 1 before it connects to the inverter, so the inverter settings stay untouched:</p>
+<ul>
+<li>Values batcontrol cannot start with, for example <code>min_grid_charge_soc: 55</code> instead of <code>0.55</code>, <code>round_price_digits: four</code>, <code>peak_shaving.allow_full_battery_after: 24</code>, an unknown <code>timezone</code> or inverter type, two Fronius entries with the same address, <code>tls: true</code> for <code>mqtt</code> without a usable <code>cafile</code>, or a <code>password</code> that is a number (put it in quotes: <code>"12345"</code>). They stopped batcontrol before as well, but some of them only after the inverter settings had been changed.</li>
+<li><code>always_allow_discharge_limit</code> of <code>0</code> or below (e.g. <code>-0.1</code>, also given as text). With it discharging is always allowed and the price based control never runs. <code>false</code> counts as <code>0</code> here. The MQTT/API setter rejects <code>0</code> as well and keeps the current value.</li>
+</ul>
+<p>The environment variable <code>BATCONTROL_CONFIG_VALIDATION</code> controls how errors are handled:</p>
+<ul>
+<li><code>warn</code> (default): errors are logged, batcontrol starts as it did before. A configuration that started with an earlier version keeps starting.</li>
+<li><code>strict</code>: batcontrol stops at startup with a message that names the key. Warnings stay warnings.</li>
+</ul>
+<p>For <code>time_resolution_minutes</code> only <code>15</code> and <code>60</code> are accepted, also as text (<code>"15"</code>, as the Home Assistant add-on delivers it, or <code>" 15 "</code>). Any other value, or a text that is not a number (e.g. <code>"quarter"</code>), stops startup with a message that names the key and the allowed values.</p>
 
 
 

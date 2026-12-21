@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../assets/css/peak-shaving-charts.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -713,6 +713,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../features/max-charge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fill Battery on Cheap Prices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../features/peak-shaving/" class="md-nav__link">
         
   
@@ -920,6 +948,34 @@
     
   
     REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/evcc-optimizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer
   
 
     
@@ -2824,6 +2880,90 @@
     
   
     MCP Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pydantic-config-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pydantic Config Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threading and Control Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../evcc-optimizer-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    evcc Optimizer Plan
   
 
     
@@ -4884,7 +5024,7 @@ parameter:</p>
 <tr>
 <td>30 → 15</td>
 <td><code>upsample_forecast(data, target_resolution=15, method='linear', source_resolution=30)</code></td>
-<td>Linear <strong>power</strong> interpolation between buckets</td>
+<td>Linear <strong>power</strong> interpolation between bucket midpoints, scaled so each bucket keeps its exact energy</td>
 </tr>
 <tr>
 <td>30 → 60</td>
@@ -4902,21 +5042,28 @@ alignment strategy needs no special handling.</p>
 above. Input buckets in Wh per 30 minutes:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="mi">500</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span> <span class="mi">1000</span><span class="p">}</span>   <span class="c1"># avg power: 1000 W, 2000 W</span>
 </code></pre></div>
-<p>The values are NOT simply halved/duplicated per quarter — power rises (or
-falls) across the interpolation:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># 15-min intervals (linear power ramp 1000 W -&gt; 2000 W):</span>
-<span class="c1"># [0]: Power = 1000 W -&gt; Energy = 1000 * 0.25 = 250 Wh</span>
-<span class="c1"># [1]: Power = 1500 W -&gt; Energy = 1500 * 0.25 = 375 Wh</span>
-<span class="c1"># [2]: Power = 2000 W -&gt; Energy = 2000 * 0.25 = 500 Wh  (last bucket)</span>
-<span class="c1"># [3]: Power = 2000 W -&gt; Energy = 2000 * 0.25 = 500 Wh</span>
-<span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="mi">250</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span> <span class="mi">375</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="mi">500</span><span class="p">,</span> <span class="mi">3</span><span class="p">:</span> <span class="mi">500</span><span class="p">}</span>
+<p>The values are NOT simply halved/duplicated per quarter. The average power
+of each bucket sits at the bucket midpoint, power is interpolated linearly
+between those midpoints and sampled at each quarter midpoint, and the two
+quarters of a bucket are then scaled so they add up to the bucket value:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Power at the quarter midpoints (first bucket flat to the left,</span>
+<span class="c1"># last bucket flat to the right):</span>
+<span class="c1">#   bucket 0: 1000 W, 1250 W   -&gt; scaled to 500 Wh:  222.2, 277.8 Wh</span>
+<span class="c1">#   bucket 1: 1750 W, 2000 W   -&gt; scaled to 1000 Wh: 466.7, 533.3 Wh</span>
+<span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="mf">222.2</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span> <span class="mf">277.8</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="mf">466.7</span><span class="p">,</span> <span class="mi">3</span><span class="p">:</span> <span class="mf">533.3</span><span class="p">}</span>
 </code></pre></div>
 <p>Plain duplication would have produced <code>{0: 250, 1: 250, 2: 500, 3: 500}</code>
-with a hard step between the buckets — the interpolation produces a smooth
-ramp instead, which matches the physical behavior of solar power.</p>
-<p><strong>Last-bucket rule</strong>: the final bucket has no successor to interpolate
-towards, so its power is kept constant across its quarters (same rule as
-the last hour in the 60 → 15 path).</p>
+with a hard step between the buckets; the interpolation produces a ramp
+instead, which matches the physical behavior of solar power.</p>
+<p><strong>Energy rule</strong>: the quarters of every source bucket (or hour) always add up
+to exactly its source value, so <code>downsample_to_hourly()</code> restores the
+original values. An earlier version ramped from the <em>start</em> of each source
+interval towards the next one; that moved about half an interval of energy
+into later slots (a 1000 Wh hour before a 2000 Wh hour became 1375 Wh) and
+shifted the whole PV curve roughly 30 minutes late.</p>
+<p><strong>Edge rule</strong>: the first and last source interval have no outer neighbour,
+so their power is held flat towards the outer edge. A source interval with
+0 Wh stays 0 in all quarters; missing indices count as 0 Wh.</p>
 <h5 id="d-tibber-dynamic-resolution">D. Tibber (Dynamic Resolution)<a class="headerlink" href="#d-tibber-dynamic-resolution" title="Permanent link">&para;</a></h5>
 <div class="highlight"><pre><span></span><code><span class="c1"># src/batcontrol/dynamictariff/tibber.py</span>
 
@@ -5006,58 +5153,27 @@ the last hour in the 60 → 15 path).</p>
 <h5 id="a-linear-interpolation-for-hourly-data">A. Linear Interpolation for Hourly Data<a class="headerlink" href="#a-linear-interpolation-for-hourly-data" title="Permanent link">&para;</a></h5>
 <p><strong>Note</strong>: With the baseclass pattern, this upsampling logic is centralized in <code>interval_utils.py</code> and called automatically by the baseclass. Individual providers no longer need to implement this.</p>
 <p><strong>CRITICAL</strong>: Energy (Wh) vs Power (W) distinction</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># This function now lives in src/batcontrol/interval_utils.py</span>
-<span class="c1"># and is used by all baseclass implementations</span>
+<p>The implementation is <code>interval_utils._upsample_linear()</code> (called through
+<code>upsample_forecast(..., method='linear')</code>). It works on power, but keeps
+energy per source interval exact:</p>
+<ol>
+<li>Average power per hour (Wh -&gt; W), placed at the middle of the hour.</li>
+<li>Linear interpolation between these midpoints, sampled at the middle of
+   each quarter. First and last hour are held flat towards the outer edge.</li>
+<li>The four quarters of each hour are scaled so they add up to the hour's
+   Wh value. A 0 Wh hour stays 0.</li>
+</ol>
+<div class="highlight"><pre><span></span><code>Hour 0: 1000 Wh -&gt; 1000 W (first hour)
+Hour 1: 2000 Wh -&gt; 2000 W (last hour)
 
-<span class="k">def</span><span class="w"> </span><span class="nf">upsample_hourly_to_15min</span><span class="p">(</span><span class="n">hourly_forecast</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Convert hourly Wh forecast to 15-minute intervals with linear interpolation.</span>
-
-<span class="sd">    Important: </span>
-<span class="sd">    - Input is Wh per hour (energy values)</span>
-<span class="sd">    - Output must be Wh per 15 minutes</span>
-<span class="sd">    - Use linear power interpolation, then convert to energy</span>
-
-<span class="sd">    Method:</span>
-<span class="sd">    1. Calculate average power per hour (Wh → W)</span>
-<span class="sd">    2. Interpolate power linearly between hours</span>
-<span class="sd">    3. Convert interpolated power back to energy (W → Wh for 15 min)</span>
-
-<span class="sd">    Example:</span>
-<span class="sd">        Hour 0: 1000 Wh → avg power = 1000 W</span>
-<span class="sd">        Hour 1: 2000 Wh → avg power = 2000 W</span>
-
-<span class="sd">        15-min intervals (linear power ramp):</span>
-<span class="sd">        [0]: Power = 1000 W → Energy = 1000 * 0.25 = 250 Wh</span>
-<span class="sd">        [1]: Power = 1250 W → Energy = 1250 * 0.25 = 312.5 Wh  </span>
-<span class="sd">        [2]: Power = 1500 W → Energy = 1500 * 0.25 = 375 Wh</span>
-<span class="sd">        [3]: Power = 1750 W → Energy = 1750 * 0.25 = 437.5 Wh</span>
-<span class="sd">        [4]: Power = 2000 W → Energy = 2000 * 0.25 = 500 Wh (next hour begins)</span>
-<span class="sd">    """</span>
-    <span class="n">forecast_15min</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="n">max_hour</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">hourly_forecast</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
-
-    <span class="k">for</span> <span class="n">hour</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">max_hour</span><span class="p">):</span>
-        <span class="n">current_wh</span> <span class="o">=</span> <span class="n">hourly_forecast</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">hour</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
-        <span class="n">next_wh</span> <span class="o">=</span> <span class="n">hourly_forecast</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">hour</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
-
-        <span class="c1"># Convert Wh to average W (power)</span>
-        <span class="n">current_power</span> <span class="o">=</span> <span class="n">current_wh</span>  <span class="c1"># 1 Wh over 1 hour = 1 W average</span>
-        <span class="n">next_power</span> <span class="o">=</span> <span class="n">next_wh</span>
-
-        <span class="c1"># Linear power interpolation across 4 quarters</span>
-        <span class="k">for</span> <span class="n">quarter</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">):</span>
-            <span class="n">interval_idx</span> <span class="o">=</span> <span class="n">hour</span> <span class="o">*</span> <span class="mi">4</span> <span class="o">+</span> <span class="n">quarter</span>
-            <span class="n">fraction</span> <span class="o">=</span> <span class="n">quarter</span> <span class="o">/</span> <span class="mi">4</span>
-
-            <span class="c1"># Interpolate power linearly</span>
-            <span class="n">interpolated_power</span> <span class="o">=</span> <span class="n">current_power</span> <span class="o">+</span> <span class="p">(</span><span class="n">next_power</span> <span class="o">-</span> <span class="n">current_power</span><span class="p">)</span> <span class="o">*</span> <span class="n">fraction</span>
-
-            <span class="c1"># Convert power to energy for 15 minutes: P[W] * 0.25[h] = E[Wh]</span>
-            <span class="n">forecast_15min</span><span class="p">[</span><span class="n">interval_idx</span><span class="p">]</span> <span class="o">=</span> <span class="n">interpolated_power</span> <span class="o">*</span> <span class="mf">0.25</span>
-
-    <span class="k">return</span> <span class="n">forecast_15min</span>
+Power at quarter midpoints:  1000, 1000, 1125, 1375 | 1625, 1875, 2000, 2000 W
+After scaling per hour:      222.2, 222.2, 250.0, 305.6 Wh (= 1000 Wh)
+                             433.3, 500.0, 533.3, 533.3 Wh (= 2000 Wh)
 </code></pre></div>
+<p>A ramp that starts at the beginning of each hour (the original design)
+does not conserve energy: its four quarters add up to
+<code>current + 0.375 * (next - current)</code>, which shifts the solar curve about
+half an hour late. See the energy rule in the 30-minute section above.</p>
 <h5 id="b-provider-implementation-with-baseclass-pattern">B. Provider Implementation (With Baseclass Pattern)<a class="headerlink" href="#b-provider-implementation-with-baseclass-pattern" title="Permanent link">&para;</a></h5>
 <p><strong>With the baseclass pattern, providers become much simpler:</strong></p>
 <p><strong>fcsolar.py</strong>:

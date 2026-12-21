@@ -31,37 +31,44 @@ peak_shaving:
   price_active: true              # price rule enabled
   solar_cap_active: false         # solar feed-in limit rule (German Solarspitzengesetz)
   allow_full_battery_after: 14    # Hour (0-23) -- battery should be full by this hour
-  price_limit: 0.05               # Euro/kWh -- slots at or below this price are "cheap"
+  price_limit: 0.05               # currency/kWh -- slots at or below this price are "cheap"
   feed_in_limit_w: 0              # Watt -- feed-in power limit (0 = off); formula: 0.6 * kWp * 1000
   feed_in_limit_headroom: 1.0     # Safety factor >= 1.0 (recommended 1.1 if underestimated)
 ```
 
 ### Parameter Reference
 
-| Parameter                  | Type  | Default        | Description                                                                                                                                                                                                                                                                               |
-| -------------------------- | ----- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`                  | bool  | `false`        | Master switch for peak shaving                                                                                                                                                                                                                                                            |
-| `time_active`              | bool  | `true`         | Enable target-time rule (spread charging until `allow_full_battery_after`)                                                                                                                                                                                                                |
-| `price_active`             | bool  | `true`         | Enable price rule (reserve capacity for cheap slots)                                                                                                                                                                                                                                      |
-| `solar_cap_active`         | bool  | `false`        | Enable solar feed-in limit rule (absorb PV above `feed_in_limit_w`)                                                                                                                                                                                                                       |
-| `allow_full_battery_after` | int   | `14`           | Target hour (0-23) for the time rule                                                                                                                                                                                                                                                      |
-| `price_limit`              | float | unset (`None`) | Price threshold in Euro/kWh. The price rule only acts when a value is configured (e.g. `0.05`). Set `-1` to disable the price component explicitly. The shipped config template sets `0.05`, so with `price_active: true` the price rule is active for anyone starting from the template. |
-| `feed_in_limit_w`          | int   | `0`            | Absolute feed-in power limit in watts (solar rule). Formula: `0.6 * kWp * 1000`. Set to `0` to disable.                                                                                                                                                                                   |
-| `feed_in_limit_headroom`   | float | `1.0`          | Safety factor (>= 1.0) on the forecast surplus (solar rule). Recommended: `1.1` if clipping is observed.                                                                                                                                                                                  |
+| Parameter                  | Type  | Default        | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------- | ----- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                  | bool  | `false`        | Master switch for peak shaving                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `time_active`              | bool  | `true`         | Enable target-time rule (spread charging until `allow_full_battery_after`)                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `price_active`             | bool  | `true`         | Enable price rule (reserve capacity for cheap slots)                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `solar_cap_active`         | bool  | `false`        | Enable solar feed-in limit rule (absorb PV above `feed_in_limit_w`)                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `allow_full_battery_after` | int   | `14`           | Target hour (0-23) for the time rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `price_limit`              | float | unset (`None`) | Price threshold in the tariff currency per kWh ([`utility.currency`](https://mastr.github.io/batcontrol/configuration/dynamic-tariff-provider/#currency), default EUR). The price rule only acts when a value is configured (e.g. `0.05`). Every value is a real threshold, negative ones included - there is no off-value. To switch the price rule off, set `price_active: false`. The shipped config template sets `0.05`, so with `price_active: true` the price rule is active for anyone starting from the template. |
+| `feed_in_limit_w`          | int   | `0`            | Absolute feed-in power limit in watts (solar rule). Formula: `0.6 * kWp * 1000`. Set to `0` to disable.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `feed_in_limit_headroom`   | float | `1.0`          | Safety factor (>= 1.0) on the forecast surplus (solar rule). Recommended: `1.1` if clipping is observed.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 **Removed in 0.10.0:** The old `mode` parameter (`time` / `price` / `combined`) is no longer supported; a configuration containing it is rejected at startup. Use the switches above instead (`time` = `time_active` only, `price` = `price_active` only, `combined` = both).
+
+Changed: `price_limit: -1` no longer disables the price rule
+
+Earlier versions documented `-1` as the way to switch the price rule off. That only held in EUR - in SEK or NOK, prices below -1 do occur. `-1` is now an ordinary threshold like any other number: the price rule acts on every slot priced at or below -1 in your tariff currency. If you used `-1` to switch it off, set `price_active: false` instead (or remove `price_limit`). The MQTT topic no longer reports an unset limit as `-1` either, but as `None`.
 
 ### MQTT Runtime Control
 
 The following parameters can be changed at runtime via MQTT without restarting batcontrol:
 
-| Topic                                              | Accepts          | Description                                   |
-| -------------------------------------------------- | ---------------- | --------------------------------------------- |
-| `{base}/peak_shaving/enabled/set`                  | `true` / `false` | Enable or disable peak shaving                |
-| `{base}/peak_shaving/allow_full_battery_after/set` | int 0-23         | Change the target hour for the time rule      |
-| `{base}/peak_shaving/price_limit/set`              | float            | Change the price threshold for the price rule |
+| Topic                                              | Accepts                              | Description                                                                                                 |
+| -------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `{base}/peak_shaving/enabled/set`                  | `true` / `false`                     | Enable or disable peak shaving                                                                              |
+| `{base}/peak_shaving/allow_full_battery_after/set` | int 0-23                             | Change the target hour for the time rule                                                                    |
+| `{base}/peak_shaving/price_limit/set`              | float, or empty / `none` / `null`    | Change the price threshold for the price rule (currency/kWh). An empty payload, `none` or `null` unsets it. |
+| `{base}/peak_shaving/price_active/set`             | `true` / `false` (also `ON` / `OFF`) | Switch the price rule on or off                                                                             |
 
-The rule switches themselves (`time_active`, `price_active`, `solar_cap_active`) and the solar parameters (`feed_in_limit_w`, `feed_in_limit_headroom`) have no MQTT setters and require restarting batcontrol to take effect.
+An unset `price_limit` is published as `None` on `{base}/peak_shaving/price_limit`. The Home Assistant entity then shows *unknown*. In Home Assistant the price limit is a text box, the price rule a switch.
+
+The other rule switches (`time_active`, `solar_cap_active`) and the solar parameters (`feed_in_limit_w`, `feed_in_limit_headroom`) have no MQTT setters and require restarting batcontrol to take effect.
 
 Runtime changes are temporary and are not written back to the configuration file.
 
@@ -123,7 +130,7 @@ If the expected PV surplus does not exceed the free capacity, no limit is applie
 
 ### `price_active` -- Price Rule
 
-Reserves free battery capacity for upcoming **cheap-price** slots where PV is still producing. A slot is "cheap" when its price is at or below `price_limit`. Requires a `price_limit` value (use `-1` to disable without changing the switch).
+Reserves free battery capacity for upcoming **cheap-price** slots where PV is still producing. A slot is "cheap" when its price is at or below `price_limit`. Requires a `price_limit` value. To switch the rule off, set `price_active: false` (or use the MQTT switch); a `price_limit` of `-1` is a real threshold, not an off-value.
 
 Only slots within the **production window** are considered. The production window ends at the first forecast slot (after the current one) whose average PV power is below 50 W. Providers that return tiny non-zero values at night therefore do not extend the window into the next day. The current slot is not compared against the threshold, because its forecast is scaled by the remaining time of the slot and becomes tiny near the slot end. This prevents reserving capacity for a cheap slot at e.g. 03:00 that would never produce any solar energy.
 
@@ -132,7 +139,7 @@ Only slots within the **production window** are considered. The production windo
 1. Sum the expected PV surplus during cheap slots to get the target reserve.
 1. Calculate how much additional charging is allowed: `additional_allowed = free_capacity - target_reserve`.
 1. If `additional_allowed <= 0`: block PV charging entirely (rate = 0).
-1. Otherwise: spread `additional_allowed` evenly over the slots before the cheap window.
+1. Otherwise: spread `additional_allowed` evenly over the time until the cheap window starts. The current slot counts only with the time that is left in it, all following slots count in full.
 
 **Inside the cheap window:**
 
@@ -268,6 +275,7 @@ When an EV charger is managed by [evcc](https://mastr.github.io/batcontrol/integ
 - **EV actively charging** (`charging=true`): peak shaving is disabled because the EV is already consuming excess PV energy.
 - **EV connected in PV-surplus mode** (`connected=true` AND `mode` is one of `pv`, `minpv`, `smart`): peak shaving is disabled because evcc will naturally absorb surplus PV once its threshold is reached.
 - **EV disconnects or mode changes**: peak shaving is automatically re-enabled.
+- **evcc stops sending updates**: after 10 minutes without an update peak shaving is re-enabled, see [evcc connection](https://mastr.github.io/batcontrol/integrations/evcc-connection/#when-evcc-stops-sending-updates).
 
 ## Home Assistant Auto-Discovery
 

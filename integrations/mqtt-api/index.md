@@ -34,14 +34,16 @@ mqtt:
 
 ```
 mqtt:
-  retry_attempts: 5    # Number of connection retry attempts
-  retry_delay: 10      # Delay in seconds between retry attempts
+  retry_attempts: 5    # Number of connection attempts at startup
+  retry_delay: 10      # Delay in seconds between attempts
 ```
 
-| Parameter        | Type    | Default | Description                                    |
-| ---------------- | ------- | ------- | ---------------------------------------------- |
-| `retry_attempts` | integer | `5`     | Number of times to retry connection on failure |
-| `retry_delay`    | integer | `10`    | Seconds to wait between retry attempts         |
+| Parameter        | Type    | Default | Description                                           |
+| ---------------- | ------- | ------- | ----------------------------------------------------- |
+| `retry_attempts` | integer | `5`     | Number of connection attempts at startup (at least 1) |
+| `retry_delay`    | integer | `10`    | Seconds to wait between attempts                      |
+
+**Broker not reachable at startup:** batcontrol tries to connect `retry_attempts` times (connection refused, timeout, DNS errors). If the broker is still not reachable, or does not accept the connection within 30 seconds (e.g. wrong credentials or TLS settings), batcontrol restores the inverter settings it has already changed and exits with an error (exit code 1). It does not run without the configured broker. Let your supervisor restart it: Docker with a `restart:` policy, the Home Assistant add-on with its watchdog enabled, or systemd with `Restart=on-failure`. Once running, a lost connection is handled by automatic reconnects.
 
 ### TLS/SSL Configuration
 
@@ -55,16 +57,19 @@ mqtt:
   topic: house/batcontrol
   tls: true
   cafile: /etc/ssl/certs/ca-certificates.crt   # required when tls: true
-  certfile: /etc/ssl/certs/client.crt           # optional, for mutual TLS
-  keyfile: /etc/ssl/certs/client.key            # optional, for mutual TLS
+  # certfile: /etc/ssl/certs/client.crt         # only for mutual TLS
+  # keyfile: /etc/ssl/certs/client.key          # only for mutual TLS
 ```
 
-| Parameter  | Type    | Default | Description                                                 |
-| ---------- | ------- | ------- | ----------------------------------------------------------- |
-| `tls`      | boolean | `false` | Enable TLS/SSL for the broker connection                    |
-| `cafile`   | string  | —       | Path to the CA certificate file (required when `tls: true`) |
-| `certfile` | string  | —       | Path to the client certificate (optional, for mutual TLS)   |
-| `keyfile`  | string  | —       | Path to the client private key (optional, for mutual TLS)   |
+| Parameter  | Type    | Default | Description                                                                          |
+| ---------- | ------- | ------- | ------------------------------------------------------------------------------------ |
+| `tls`      | boolean | `false` | Enable TLS/SSL for the broker connection                                             |
+| `cafile`   | string  | —       | Path to the CA certificate file (required when `tls: true`)                          |
+| `certfile` | string  | —       | Path to the client certificate (optional, for mutual TLS)                            |
+| `keyfile`  | string  | —       | Path to the client private key (optional, for mutual TLS)                            |
+| `ciphers`  | string  | —       | Optional OpenSSL cipher string (e.g. `ECDHE+AESGCM`); default: Python's ssl defaults |
+
+All configured files must exist; otherwise batcontrol stops at startup with an error naming the missing file (e.g. `mqtt: certfile not found or not a file: /etc/ssl/certs/client.crt`). Leave `certfile` and `keyfile` unset unless your broker requires client certificates.
 
 ### Grid Charge Lock (external HEMS/grid operator signal)
 
@@ -157,7 +162,7 @@ See [Forecast Metrics](https://mastr.github.io/batcontrol/integrations/forecast-
 
 ### Configuration Limits
 
-- `house/batcontrol/always_allow_discharge_limit` - Always discharge limit (0.0-1.0)
+- `house/batcontrol/always_allow_discharge_limit` - Always discharge limit (greater than 0, up to 1.0). `0` is never applied: the MQTT/API setter rejects it, and the [evcc integration](https://mastr.github.io/batcontrol/integrations/evcc-connection/index.md) maps evcc's `bufferSoc` `0` to `0.01` (1 %).
 - `house/batcontrol/always_allow_discharge_limit_percent` - Always discharge limit in %
 - `house/batcontrol/always_allow_discharge_limit_capacity` - Always discharge limit as stored energy in Wh: the limit times the capacity at 100% SOC, independent of the inverter's `max_soc`. Only while the inverter does not report a `max_soc`, the capacity it reports as maximum is used instead.
 - `house/batcontrol/max_charging_from_grid_limit` - Max charging from grid limit in effect (0.0-1.0)
@@ -175,19 +180,22 @@ See [Peak Shaving](https://mastr.github.io/batcontrol/features/peak-shaving/inde
 - `house/batcontrol/peak_shaving/enabled` - Whether peak shaving is enabled (`true`/`false`)
 - `house/batcontrol/peak_shaving/allow_full_battery_after` - Target hour (0-23)
 - `house/batcontrol/peak_shaving/charge_limit` - Current charge limit in W (`-1` = inactive / no limit)
-- `house/batcontrol/peak_shaving/price_limit` - Price threshold in EUR/kWh
+- `house/batcontrol/peak_shaving/price_limit` - Price threshold in currency/kWh, `None` when not set (retained)
+- `house/batcontrol/peak_shaving/price_active` - Whether the price rule is active (`true`/`false`, retained)
 
 ### Price Information
 
-- `house/batcontrol/min_price_difference` - Minimum price difference in EUR (e.g., `0.050`)
+All prices are in the tariff currency per kWh, [`utility.currency`](https://mastr.github.io/batcontrol/configuration/dynamic-tariff-provider/#currency) (default EUR). batcontrol does not convert them; Home Assistant gets the currency as the unit of the price entities (e.g. `SEK/kWh`).
+
+- `house/batcontrol/min_price_difference` - Minimum price difference in currency/kWh (e.g., `0.050`)
 - `house/batcontrol/min_price_difference_rel` - Relative minimum price difference (e.g., `0.100`)
-- `house/batcontrol/min_dynamic_price_difference` - Dynamic price difference limit in EUR
+- `house/batcontrol/min_dynamic_price_difference` - Dynamic price difference limit in currency/kWh
 
 ### Forecasts (JSON Arrays)
 
 - `house/batcontrol/FCST/production` - Forecasted solar production, Wh per interval (plus average W)
 - `house/batcontrol/FCST/consumption` - Forecasted consumption, Wh per interval (plus average W)
-- `house/batcontrol/FCST/prices` - Forecasted electricity prices in EUR
+- `house/batcontrol/FCST/prices` - Forecasted electricity prices in currency/kWh
 - `house/batcontrol/FCST/net_consumption` - Forecasted net consumption, Wh per interval (plus average W)
 
 Each interval is 15 or 60 minutes, depending on `time_resolution_minutes` - see the Forecast Data Format section below.
@@ -219,9 +227,9 @@ Batcontrol listens to the following `/set` topics for remote control:
 
 ### Configuration
 
-- `house/batcontrol/always_allow_discharge_limit/set` - Set always discharge limit (0.0-1.0)
+- `house/batcontrol/always_allow_discharge_limit/set` - Set always discharge limit (greater than 0 up to 1.0). `0` and values outside that range are rejected with a warning in the log, the current value stays: with `0` discharging would be allowed at every SoC and batcontrol would control nothing.
 - `house/batcontrol/max_charging_from_grid_limit/set` - Set max charging from grid limit (0.0-1.0). The published value is the limit in effect: while `always_allow_discharge_limit` is lower than the value set here, it stays one percentage point below that limit and returns to the set value once `always_allow_discharge_limit` is raised again.
-- `house/batcontrol/min_price_difference/set` - Set minimum price difference in EUR
+- `house/batcontrol/min_price_difference/set` - Set minimum price difference in currency/kWh
 - `house/batcontrol/min_price_difference_rel/set` - Set relative minimum price difference (e.g. `0.10` for 10%)
 - `house/batcontrol/production_offset/set` - Set production offset multiplier (0.0-2.0)
 
@@ -229,9 +237,12 @@ Batcontrol listens to the following `/set` topics for remote control:
 
 - `house/batcontrol/peak_shaving/enabled/set` - Enable or disable peak shaving (`true`/`false`)
 - `house/batcontrol/peak_shaving/allow_full_battery_after/set` - Set target hour (0-23)
-- `house/batcontrol/peak_shaving/price_limit/set` - Set price threshold in EUR/kWh (`-1` disables the price component)
+- `house/batcontrol/peak_shaving/price_limit/set` - Set price threshold in currency/kWh. Every number is a real threshold, negative ones included; an empty payload, `none` or `null` unsets it. `-1` is no longer an off-value - use `price_active` to switch the price rule off.
+- `house/batcontrol/peak_shaving/price_active/set` - Switch the price rule on or off (`true`/`false`, `ON`/`OFF`)
 
 All `/set` changes are temporary runtime overrides and are not written back to the configuration file.
+
+Commands are applied one at a time, in the order they arrive. A command that arrives while a control cycle is running is applied right after that cycle (usually within a second, longer only while the inverter is slow to answer), so the cycle cannot overwrite it with a decision it made before the command arrived. See [Threading and Control Lock](https://mastr.github.io/batcontrol/development/threading/index.md).
 
 ### Inverter Control (per inverter, e.g., inverter 0)
 
@@ -271,7 +282,7 @@ Where:
 
 - `time_start` - Unix timestamp for start of the interval
 - `time_end` - Unix timestamp for end of the interval (15 or 60 minutes later, depending on `time_resolution_minutes`)
-- `value` - Forecasted value for that interval: Wh for production/consumption/net_consumption, EUR for prices
+- `value` - Forecasted value for that interval: Wh for production/consumption/net_consumption, currency/kWh for prices
 - `power_w` - Only present for production/consumption/net_consumption: the same quantity expressed as average power in W (`value / interval_hours`), so it stays comparable regardless of the configured interval length
 
 ## Example Configurations

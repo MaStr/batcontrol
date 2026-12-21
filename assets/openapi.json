@@ -1,6 +1,27 @@
 {
   "components": {
     "schemas": {
+      "AccountingQuality": {
+        "description": "How complete the data is that the battery accounting is based on. ",
+        "properties": {
+          "accurate": {
+            "description": "False while more than 3 percent of the last 24 h are missing, e.g. after the first start or an outage: not enough data, do not rely on the value.",
+            "title": "Accurate",
+            "type": "boolean"
+          },
+          "tracked_percent": {
+            "description": "Share of the last 24 h batcontrol has tracked the battery, in percent (0-100).",
+            "title": "Tracked Percent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "accurate",
+          "tracked_percent"
+        ],
+        "title": "AccountingQuality",
+        "type": "object"
+      },
       "Battery": {
         "description": "Battery state and the limits the dashboard's SOC grid needs.\n\nEvery energy value is in Wh and may be null while the inverter has not\nbeen read yet - null means unknown, never zero.",
         "properties": {
@@ -27,6 +48,17 @@
             ],
             "description": "Above this SoC discharging is always allowed, percent.",
             "title": "Always Allow Discharge Limit Percent"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BatteryContent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Energy above min_soc by origin, with its cost. Null until the first control cycle."
           },
           "effective_min_grid_charge_soc_percent": {
             "anyOf": [
@@ -159,6 +191,62 @@
         "title": "Battery",
         "type": "object"
       },
+      "BatteryContent": {
+        "description": "Where the energy between min_soc and max_soc came from and what it\ncost. An estimate from the SoC and the forecast, without losses. ",
+        "properties": {
+          "average_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean price of the content in `currency` per kWh. Null for an empty battery.",
+            "title": "Average Price"
+          },
+          "currency": {
+            "description": "ISO 4217 code of the costs (utility.currency).",
+            "title": "Currency",
+            "type": "string"
+          },
+          "data_quality": {
+            "$ref": "#/components/schemas/AccountingQuality",
+            "description": "Whether enough data was tracked for these values."
+          },
+          "grid_cost": {
+            "description": "What grid_energy cost, in the currency of `currency`. Negative after charging at negative prices.",
+            "title": "Grid Cost",
+            "type": "number"
+          },
+          "grid_energy": {
+            "description": "Energy from the grid in Wh. Discharging uses it up first. Content of unknown origin counts here.",
+            "title": "Grid Energy",
+            "type": "number"
+          },
+          "pv_cost": {
+            "description": "What pv_energy cost, in the currency of `currency`. Always 0 for now: no feed-in tariff.",
+            "title": "Pv Cost",
+            "type": "number"
+          },
+          "pv_energy": {
+            "description": "Energy from PV in Wh.",
+            "title": "Pv Energy",
+            "type": "number"
+          }
+        },
+        "required": [
+          "grid_energy",
+          "pv_energy",
+          "grid_cost",
+          "pv_cost",
+          "currency",
+          "data_quality"
+        ],
+        "title": "BatteryContent",
+        "type": "object"
+      },
       "BatteryControlConfig": {
         "description": "The parameters that drive the price decision. ",
         "properties": {
@@ -219,7 +307,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute price delta in EUR/kWh to justify charging.",
+            "description": "Absolute price delta in currency/kWh to justify charging.",
             "title": "Min Price Difference"
           },
           "min_price_difference_rel": {
@@ -252,7 +340,7 @@
             "title": "Production Offset Percent"
           },
           "type": {
-            "description": "Logic type: default (or its alias next).",
+            "description": "Logic type: default (or its alias next) or default_max_charge.",
             "title": "Type",
             "type": "string"
           }
@@ -314,6 +402,11 @@
             "$ref": "#/components/schemas/BatteryControlConfig",
             "description": "Price decision parameters."
           },
+          "currency": {
+            "description": "ISO 4217 code of all prices (utility.currency), default EUR. A label only, prices are not converted.",
+            "title": "Currency",
+            "type": "string"
+          },
           "evaluation_interval_seconds": {
             "description": "Nominal seconds between two control cycles.",
             "title": "Evaluation Interval Seconds",
@@ -345,6 +438,7 @@
         "required": [
           "interval_minutes",
           "timezone",
+          "currency",
           "evaluation_interval_seconds",
           "battery_control",
           "peak_shaving"
@@ -392,6 +486,11 @@
       "CurrentPrice": {
         "description": "The price situation right now. ",
         "properties": {
+          "currency": {
+            "description": "ISO 4217 code of the prices (utility.currency), e.g. EUR. A label only, prices are not converted.",
+            "title": "Currency",
+            "type": "string"
+          },
           "current": {
             "anyOf": [
               {
@@ -401,7 +500,7 @@
                 "type": "null"
               }
             ],
-            "description": "Price of the current slot in EUR/kWh. Taken from the price forecast, so it is always populated regardless of which decision path ran.",
+            "description": "Price of the current slot in currency/kWh. Taken from the price forecast, so it is always populated regardless of which decision path ran.",
             "title": "Current"
           },
           "current_ts": {
@@ -423,11 +522,11 @@
                 "type": "null"
               }
             ],
-            "description": "Price delta in EUR/kWh that a future slot has to beat before batcontrol charges from the grid for it.",
+            "description": "Price delta in currency/kWh that a future slot has to beat before batcontrol charges from the grid for it.",
             "title": "Min Dynamic Price Difference"
           },
           "unit": {
-            "description": "Always EUR/kWh.",
+            "description": "Price unit, currency/kWh (e.g. EUR/kWh), the currency being utility.currency.",
             "title": "Unit",
             "type": "string"
           }
@@ -435,6 +534,7 @@
         "required": [
           "current_ts",
           "unit",
+          "currency",
           "interval_minutes"
         ],
         "title": "CurrentPrice",
@@ -861,6 +961,31 @@
         "title": "Envelope[PriceStatus]",
         "type": "object"
       },
+      "Envelope_Schedule_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Schedule",
+            "description": "The payload."
+          },
+          "ok": {
+            "default": true,
+            "description": "False only in an error response.",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "timestamp": {
+            "description": "Server time when the response was built, epoch ms.",
+            "title": "Timestamp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "timestamp",
+          "data"
+        ],
+        "title": "Envelope[Schedule]",
+        "type": "object"
+      },
       "Envelope_SolarMetrics_": {
         "properties": {
           "data": {
@@ -936,6 +1061,39 @@
         "title": "Envelope[Version]",
         "type": "object"
       },
+      "ErrorEnvelope": {
+        "description": "Envelope of every non-2xx response of the REST API. ",
+        "properties": {
+          "detail": {
+            "description": "Human readable explanation.",
+            "title": "Detail",
+            "type": "string"
+          },
+          "error": {
+            "description": "Stable, machine readable error code: no_data_yet, forecast_expired, not_found, unauthorized, method_not_allowed, invalid_query or internal_error.",
+            "title": "Error",
+            "type": "string"
+          },
+          "ok": {
+            "default": false,
+            "description": "Always false in an error response.",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "timestamp": {
+            "description": "Server time when the response was built, epoch ms.",
+            "title": "Timestamp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "timestamp",
+          "error",
+          "detail"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
       "ForecastBundle": {
         "description": "All four series of one control cycle, for a single poll. ",
         "properties": {
@@ -983,7 +1141,7 @@
             "type": "integer"
           },
           "price": {
-            "description": "Electricity price per slot in EUR/kWh.",
+            "description": "Electricity price per slot in currency/kWh.",
             "items": {
               "$ref": "#/components/schemas/ForecastSlot"
             },
@@ -1096,7 +1254,7 @@
             "type": "integer"
           },
           "unit": {
-            "description": "EUR/kWh or Wh.",
+            "description": "currency/kWh for prices (e.g. EUR/kWh), Wh for energy series.",
             "title": "Unit",
             "type": "string"
           }
@@ -1144,7 +1302,7 @@
             "type": "integer"
           },
           "value": {
-            "description": "The series value: EUR/kWh for prices, Wh per slot for energy series.",
+            "description": "The series value: currency/kWh for prices, Wh per slot for energy series.",
             "title": "Value",
             "type": "number"
           }
@@ -1156,19 +1314,6 @@
           "value"
         ],
         "title": "ForecastSlot",
-        "type": "object"
-      },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "title": "Detail",
-            "type": "array"
-          }
-        },
-        "title": "HTTPValidationError",
         "type": "object"
       },
       "Health": {
@@ -1525,7 +1670,7 @@
                 "type": "null"
               }
             ],
-            "description": "Cheap-slot threshold in EUR/kWh, -1 disables the rule.",
+            "description": "Cheap-slot threshold in currency/kWh. Null when not set, the price rule is then inactive. Every number, negative ones included, is a real threshold.",
             "title": "Price Limit"
           },
           "solar_cap_active": {
@@ -1655,7 +1800,7 @@
             "type": "integer"
           },
           "value": {
-            "description": "Price in EUR/kWh.",
+            "description": "Price in currency/kWh.",
             "title": "Value",
             "type": "number"
           }
@@ -1673,7 +1818,7 @@
         "description": "Price statistics over the next 24 hours.\n\nThe window starts at the current slot and spans 24 hours, independent of\nthe horizon the optimizer works on. All values are per slot at the\nconfigured resolution (interval_minutes).",
         "properties": {
           "average": {
-            "description": "Mean slot price over the window in EUR/kWh.",
+            "description": "Mean slot price over the window in currency/kWh.",
             "title": "Average",
             "type": "number"
           },
@@ -1693,11 +1838,11 @@
           },
           "max": {
             "$ref": "#/components/schemas/PricePoint",
-            "description": "Most expensive slot in the window, EUR/kWh. The earliest one on a tie."
+            "description": "Most expensive slot in the window, currency/kWh. The earliest one on a tie."
           },
           "min": {
             "$ref": "#/components/schemas/PricePoint",
-            "description": "Cheapest slot in the window, EUR/kWh. The earliest one on a tie."
+            "description": "Cheapest slot in the window, currency/kWh. The earliest one on a tie."
           },
           "min_dynamic_price_difference": {
             "anyOf": [
@@ -1708,7 +1853,7 @@
                 "type": "null"
               }
             ],
-            "description": "Price delta in EUR/kWh that a future slot has to beat before batcontrol charges from the grid for it. Null before the logic has run.",
+            "description": "Price delta in currency/kWh that a future slot has to beat before batcontrol charges from the grid for it. Null before the logic has run.",
             "title": "Min Dynamic Price Difference"
           },
           "rank": {
@@ -1734,12 +1879,12 @@
             "type": "integer"
           },
           "spread": {
-            "description": "max minus min in EUR/kWh.",
+            "description": "max minus min in currency/kWh.",
             "title": "Spread",
             "type": "number"
           },
           "unit": {
-            "description": "Always EUR/kWh.",
+            "description": "Price unit, currency/kWh (e.g. EUR/kWh), the currency being utility.currency.",
             "title": "Unit",
             "type": "string"
           },
@@ -1775,6 +1920,209 @@
           "spread"
         ],
         "title": "PriceStatus",
+        "type": "object"
+      },
+      "Schedule": {
+        "description": "The 24 h schedule preview: planned modes and simulated SoC. ",
+        "properties": {
+          "computed_at": {
+            "description": "When the plan was computed, epoch milliseconds.",
+            "title": "Computed At",
+            "type": "integer"
+          },
+          "currency": {
+            "description": "ISO 4217 code of estimated_savings (utility.currency).",
+            "title": "Currency",
+            "type": "string"
+          },
+          "estimated_savings": {
+            "description": "Estimated savings of the plan in the currency of `currency`, compared with a battery without batcontrol that always takes solar surplus and always discharges. Energy charged or held back earlier counts when the plan uses it, minus its grid price at that time. Extra energy left in the battery at the end is not valued. No losses, no feed-in tariff. Negative when the plan costs more.",
+            "title": "Estimated Savings",
+            "type": "number"
+          },
+          "estimated_savings_quality": {
+            "$ref": "#/components/schemas/AccountingQuality",
+            "description": "Whether enough data was tracked to know what was charged or held back before the plan."
+          },
+          "gross_capacity_wh": {
+            "description": "Battery capacity in Wh at 100 % SoC.",
+            "title": "Gross Capacity Wh",
+            "type": "number"
+          },
+          "horizon_end": {
+            "description": "End of the forecast the plan is based on, epoch milliseconds. Nothing after it can be planned.",
+            "title": "Horizon End",
+            "type": "integer"
+          },
+          "interval_minutes": {
+            "description": "Slot length in minutes (15 or 60).",
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "max_soc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "MAX_SOC in percent; null when unknown.",
+            "title": "Max Soc"
+          },
+          "min_soc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "MIN_SOC in percent; null when unknown.",
+            "title": "Min Soc"
+          },
+          "overrides": {
+            "description": "Active interventions the plan ignores: api_mode, discharge_block, grid_charge_lock, evcc_peak_shaving.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Overrides",
+            "type": "array"
+          },
+          "slots": {
+            "description": "From the start of the current hour (past quarters as planned) to the full hour after now + 24 h, or to the end of the forecast.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleSlot"
+            },
+            "title": "Slots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "computed_at",
+          "interval_minutes",
+          "horizon_end",
+          "gross_capacity_wh",
+          "overrides",
+          "currency",
+          "estimated_savings",
+          "estimated_savings_quality",
+          "slots"
+        ],
+        "title": "Schedule",
+        "type": "object"
+      },
+      "ScheduleSlot": {
+        "description": "One planned slot of the schedule preview. ",
+        "properties": {
+          "battery_energy_wh": {
+            "description": "Energy in Wh into (positive) or out of (negative) the battery during the slot.",
+            "title": "Battery Energy Wh",
+            "type": "number"
+          },
+          "charge_limit_w": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PV charge limit in W; only in mode 8.",
+            "title": "Charge Limit W"
+          },
+          "charge_rate_w": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Grid charge rate in W; only in mode -1.",
+            "title": "Charge Rate W"
+          },
+          "consumption_wh": {
+            "description": "Forecast consumption in Wh in the slot (the remaining part for the current slot).",
+            "title": "Consumption Wh",
+            "type": "number"
+          },
+          "grid_charge_energy_wh": {
+            "description": "Part of battery_energy_wh charged from the grid, in Wh.",
+            "title": "Grid Charge Energy Wh",
+            "type": "number"
+          },
+          "lookahead_hours": {
+            "description": "Hours of forecast left after the end of the slot. The logic plans less reliably near the end of the forecast.",
+            "title": "Lookahead Hours",
+            "type": "number"
+          },
+          "mode": {
+            "description": "Planned inverter mode: -1 force charge from the grid, 0 avoid discharge, 8 limit PV charge rate, 10 allow discharge.",
+            "title": "Mode",
+            "type": "integer"
+          },
+          "mode_code": {
+            "description": "Machine readable mode code.",
+            "title": "Mode Code",
+            "type": "string"
+          },
+          "mode_label": {
+            "description": "Display label of the mode.",
+            "title": "Mode Label",
+            "type": "string"
+          },
+          "production_wh": {
+            "description": "Forecast PV energy in Wh in the slot (the remaining part for the current slot).",
+            "title": "Production Wh",
+            "type": "number"
+          },
+          "soc_percent": {
+            "description": "Simulated SoC in percent at the end of the slot.",
+            "title": "Soc Percent",
+            "type": "number"
+          },
+          "soc_start_percent": {
+            "description": "Simulated SoC in percent at the start of the slot; for the current slot the SoC now.",
+            "title": "Soc Start Percent",
+            "type": "number"
+          },
+          "stored_energy_wh": {
+            "description": "Simulated stored energy in Wh at the end of the slot.",
+            "title": "Stored Energy Wh",
+            "type": "number"
+          },
+          "time_end": {
+            "description": "Slot end, epoch milliseconds.",
+            "title": "Time End",
+            "type": "integer"
+          },
+          "time_start": {
+            "description": "Slot start, epoch milliseconds.",
+            "title": "Time Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "time_start",
+          "time_end",
+          "mode",
+          "mode_code",
+          "mode_label",
+          "soc_start_percent",
+          "soc_percent",
+          "stored_energy_wh",
+          "battery_energy_wh",
+          "grid_charge_energy_wh",
+          "production_wh",
+          "consumption_wh",
+          "lookahead_hours"
+        ],
+        "title": "ScheduleSlot",
         "type": "object"
       },
       "SocLimits": {
@@ -1970,46 +2318,6 @@
         "title": "Status",
         "type": "object"
       },
-      "ValidationError": {
-        "properties": {
-          "ctx": {
-            "title": "Context",
-            "type": "object"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "title": "Location",
-            "type": "array"
-          },
-          "msg": {
-            "title": "Message",
-            "type": "string"
-          },
-          "type": {
-            "title": "Error Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError",
-        "type": "object"
-      },
       "Version": {
         "description": "Version and runtime identification. ",
         "properties": {
@@ -2058,10 +2366,10 @@
     }
   },
   "info": {
-    "description": "\nRead-only access to a running batcontrol instance: control state, battery,\nprice/solar/consumption forecasts and the decision trace that explains why\nbatcontrol chose the current inverter mode.\n\n**This API never changes anything.** Every endpoint is a GET. Runtime\noverrides stay on the MQTT API.\n\nConventions:\n\n* Timestamps are epoch **milliseconds** (the MQTT API uses seconds).\n* Energy is **Wh per forecast slot**; energy series also carry `power_w`, the\n  average power over the slot. At 15-minute resolution those differ by a\n  factor of four.\n* Prices are EUR/kWh with 4 decimals.\n* Forecast slot 0 is the interval containing the current time. Slots that\n  have passed since the last control cycle are not returned.\n",
+    "description": "\nRead-only access to a running batcontrol instance: control state, battery,\nprice/solar/consumption forecasts and the decision trace that explains why\nbatcontrol chose the current inverter mode.\n\n**This API never changes anything.** Every endpoint is a GET. Runtime\noverrides stay on the MQTT API.\n\nConventions:\n\n* Timestamps are epoch **milliseconds** (the MQTT API uses seconds).\n* Energy is **Wh per forecast slot**; energy series also carry `power_w`, the\n  average power over the slot. At 15-minute resolution those differ by a\n  factor of four.\n* Prices are in the configured currency per kWh (`utility.currency`,\n  default EUR, reported by `/config` and in every price `unit`) with 4 decimals.\n* Forecast slot 0 is the interval containing the current time. Slots that\n  have passed since the last control cycle are not returned.\n",
     "summary": "Read-only API of a running batcontrol instance",
     "title": "batcontrol",
-    "version": "0.11.0"
+    "version": "1.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2079,6 +2387,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
           }
         },
         "summary": "Battery state and limits",
@@ -2101,6 +2419,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
           }
         },
         "summary": "Runtime parameters",
@@ -2123,6 +2451,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "no_data_yet: no control cycle has completed yet, or forecast_expired: every slot of the last forecast has passed."
           }
         },
         "summary": "Current price and SoC in one call",
@@ -2145,6 +2493,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found: the requested resource does not exist (yet)."
           }
         },
         "summary": "Why batcontrol chose the current mode",
@@ -2184,15 +2552,25 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "invalid_query: a path or query parameter is out of range or has the wrong type."
           }
         },
         "summary": "Recent decisions",
@@ -2252,15 +2630,35 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "invalid_query: a path or query parameter is out of range or has the wrong type."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "no_data_yet: no control cycle has completed yet, or forecast_expired: every slot of the last forecast has passed."
           }
         },
         "summary": "All forecast series of the last cycle",
@@ -2271,7 +2669,7 @@
     },
     "/api/v1/forecast/{series}": {
       "get": {
-        "description": "`price` is EUR/kWh per slot. `consumption`, `production` and `net_consumption` are Wh per slot and additionally carry `power_w`, the average power over the slot. Negative net_consumption means surplus solar energy.",
+        "description": "`price` is in the configured currency per kWh per slot. `consumption`, `production` and `net_consumption` are Wh per slot and additionally carry `power_w`, the average power over the slot. Negative net_consumption means surplus solar energy.",
         "operationId": "get_forecast_series_api_v1_forecast__series__get",
         "parameters": [
           {
@@ -2334,15 +2732,45 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found: the requested resource does not exist (yet)."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "invalid_query: a path or query parameter is out of range or has the wrong type."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "no_data_yet: no control cycle has completed yet, or forecast_expired: every slot of the last forecast has passed."
           }
         },
         "summary": "One forecast series",
@@ -2405,15 +2833,45 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found: the requested resource does not exist (yet)."
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "invalid_query: a path or query parameter is out of range or has the wrong type."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "no_data_yet: no control cycle has completed yet, or forecast_expired: every slot of the last forecast has passed."
           }
         },
         "summary": "Values of one inverter",
@@ -2436,6 +2894,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
           }
         },
         "summary": "Inverters by id",
@@ -2458,6 +2926,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "no_data_yet: no control cycle has completed yet, or forecast_expired: every slot of the last forecast has passed."
           }
         },
         "summary": "Peak shaving runtime state",
@@ -2480,11 +2968,73 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "no_data_yet: no control cycle has completed yet, or forecast_expired: every slot of the last forecast has passed."
           }
         },
         "summary": "Price statistics for the next 24 hours",
         "tags": [
           "price"
+        ]
+      }
+    },
+    "/api/v1/schedule": {
+      "get": {
+        "description": "The inverter mode the logic is expected to choose in each slot and the simulated SoC, from the current SoC on. Computed every 15 minutes from the forecast of the last control cycle; an ideal battery without losses. Active interventions (API mode, evcc, grid charge lock) are ignored and listed in `overrides`. Returns 503 until the first plan has been computed.",
+        "operationId": "get_schedule_api_v1_schedule_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Schedule_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "no_data_yet: no control cycle has completed yet, or forecast_expired: every slot of the last forecast has passed."
+          }
+        },
+        "summary": "Schedule preview for the next 24 hours",
+        "tags": [
+          "forecast"
         ]
       }
     },
@@ -2502,6 +3052,26 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "no_data_yet: no control cycle has completed yet, or forecast_expired: every slot of the last forecast has passed."
           }
         },
         "summary": "Solar surplus indicators",
@@ -2524,6 +3094,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
           }
         },
         "summary": "Current control state",
@@ -2546,6 +3126,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthorized: api.auth_token is set and the bearer token is missing or wrong."
           }
         },
         "summary": "Version and runtime identification",
