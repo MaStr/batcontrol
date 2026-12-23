@@ -21,7 +21,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@fontsource/vt323": "5.3.1",
-    "vue": "3.5.47"
+    "vue": "3.5.48"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.1.1",
